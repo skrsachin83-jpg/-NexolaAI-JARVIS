@@ -1,0 +1,202 @@
+package ai.nexola
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import java.util.UUID
+import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
+
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private val api = "https://nexolaai.skrsachin83.workers.dev"
+    private val origin = "https://nexolaai.web1337.net"
+    private val prefs by lazy { getSharedPreferences("nexolaai", MODE_PRIVATE) }
+    private lateinit var chat: LinearLayout
+    private lateinit var input: EditText
+    private lateinit var status: TextView
+    private var tts: TextToSpeech? = null
+    private val requestCodeSpeech = 501
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        buildScreen()
+        addMessage("NexolaAI", "Hello Sir, I am NexolaAI. How can I help you?")
+    }
+
+    private fun buildScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 28, 22, 18)
+            setBackgroundColor(0xFFF6F8FC.toInt())
+        }
+        val header = TextView(this).apply {
+            text = "NEXOLA AI"
+            textSize = 25f
+            setTextColor(0xFF172B4D.toInt())
+            gravity = Gravity.CENTER
+            setPadding(8, 12, 8, 4)
+        }
+        status = TextView(this).apply {
+            text = "Personal AI Assistant"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF68758A.toInt())
+            setPadding(4, 0, 4, 14)
+        }
+        val scroll = ScrollView(this)
+        chat = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(4, 8, 4, 8)
+        }
+        scroll.addView(chat)
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        input = EditText(this).apply {
+            hint = "Message NexolaAI..."
+            textSize = 16f
+            setSingleLine(false)
+            minLines = 1
+            maxLines = 4
+            setPadding(14, 10, 14, 10)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = 28f
+                setStroke(1, 0xFFD8E0EC.toInt())
+            }
+        }
+        val send = Button(this).apply {
+            text = "Send"
+            setOnClickListener { sendMessage(input.text.toString()) }
+        }
+        val mic = Button(this).apply {
+            text = "🎙"
+            contentDescription = "Speak"
+            setOnClickListener { startSpeech() }
+        }
+        bottom.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        bottom.addView(mic)
+        bottom.addView(send)
+        root.addView(header)
+        root.addView(status)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(bottom)
+        setContentView(root)
+    }
+
+    private fun addMessage(who: String, message: String) {
+        val bubble = TextView(this).apply {
+            text = "$who\n$message"
+            textSize = 16f
+            setTextColor(0xFF172B4D.toInt())
+            setPadding(16, 12, 16, 12)
+            val bg = android.graphics.drawable.GradientDrawable()
+            bg.setColor(if (who == "You") 0xFFE7F0FF.toInt() else 0xFFFFFFFF.toInt())
+            bg.cornerRadius = 22f
+            background = bg
+        }
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.setMargins(0, 6, 0, 6)
+        chat.addView(bubble, lp)
+    }
+
+    private fun startSpeech() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 700)
+            return
+        }
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to NexolaAI")
+            }
+            startActivityForResult(intent, requestCodeSpeech)
+        } catch (_: Exception) {
+            status.text = "Speech recognition is unavailable on this device."
+        }
+    }
+
+    @Deprecated("Deprecated by Android; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestCodeSpeech && resultCode == RESULT_OK) {
+            val words = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            if (!words.isNullOrEmpty()) {
+                input.setText(words[0])
+                sendMessage(words[0])
+            } else status.text = "आवाज़ समझ नहीं आई। फिर कोशिश करें।"
+        }
+    }
+
+    private fun sendMessage(raw: String) {
+        val message = raw.trim()
+        if (message.isEmpty()) return
+        input.setText("")
+        addMessage("You", message)
+        status.text = "NexolaAI सोच रहा है..."
+        thread {
+            val answer = try { askWorker(message) } catch (e: Exception) {
+                "Connection Error: ${e.message ?: "Unknown error"}"
+            }
+            runOnUiThread {
+                addMessage("NexolaAI", answer)
+                status.text = "Personal AI Assistant"
+                if (!answer.startsWith("Connection Error:")) tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "nexola_reply")
+            }
+        }
+    }
+
+    private fun askWorker(message: String): String {
+        val userId = prefs.getString("userId", null) ?: ("user_" + UUID.randomUUID().toString().replace("-", "").take(16)).also {
+            prefs.edit().putString("userId", it).apply()
+        }
+        val conversationId = prefs.getString("conversationId", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("conversationId", it).apply()
+        }
+        val history = JSONArray()
+        history.put(JSONObject().put("role", "user").put("content", message))
+        val payload = JSONObject()
+            .put("userId", userId)
+            .put("conversationId", conversationId)
+            .put("messages", history)
+
+        val conn = (URL("$api/chat").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20000
+            readTimeout = 60000
+            doOutput = true
+            setRequestProperty("Origin", origin)
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val body = stream.bufferedReader().use { it.readText() }
+        conn.disconnect()
+        val json = JSONObject(body)
+        return json.optString("reply").ifBlank { json.optString("response").ifBlank { "API Error: $body" } }
+    }
+
+    override fun onInit(statusCode: Int) {
+        if (statusCode == TextToSpeech.SUCCESS) tts?.language = Locale.getDefault()
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
+    }
+}
