@@ -5,6 +5,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -19,26 +20,34 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
+
     private val api = "https://nexolaai.skrsachin83.workers.dev"
     private val origin = "https://nexolaai.web1337.net"
-    private val prefs by lazy { getSharedPreferences("nexolaai", MODE_PRIVATE) }
+    private val prefs by lazy {
+        getSharedPreferences("nexolaai", MODE_PRIVATE)
+    }
 
     private lateinit var chat: LinearLayout
     private lateinit var input: EditText
     private lateinit var status: TextView
+
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+
     private val requestCodeSpeech = 501
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         tts = TextToSpeech(this, this)
         buildScreen()
+
         val greeting = "Hello Sir, I am NexolaAI. How can I help you?"
         addMessage("NexolaAI", greeting)
+
         window.decorView.postDelayed({
             speakText(greeting)
-        }, 700)
+        }, 1000)
     }
 
     private fun buildScreen() {
@@ -65,10 +74,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val scroll = ScrollView(this)
+
         chat = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(4, 8, 4, 8)
         }
+
         scroll.addView(chat)
 
         val bottom = LinearLayout(this).apply {
@@ -83,6 +94,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             minLines = 1
             maxLines = 4
             setPadding(14, 10, 14, 10)
+
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFFFFFFFF.toInt())
                 cornerRadius = 28f
@@ -92,13 +104,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val send = Button(this).apply {
             text = "Send"
-            setOnClickListener { sendMessage(input.text.toString()) }
+            setOnClickListener {
+                sendMessage(input.text.toString())
+            }
         }
 
         val mic = Button(this).apply {
             text = "🎙"
             contentDescription = "Speak"
-            setOnClickListener { startSpeech() }
+            setOnClickListener {
+                startSpeech()
+            }
         }
 
         bottom.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
@@ -109,6 +125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(status)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottom)
+
         setContentView(root)
     }
 
@@ -124,33 +141,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (who == "You") 0xFFE7F0FF.toInt()
                 else 0xFFFFFFFF.toInt()
             )
+
             bg.cornerRadius = 22f
             background = bg
         }
 
         val lp = LinearLayout.LayoutParams(-1, -2)
         lp.setMargins(0, 6, 0, 6)
+
         chat.addView(bubble, lp)
     }
 
     private fun startSpeech() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 700)
+        if (
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                700
+            )
             return
         }
 
         try {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            val intent = Intent(
+                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+            ).apply {
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to NexolaAI")
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    Locale.getDefault()
+                )
+                putExtra(
+                    RecognizerIntent.EXTRA_PROMPT,
+                    "Speak to NexolaAI"
+                )
             }
+
             startActivityForResult(intent, requestCodeSpeech)
+
         } catch (_: Exception) {
-            status.text = "Speech recognition is unavailable."
+            status.text = "Speech recognition unavailable."
         }
     }
 
@@ -162,13 +197,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode == requestCodeSpeech && resultCode == RESULT_OK) {
+        if (
+            requestCode == requestCodeSpeech &&
+            resultCode == RESULT_OK
+        ) {
             val words = data?.getStringArrayListExtra(
                 RecognizerIntent.EXTRA_RESULTS
             )
 
             if (!words.isNullOrEmpty()) {
-                input.setText(words[0])
                 sendMessage(words[0])
             } else {
                 status.text = "आवाज़ समझ नहीं आई। फिर कोशिश करें।"
@@ -176,50 +213,93 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-private fun performPhoneAction(command: String): Boolean {
-    val cmd = command.lowercase(Locale.ROOT)
+    private fun performPhoneAction(command: String): String? {
+        val cmd = command.lowercase(Locale.ROOT)
 
-    return try {
-        when {
-            cmd.contains("open settings") || cmd.contains("सेटिंग खोलो") -> {
-                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-                true
+        return try {
+            when {
+                cmd.contains("open settings") ||
+                cmd.contains("सेटिंग खोलो") ||
+                cmd.contains("सेटिंग्स खोलो") -> {
+
+                    startActivity(
+                        Intent(android.provider.Settings.ACTION_SETTINGS)
+                    )
+                    "फोन की Settings खोल दी हैं।"
+                }
+
+                cmd.contains("open youtube") ||
+                cmd.contains("यूट्यूब खोलो") -> {
+
+                    openAppOrWebsite(
+                        "com.google.android.youtube",
+                        "https://www.youtube.com"
+                    )
+                    "YouTube खोल दिया है।"
+                }
+
+                cmd.contains("open camera") ||
+                cmd.contains("कैमरा खोलो") -> {
+
+                    startActivity(
+                        Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                    )
+                    "Camera खोल दिया है।"
+                }
+
+                cmd.contains("open browser") ||
+                cmd.contains("ब्राउज़र खोलो") ||
+                cmd.contains("गूगल खोलो") -> {
+
+                    startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://www.google.com")
+                        )
+                    )
+                    "Browser खोल दिया है।"
+                }
+
+                else -> null
             }
 
-            cmd.contains("open youtube") || cmd.contains("यूट्यूब खोलो") -> {
-                startActivity(Intent(Intent.ACTION_VIEW, URL("https://www.youtube.com").toURI()))
-                true
-            }
-
-            cmd.contains("open camera") || cmd.contains("कैमरा खोलो") -> {
-                startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
-                true
-            }
-
-            cmd.contains("open browser") || cmd.contains("ब्राउज़र खोलो") -> {
-                startActivity(Intent(Intent.ACTION_VIEW, URL("https://www.google.com").toURI()))
-                true
-            }
-
-            else -> false
+        } catch (e: Exception) {
+            "यह काम नहीं हो पाया: ${e.message ?: "कृपया फिर कोशिश करें।"}"
         }
-    } catch (_: Exception) {
-        false
     }
-}
+
+    private fun openAppOrWebsite(
+        packageName: String,
+        website: String
+    ) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+
+        if (launchIntent != null) {
+            startActivity(launchIntent)
+        } else {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(website))
+            )
+        }
+    }
 
     private fun sendMessage(raw: String) {
         val message = raw.trim()
+
         if (message.isEmpty()) return
-if (performPhoneAction(message)) {
-    val reply = "जी Sir, आपका काम कर दिया।"
-    addMessage("NexolaAI", reply)
-    status.text = "Personal AI Assistant"
-    speakText(reply)
-    return
-}
+
         input.setText("")
         addMessage("You", message)
+
+        val actionReply = performPhoneAction(message)
+
+        if (actionReply != null) {
+            addMessage("NexolaAI", actionReply)
+            status.text = "Personal AI Assistant"
+            speakText(actionReply)
+            return
+        }
+
         status.text = "NexolaAI सोच रहा है..."
 
         thread {
@@ -233,7 +313,8 @@ if (performPhoneAction(message)) {
                 addMessage("NexolaAI", answer)
                 status.text = "Personal AI Assistant"
 
-                if (!answer.startsWith("Connection Error:") &&
+                if (
+                    !answer.startsWith("Connection Error:") &&
                     !answer.startsWith("API Error:")
                 ) {
                     speakText(answer)
@@ -247,11 +328,16 @@ if (performPhoneAction(message)) {
 
         val language = if (
             text.any { it in '\u0900'..'\u097F' }
-        ) Locale("hi", "IN") else Locale.US
+        ) {
+            Locale("hi", "IN")
+        } else {
+            Locale.US
+        }
 
         val result = tts?.setLanguage(language)
 
-        if (result == TextToSpeech.LANG_MISSING_DATA ||
+        if (
+            result == TextToSpeech.LANG_MISSING_DATA ||
             result == TextToSpeech.LANG_NOT_SUPPORTED
         ) {
             tts?.setLanguage(Locale.getDefault())
@@ -267,8 +353,12 @@ if (performPhoneAction(message)) {
 
     private fun askWorker(message: String): String {
         val userId = prefs.getString("userId", null)
-            ?: ("user_" + UUID.randomUUID().toString()
-                .replace("-", "").take(16)).also {
+            ?: (
+                "user_" + UUID.randomUUID()
+                    .toString()
+                    .replace("-", "")
+                    .take(16)
+            ).also {
                 prefs.edit().putString("userId", it).apply()
             }
 
@@ -278,6 +368,7 @@ if (performPhoneAction(message)) {
             }
 
         val history = JSONArray()
+
         history.put(
             JSONObject()
                 .put("role", "user")
@@ -289,11 +380,14 @@ if (performPhoneAction(message)) {
             .put("conversationId", conversationId)
             .put("messages", history)
 
-        val conn = (URL("$api/chat").openConnection() as HttpURLConnection).apply {
+        val conn = (
+            URL("$api/chat").openConnection() as HttpURLConnection
+        ).apply {
             requestMethod = "POST"
             connectTimeout = 20000
             readTimeout = 60000
             doOutput = true
+
             setRequestProperty("Origin", origin)
             setRequestProperty(
                 "Content-Type",
@@ -302,7 +396,9 @@ if (performPhoneAction(message)) {
         }
 
         conn.outputStream.use {
-            it.write(payload.toString().toByteArray(Charsets.UTF_8))
+            it.write(
+                payload.toString().toByteArray(Charsets.UTF_8)
+            )
         }
 
         val stream = if (conn.responseCode in 200..299) {
@@ -311,7 +407,10 @@ if (performPhoneAction(message)) {
             conn.errorStream
         }
 
-        val body = stream.bufferedReader().use { it.readText() }
+        val body = stream.bufferedReader().use {
+            it.readText()
+        }
+
         conn.disconnect()
 
         val json = JSONObject(body)
