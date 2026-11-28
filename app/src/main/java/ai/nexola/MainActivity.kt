@@ -211,7 +211,13 @@ private fun performPhoneAction(command: String): Boolean {
     private fun sendMessage(raw: String) {
         val message = raw.trim()
         if (message.isEmpty()) return
-
+if (performPhoneAction(message)) {
+    val reply = "जी Sir, आपका काम कर दिया।"
+    addMessage("NexolaAI", reply)
+    status.text = "Personal AI Assistant"
+    speakText(reply)
+    return
+}
         input.setText("")
         addMessage("You", message)
         status.text = "NexolaAI सोच रहा है..."
