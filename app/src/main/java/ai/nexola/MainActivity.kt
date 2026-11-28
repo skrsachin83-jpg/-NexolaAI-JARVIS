@@ -43,7 +43,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         buildScreen()
 
-        val greeting = "Hello Sir, I am NexolaAI. How can I help you?"
+        val greeting =
+            "Hello Sir, I am NexolaAI. How can I help you?"
+
         addMessage("NexolaAI", greeting)
 
         window.decorView.postDelayed({
@@ -52,6 +54,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildScreen() {
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 28, 22, 18)
@@ -96,11 +99,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             maxLines = 4
             setPadding(14, 10, 14, 10)
 
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = 28f
-                setStroke(1, 0xFFD8E0EC.toInt())
-            }
+            background =
+                android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = 28f
+                    setStroke(1, 0xFFD8E0EC.toInt())
+                }
         }
 
         val send = Button(this).apply {
@@ -118,26 +122,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        bottom.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        bottom.addView(
+            input,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
         bottom.addView(mic)
         bottom.addView(send)
 
         root.addView(header)
         root.addView(status)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
+
         root.addView(bottom)
 
         setContentView(root)
     }
 
     private fun addMessage(who: String, message: String) {
+
         val bubble = TextView(this).apply {
             text = "$who\n$message"
             textSize = 16f
             setTextColor(0xFF172B4D.toInt())
             setPadding(16, 12, 16, 12)
 
-            val bg = android.graphics.drawable.GradientDrawable()
+            val bg =
+                android.graphics.drawable.GradientDrawable()
+
             bg.setColor(
                 if (who == "You") 0xFFE7F0FF.toInt()
                 else 0xFFFFFFFF.toInt()
@@ -153,7 +169,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chat.addView(bubble, lp)
     }
 
+    // VOICE RECOGNITION
+
     private fun startSpeech() {
+
         if (
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
@@ -166,24 +185,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         try {
+
             val intent = Intent(
                 RecognizerIntent.ACTION_RECOGNIZE_SPEECH
             ).apply {
+
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
+
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE,
                     Locale.getDefault()
                 )
+
                 putExtra(
                     RecognizerIntent.EXTRA_PROMPT,
                     "Speak to NexolaAI"
                 )
             }
 
-            startActivityForResult(intent, requestCodeSpeech)
+            startActivityForResult(
+                intent,
+                requestCodeSpeech
+            )
 
         } catch (_: Exception) {
             status.text = "Speech recognition unavailable."
@@ -196,15 +222,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         resultCode: Int,
         data: Intent?
     ) {
-        super.onActivityResult(requestCode, resultCode, data)
+        super.onActivityResult(
+            requestCode,
+            resultCode,
+            data
+        )
 
         if (
             requestCode == requestCodeSpeech &&
             resultCode == RESULT_OK
         ) {
-            val words = data?.getStringArrayListExtra(
-                RecognizerIntent.EXTRA_RESULTS
-            )
+
+            val words =
+                data?.getStringArrayListExtra(
+                    RecognizerIntent.EXTRA_RESULTS
+                )
 
             if (!words.isNullOrEmpty()) {
                 sendMessage(words[0])
@@ -214,122 +246,368 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // PHONE ACTION HANDLER
+    // APP LAUNCHER
 
-    private fun performPhoneAction(command: String): String? {
+    private fun launchApp(
+        packages: List<String>,
+        website: String? = null
+    ): Boolean {
 
-        val cmd = command.lowercase(Locale.ROOT).trim()
+        for (packageName in packages) {
+
+            try {
+
+                val launchIntent =
+                    packageManager.getLaunchIntentForPackage(
+                        packageName
+                    )
+
+                if (launchIntent != null) {
+                    startActivity(launchIntent)
+                    return true
+                }
+
+            } catch (_: Exception) {
+                // Try next package
+            }
+        }
+
+        if (website != null) {
+
+            try {
+
+                startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse(website)
+                    )
+                )
+
+                return true
+
+            } catch (_: Exception) {
+                return false
+            }
+        }
+
+        return false
+    }
+
+    private fun launchSystemIntent(intent: Intent): Boolean {
+
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // PHONE ACTION RECOGNITION
+
+    private fun performPhoneAction(
+        command: String
+    ): String? {
+
+        val cmd = command
+            .lowercase(Locale.ROOT)
+            .trim()
 
         val openWords = listOf(
             "open",
             "kholo",
             "khol",
             "kholna",
+            "khol do",
             "chalao",
-            "chala",
+            "chala do",
             "start",
             "launch",
+            "show",
+            "dikhao",
             "खोलो",
             "खोल",
+            "खोल दो",
             "खोलना",
             "चालू करो",
-            "चलाओ"
+            "चलाओ",
+            "दिखाओ"
         )
 
-        val wantsOpen = openWords.any { cmd.contains(it) }
+        val wantsOpen =
+            openWords.any { cmd.contains(it) }
 
-        val youtubeRequested =
+        val youtube =
             cmd.contains("youtube.com") ||
             cmd.contains("youtu.be") ||
             (
-                (cmd.contains("youtube") || cmd.contains("यूट्यूब")) &&
-                wantsOpen
+                (cmd.contains("youtube") ||
+                 cmd.contains("यूट्यूब")) && wantsOpen
             )
 
-        val settingsRequested =
-            wantsOpen && (
-                cmd.contains("settings") ||
-                cmd.contains("setting") ||
-                cmd.contains("सेटिंग") ||
-                cmd.contains("सेटिंग्स")
-            )
+        val whatsapp =
+            (cmd.contains("whatsapp") ||
+             cmd.contains("व्हाट्सएप") ||
+             cmd.contains("व्हाट्सऐप")) && wantsOpen
 
-        val cameraRequested =
-            wantsOpen && (
-                cmd.contains("camera") ||
-                cmd.contains("कैमरा")
-            )
+        val instagram =
+            (cmd.contains("instagram") ||
+             cmd.contains("इंस्टाग्राम")) && wantsOpen
 
-        val browserRequested =
-            wantsOpen && (
-                cmd.contains("browser") ||
-                cmd.contains("chrome") ||
-                cmd.contains("google") ||
-                cmd.contains("गूगल") ||
-                cmd.contains("ब्राउज़र") ||
-                cmd.contains("ब्राउज़र") ||
-                cmd.contains("इंटरनेट")
-            )
+        val facebook =
+            (cmd.contains("facebook") ||
+             cmd.contains("फेसबुक")) && wantsOpen
+
+        val telegram =
+            (cmd.contains("telegram") ||
+             cmd.contains("टेलीग्राम")) && wantsOpen
+
+        val chrome =
+            (cmd.contains("chrome") ||
+             cmd.contains("क्रोम")) && wantsOpen
+
+        val google =
+            (cmd.contains("google") ||
+             cmd.contains("गूगल")) && wantsOpen
+
+        val maps =
+            (cmd.contains("maps") ||
+             cmd.contains("map") ||
+             cmd.contains("मैप") ||
+             cmd.contains("मैप्स")) && wantsOpen
+
+        val gmail =
+            (cmd.contains("gmail") ||
+             cmd.contains("जीमेल")) && wantsOpen
+
+        val playStore =
+            (cmd.contains("play store") ||
+             cmd.contains("playstore") ||
+             cmd.contains("प्ले स्टोर")) && wantsOpen
+
+        val camera =
+            (cmd.contains("camera") ||
+             cmd.contains("कैमरा")) && wantsOpen
+
+        val settings =
+            (cmd.contains("settings") ||
+             cmd.contains("setting") ||
+             cmd.contains("सेटिंग") ||
+             cmd.contains("सेटिंग्स")) && wantsOpen
+
+        val gallery =
+            (cmd.contains("gallery") ||
+             cmd.contains("photos") ||
+             cmd.contains("गैलरी") ||
+             cmd.contains("फोटो")) && wantsOpen
+
+        val dialer =
+            (cmd.contains("dialer") ||
+             cmd.contains("phone app") ||
+             cmd.contains("फोन") ||
+             cmd.contains("डायलर")) && wantsOpen
+
+        val messages =
+            (cmd.contains("messages") ||
+             cmd.contains("messaging") ||
+             cmd.contains("मैसेज") ||
+             cmd.contains("संदेश")) && wantsOpen
+
+        val calculator =
+            (cmd.contains("calculator") ||
+             cmd.contains("कैलकुलेटर")) && wantsOpen
 
         return try {
 
             when {
 
-                youtubeRequested -> {
-                    openAppOrWebsite(
-                        "com.google.android.youtube",
-                        "https://www.youtube.com"
-                    )
-                    "Sir, YouTube खोल दिया है।"
-                }
-
-                settingsRequested -> {
-                    startActivity(
-                        Intent(android.provider.Settings.ACTION_SETTINGS)
-                    )
-                    "Sir, फोन की Settings खोल दी हैं।"
-                }
-
-                cameraRequested -> {
-                    startActivity(
-                        Intent(
-                            android.provider.MediaStore.ACTION_IMAGE_CAPTURE
+                youtube -> {
+                    if (
+                        launchApp(
+                            listOf("com.google.android.youtube"),
+                            "https://www.youtube.com"
                         )
-                    )
-                    "Sir, Camera खोल दिया है।"
+                    ) "Sir, YouTube खोल दिया है।"
+                    else "YouTube खोलने में समस्या हुई।"
                 }
 
-                browserRequested -> {
-                    startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://www.google.com")
+                whatsapp -> {
+                    if (
+                        launchApp(
+                            listOf(
+                                "com.whatsapp",
+                                "com.whatsapp.w4b"
+                            ),
+                            "https://web.whatsapp.com"
                         )
-                    )
-                    "Sir, Browser खोल दिया है।"
+                    ) "Sir, WhatsApp खोल दिया है।"
+                    else "WhatsApp खोलने में समस्या हुई।"
+                }
+
+                instagram -> {
+                    if (
+                        launchApp(
+                            listOf("com.instagram.android"),
+                            "https://www.instagram.com"
+                        )
+                    ) "Sir, Instagram खोल दिया है।"
+                    else "Instagram खोलने में समस्या हुई।"
+                }
+
+                facebook -> {
+                    if (
+                        launchApp(
+                            listOf("com.facebook.katana"),
+                            "https://www.facebook.com"
+                        )
+                    ) "Sir, Facebook खोल दिया है।"
+                    else "Facebook खोलने में समस्या हुई।"
+                }
+
+                telegram -> {
+                    if (
+                        launchApp(
+                            listOf("org.telegram.messenger"),
+                            "https://web.telegram.org"
+                        )
+                    ) "Sir, Telegram खोल दिया है।"
+                    else "Telegram खोलने में समस्या हुई।"
+                }
+
+                chrome -> {
+                    if (
+                        launchApp(
+                            listOf("com.android.chrome"),
+                            "https://www.google.com"
+                        )
+                    ) "Sir, Chrome खोल दिया है।"
+                    else "Chrome खोलने में समस्या हुई।"
+                }
+
+                google -> {
+                    if (
+                        launchApp(
+                            listOf(
+                                "com.google.android.googlequicksearchbox"
+                            ),
+                            "https://www.google.com"
+                        )
+                    ) "Sir, Google खोल दिया है।"
+                    else "Google खोलने में समस्या हुई।"
+                }
+
+                maps -> {
+                    if (
+                        launchApp(
+                            listOf("com.google.android.apps.maps"),
+                            "https://maps.google.com"
+                        )
+                    ) "Sir, Google Maps खोल दिया है।"
+                    else "Maps खोलने में समस्या हुई।"
+                }
+
+                gmail -> {
+                    if (
+                        launchApp(
+                            listOf("com.google.android.gm"),
+                            "https://mail.google.com"
+                        )
+                    ) "Sir, Gmail खोल दिया है।"
+                    else "Gmail खोलने में समस्या हुई।"
+                }
+
+                playStore -> {
+                    if (
+                        launchApp(
+                            listOf("com.android.vending"),
+                            "https://play.google.com/store"
+                        )
+                    ) "Sir, Play Store खोल दिया है।"
+                    else "Play Store खोलने में समस्या हुई।"
+                }
+
+                camera -> {
+                    if (
+                        launchSystemIntent(
+                            Intent(
+                                android.provider.MediaStore
+                                    .ACTION_IMAGE_CAPTURE
+                            )
+                        )
+                    ) "Sir, Camera खोल दिया है।"
+                    else "Camera खोलने में समस्या हुई।"
+                }
+
+                settings -> {
+                    if (
+                        launchSystemIntent(
+                            Intent(
+                                android.provider.Settings.ACTION_SETTINGS
+                            )
+                        )
+                    ) "Sir, Settings खोल दी हैं।"
+                    else "Settings खोलने में समस्या हुई।"
+                }
+
+                gallery -> {
+                    val intent = Intent(
+                        Intent.ACTION_GET_CONTENT
+                    ).apply {
+                        type = "image/*"
+                    }
+
+                    if (launchSystemIntent(intent))
+                        "Sir, Gallery खोल दी है।"
+                    else "Gallery खोलने में समस्या हुई।"
+                }
+
+                dialer -> {
+                    if (
+                        launchSystemIntent(
+                            Intent(
+                                Intent.ACTION_DIAL,
+                                Uri.parse("tel:")
+                            )
+                        )
+                    ) "Sir, Phone Dialer खोल दिया है।"
+                    else "Phone Dialer खोलने में समस्या हुई।"
+                }
+
+                messages -> {
+                    val intent = Intent(
+                        Intent.ACTION_MAIN
+                    ).apply {
+                        addCategory(
+                            Intent.CATEGORY_APP_MESSAGING
+                        )
+                    }
+
+                    if (launchSystemIntent(intent))
+                        "Sir, Messages खोल दिए हैं।"
+                    else "Messages ऐप उपलब्ध नहीं है।"
+                }
+
+                calculator -> {
+                    val intent = Intent(
+                        Intent.ACTION_MAIN
+                    ).apply {
+                        addCategory(
+                            Intent.CATEGORY_APP_CALCULATOR
+                        )
+                    }
+
+                    if (launchSystemIntent(intent))
+                        "Sir, Calculator खोल दिया है।"
+                    else "Calculator ऐप उपलब्ध नहीं है।"
                 }
 
                 else -> null
             }
 
         } catch (e: Exception) {
-            "Sir, यह काम नहीं हो पाया: ${e.message ?: "फिर कोशिश करें।"}"
-        }
-    }
-
-    private fun openAppOrWebsite(
-        packageName: String,
-        website: String
-    ) {
-        val launchIntent =
-            packageManager.getLaunchIntentForPackage(packageName)
-
-        if (launchIntent != null) {
-            startActivity(launchIntent)
-        } else {
-            startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(website))
-            )
+            "Sir, यह काम नहीं हो पाया: ${
+                e.message ?: "फिर कोशिश करें।"
+            }"
         }
     }
 
@@ -344,16 +622,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input.setText("")
         addMessage("You", message)
 
-        // Phone action runs before AI API
+        // First execute phone commands
 
-        val actionReply = performPhoneAction(message)
+        val actionReply =
+            performPhoneAction(message)
 
         if (actionReply != null) {
+
             addMessage("NexolaAI", actionReply)
+
             status.text = "Personal AI Assistant"
+
             speakText(actionReply)
+
             return
         }
+
+        // Otherwise call AI
 
         status.text = "NexolaAI सोच रहा है..."
 
@@ -362,12 +647,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val answer = try {
                 askWorker(message)
             } catch (e: Exception) {
-                "Connection Error: ${e.message ?: "Unknown error"}"
+                "Connection Error: ${
+                    e.message ?: "Unknown error"
+                }"
             }
 
             runOnUiThread {
 
                 addMessage("NexolaAI", answer)
+
                 status.text = "Personal AI Assistant"
 
                 if (
@@ -425,10 +713,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 prefs.edit().putString("userId", it).apply()
             }
 
-        val conversationId = prefs.getString("conversationId", null)
-            ?: UUID.randomUUID().toString().also {
-                prefs.edit().putString("conversationId", it).apply()
-            }
+        val conversationId =
+            prefs.getString("conversationId", null)
+                ?: UUID.randomUUID().toString().also {
+                    prefs.edit()
+                        .putString("conversationId", it)
+                        .apply()
+                }
 
         val history = JSONArray()
 
@@ -444,7 +735,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .put("messages", history)
 
         val conn = (
-            URL("$api/chat").openConnection() as HttpURLConnection
+            URL("$api/chat").openConnection()
+                as HttpURLConnection
         ).apply {
 
             requestMethod = "POST"
@@ -460,23 +752,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
         }
 
-        conn.outputStream.use {
-            it.write(
-                payload.toString().toByteArray(Charsets.UTF_8)
-            )
-        }
+        val body: String
 
-        val stream = if (conn.responseCode in 200..299) {
-            conn.inputStream
-        } else {
-            conn.errorStream
-        }
+        try {
 
-        val body = stream.bufferedReader().use {
-            it.readText()
-        }
+            conn.outputStream.use {
+                it.write(
+                    payload.toString()
+                        .toByteArray(Charsets.UTF_8)
+                )
+            }
 
-        conn.disconnect()
+            val stream =
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream
+                } else {
+                    conn.errorStream
+                }
+
+            body = stream?.bufferedReader()?.use {
+                it.readText()
+            } ?: "Empty server response"
+
+        } finally {
+            conn.disconnect()
+        }
 
         val json = JSONObject(body)
 
@@ -486,6 +786,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
     }
+
+    // TTS INITIALIZATION
 
     override fun onInit(statusCode: Int) {
 
@@ -498,6 +800,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts?.language = Locale.getDefault()
         }
     }
+
+    // CLEANUP
 
     override fun onDestroy() {
 
