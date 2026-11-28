@@ -23,6 +23,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private val api = "https://nexolaai.skrsachin83.workers.dev"
     private val origin = "https://nexolaai.web1337.net"
+
     private val prefs by lazy {
         getSharedPreferences("nexolaai", MODE_PRIVATE)
     }
@@ -213,58 +214,106 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    // PHONE ACTION HANDLER
+
     private fun performPhoneAction(command: String): String? {
-        val cmd = command.lowercase(Locale.ROOT)
+
+        val cmd = command.lowercase(Locale.ROOT).trim()
+
+        val openWords = listOf(
+            "open",
+            "kholo",
+            "khol",
+            "kholna",
+            "chalao",
+            "chala",
+            "start",
+            "launch",
+            "खोलो",
+            "खोल",
+            "खोलना",
+            "चालू करो",
+            "चलाओ"
+        )
+
+        val wantsOpen = openWords.any { cmd.contains(it) }
+
+        val youtubeRequested =
+            cmd.contains("youtube.com") ||
+            cmd.contains("youtu.be") ||
+            (
+                (cmd.contains("youtube") || cmd.contains("यूट्यूब")) &&
+                wantsOpen
+            )
+
+        val settingsRequested =
+            wantsOpen && (
+                cmd.contains("settings") ||
+                cmd.contains("setting") ||
+                cmd.contains("सेटिंग") ||
+                cmd.contains("सेटिंग्स")
+            )
+
+        val cameraRequested =
+            wantsOpen && (
+                cmd.contains("camera") ||
+                cmd.contains("कैमरा")
+            )
+
+        val browserRequested =
+            wantsOpen && (
+                cmd.contains("browser") ||
+                cmd.contains("chrome") ||
+                cmd.contains("google") ||
+                cmd.contains("गूगल") ||
+                cmd.contains("ब्राउज़र") ||
+                cmd.contains("ब्राउज़र") ||
+                cmd.contains("इंटरनेट")
+            )
 
         return try {
+
             when {
-                cmd.contains("open settings") ||
-                cmd.contains("सेटिंग खोलो") ||
-                cmd.contains("सेटिंग्स खोलो") -> {
 
-                    startActivity(
-                        Intent(android.provider.Settings.ACTION_SETTINGS)
-                    )
-                    "फोन की Settings खोल दी हैं।"
-                }
-
-                cmd.contains("open youtube") ||
-                cmd.contains("यूट्यूब खोलो") -> {
-
+                youtubeRequested -> {
                     openAppOrWebsite(
                         "com.google.android.youtube",
                         "https://www.youtube.com"
                     )
-                    "YouTube खोल दिया है।"
+                    "Sir, YouTube खोल दिया है।"
                 }
 
-                cmd.contains("open camera") ||
-                cmd.contains("कैमरा खोलो") -> {
-
+                settingsRequested -> {
                     startActivity(
-                        Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                        Intent(android.provider.Settings.ACTION_SETTINGS)
                     )
-                    "Camera खोल दिया है।"
+                    "Sir, फोन की Settings खोल दी हैं।"
                 }
 
-                cmd.contains("open browser") ||
-                cmd.contains("ब्राउज़र खोलो") ||
-                cmd.contains("गूगल खोलो") -> {
+                cameraRequested -> {
+                    startActivity(
+                        Intent(
+                            android.provider.MediaStore.ACTION_IMAGE_CAPTURE
+                        )
+                    )
+                    "Sir, Camera खोल दिया है।"
+                }
 
+                browserRequested -> {
                     startActivity(
                         Intent(
                             Intent.ACTION_VIEW,
                             Uri.parse("https://www.google.com")
                         )
                     )
-                    "Browser खोल दिया है।"
+                    "Sir, Browser खोल दिया है।"
                 }
 
                 else -> null
             }
 
         } catch (e: Exception) {
-            "यह काम नहीं हो पाया: ${e.message ?: "कृपया फिर कोशिश करें।"}"
+            "Sir, यह काम नहीं हो पाया: ${e.message ?: "फिर कोशिश करें।"}"
         }
     }
 
@@ -272,7 +321,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         packageName: String,
         website: String
     ) {
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        val launchIntent =
+            packageManager.getLaunchIntentForPackage(packageName)
 
         if (launchIntent != null) {
             startActivity(launchIntent)
@@ -283,13 +333,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    // SEND MESSAGE
+
     private fun sendMessage(raw: String) {
+
         val message = raw.trim()
 
         if (message.isEmpty()) return
 
         input.setText("")
         addMessage("You", message)
+
+        // Phone action runs before AI API
 
         val actionReply = performPhoneAction(message)
 
@@ -303,6 +358,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         status.text = "NexolaAI सोच रहा है..."
 
         thread {
+
             val answer = try {
                 askWorker(message)
             } catch (e: Exception) {
@@ -310,6 +366,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             runOnUiThread {
+
                 addMessage("NexolaAI", answer)
                 status.text = "Personal AI Assistant"
 
@@ -323,7 +380,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    // TEXT TO SPEECH
+
     private fun speakText(text: String) {
+
         if (!ttsReady || text.isBlank()) return
 
         val language = if (
@@ -351,7 +411,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+    // CLOUDFLARE AI CONNECTION
+
     private fun askWorker(message: String): String {
+
         val userId = prefs.getString("userId", null)
             ?: (
                 "user_" + UUID.randomUUID()
@@ -383,12 +446,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val conn = (
             URL("$api/chat").openConnection() as HttpURLConnection
         ).apply {
+
             requestMethod = "POST"
             connectTimeout = 20000
             readTimeout = 60000
             doOutput = true
 
             setRequestProperty("Origin", origin)
+
             setRequestProperty(
                 "Content-Type",
                 "application/json; charset=utf-8"
@@ -423,8 +488,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(statusCode: Int) {
+
         if (statusCode == TextToSpeech.SUCCESS) {
+
             ttsReady = true
+
             tts?.setSpeechRate(1.0f)
             tts?.setPitch(1.0f)
             tts?.language = Locale.getDefault()
@@ -432,9 +500,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+
         ttsReady = false
+
         tts?.stop()
         tts?.shutdown()
+
         super.onDestroy()
     }
 }
