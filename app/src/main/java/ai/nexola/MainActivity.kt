@@ -176,6 +176,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+private fun performPhoneAction(command: String): Boolean {
+    val cmd = command.lowercase(Locale.ROOT)
+
+    return try {
+        when {
+            cmd.contains("open settings") || cmd.contains("सेटिंग खोलो") -> {
+                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                true
+            }
+
+            cmd.contains("open youtube") || cmd.contains("यूट्यूब खोलो") -> {
+                startActivity(Intent(Intent.ACTION_VIEW, URL("https://www.youtube.com").toURI()))
+                true
+            }
+
+            cmd.contains("open camera") || cmd.contains("कैमरा खोलो") -> {
+                startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+                true
+            }
+
+            cmd.contains("open browser") || cmd.contains("ब्राउज़र खोलो") -> {
+                startActivity(Intent(Intent.ACTION_VIEW, URL("https://www.google.com").toURI()))
+                true
+            }
+
+            else -> false
+        }
+    } catch (_: Exception) {
+        false
+    }
+}
+
     private fun sendMessage(raw: String) {
         val message = raw.trim()
         if (message.isEmpty()) return
