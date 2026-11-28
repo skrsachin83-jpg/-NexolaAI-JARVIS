@@ -36,6 +36,77 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
 
     private val requestCodeSpeech = 501
+    private val requestCodeAudio = 700
+
+    // GREETINGS
+
+    private val greetings = listOf(
+        "Welcome Sir! Nexula तैयार है आपके लिए।",
+        "वेलकम सर! आपकी Nexula हाज़िर है।",
+        "Welcome Sir, बताइए आज क्या करना है?",
+        "जी सर! I'm listening.",
+        "सर, आपके आदेश का इंतज़ार है।",
+        "Welcome Sir! All systems ready हैं।",
+        "नमस्ते सर! कैसे मदद कर सकती हूँ?",
+        "सर, Nexula आपकी service में तैयार है।",
+        "Good morning Sir! आज का mission क्या है?",
+        "Good evening Sir! बताइए क्या करना है?",
+        "Yes Sir! आपकी assistant ready है।",
+        "सर, बोलिए। मैं सुन रही हूँ।",
+        "Welcome Sir! चलिए कुछ शानदार करते हैं।",
+        "जी सर! आपका अगला command?",
+        "सर, मैं आपकी मदद के लिए तैयार हूँ।",
+        "Nexula online है Sir! How can I assist you?",
+        "वेलकम सर! आज किस काम से शुरुआत करें?",
+        "Sir, आपकी Nexula हाज़िर है।",
+        "बिल्कुल सर! बताइए क्या करना है?",
+        "सर, सब तैयार है। बस आपका आदेश चाहिए।",
+        "Welcome Sir! Let's get started.",
+        "जी सर! आपकी क्या सेवा कर सकती हूँ?",
+        "सर, आपका काम शुरू करने के लिए ready हूँ।",
+        "Hello Sir! Nexula at your service.",
+        "सर, आज कुछ नया करते हैं!",
+        "Welcome Sir! आपकी हर command के लिए तैयार हूँ।",
+        "जी सर, बताइए आपका अगला mission क्या है?",
+        "सर, Nexula सुन रही है। आदेश दीजिए।",
+        "वेलकम सर! आपकी digital assistant तैयार है।",
+        "Sir, I'm ready. बताइए क्या करना है?"
+    )
+
+    private val personalityStyles = listOf(
+        "JARVIS-style: intelligent, professional and confident.",
+        "Friendly: warm and natural conversation.",
+        "Professional: clear, formal and respectful.",
+        "Funny: light humour and witty replies.",
+        "Caring: supportive and thoughtful.",
+        "Confident: bold and decisive.",
+        "Smart: analytical and intelligent.",
+        "Energetic: enthusiastic and lively.",
+        "Calm: peaceful and composed.",
+        "Motivational: encouraging and positive.",
+        "Witty: clever and sharp responses.",
+        "Royal: elegant and respectful.",
+        "Casual: relaxed everyday conversation.",
+        "Tech Expert: technical and knowledgeable.",
+        "Executive Assistant: organised and efficient.",
+        "Protective: attentive and safety-conscious.",
+        "Creative: imaginative and expressive.",
+        "Teacher: explain things simply.",
+        "Scientist: logical and evidence-based.",
+        "Explorer: curious and adventurous.",
+        "Minimalist: short and direct replies.",
+        "Storyteller: expressive and engaging.",
+        "Cheerful: happy and positive.",
+        "Serious: focused and precise.",
+        "Charming: pleasant and conversational.",
+        "Supportive: patient and understanding.",
+        "Strategic: think ahead and plan.",
+        "Conversational: natural human-like dialogue.",
+        "Command Mode: crisp mission-style responses.",
+        "Empathetic: understand the user's feelings.",
+        "Premium AI: sophisticated and polished.",
+        "Playful: friendly and slightly humorous."
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,8 +114,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         buildScreen()
 
-        val greeting =
-            "Hello Sir, I am NexolaAI. How can I help you?"
+        val greeting = getRandomGreeting()
 
         addMessage("NexolaAI", greeting)
 
@@ -53,8 +123,76 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, 1000)
     }
 
-    private fun buildScreen() {
+    // RANDOM GREETING - NO IMMEDIATE REPETITION
 
+    private fun getRandomGreeting(): String {
+        val last = prefs.getString("lastGreeting", "")
+
+        val available = greetings.filter {
+            it != last
+        }
+
+        val selected = available.random()
+
+        prefs.edit()
+            .putString("lastGreeting", selected)
+            .apply()
+
+        return selected
+    }
+
+    // RANDOM PERSONALITY - NO IMMEDIATE STYLE REPETITION
+
+    private fun getPersonalityInstruction(): String {
+        val last = prefs.getString("lastPersonality", "")
+
+        val available = personalityStyles.filter {
+            it != last
+        }
+
+        val selected = available.random()
+
+        prefs.edit()
+            .putString("lastPersonality", selected)
+            .apply()
+
+        return """
+You are Nexula, Sir's personal AI assistant.
+
+LANGUAGE RULES:
+- Speak primarily in natural Hinglish.
+- Mix Hindi and English naturally.
+- Use Roman Hindi and Devanagari naturally.
+- Do not force pure English or pure Hindi.
+- Always address the user respectfully as Sir.
+- Keep the conversation natural and easy to understand.
+
+CURRENT SPEAKING STYLE:
+$selected
+
+PERSONALITY RULES:
+- Use the current style naturally.
+- Do not announce the name of your style.
+- Avoid repetitive phrases and repetitive greetings.
+- Be intelligent, warm, confident and conversational.
+- Adapt your tone to the user's situation.
+- Do not use jokes during serious or sensitive situations.
+- Do not become rude, overdramatic or disrespectful.
+
+ASSISTANT RULES:
+- Your name is Nexula.
+- Give accurate and useful answers.
+- Keep simple answers short.
+- Explain complicated topics clearly.
+- Never claim an action was completed unless it actually happened.
+- If you do not know something, say so honestly.
+- Maintain conversational context when available.
+"""
+    }
+
+    // USER INTERFACE
+
+    private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 28, 22, 18)
@@ -144,7 +282,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun addMessage(who: String, message: String) {
-
         val bubble = TextView(this).apply {
             text = "$who\n$message"
             textSize = 16f
@@ -172,24 +309,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // VOICE RECOGNITION
 
     private fun startSpeech() {
-
         if (
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(
                 arrayOf(Manifest.permission.RECORD_AUDIO),
-                700
+                requestCodeAudio
             )
             return
         }
 
         try {
-
             val intent = Intent(
                 RecognizerIntent.ACTION_RECOGNIZE_SPEECH
             ).apply {
-
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
@@ -202,7 +336,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 putExtra(
                     RecognizerIntent.EXTRA_PROMPT,
-                    "Speak to NexolaAI"
+                    "Speak to Nexula"
                 )
             }
 
@@ -232,7 +366,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             requestCode == requestCodeSpeech &&
             resultCode == RESULT_OK
         ) {
-
             val words =
                 data?.getStringArrayListExtra(
                     RecognizerIntent.EXTRA_RESULTS
@@ -246,17 +379,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
+
+        if (requestCode == requestCodeAudio) {
+            if (
+                grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
+                startSpeech()
+            } else {
+                status.text = "Microphone permission जरूरी है।"
+            }
+        }
+    }
+
     // APP LAUNCHER
 
     private fun launchApp(
         packages: List<String>,
         website: String? = null
     ): Boolean {
-
         for (packageName in packages) {
-
             try {
-
                 val launchIntent =
                     packageManager.getLaunchIntentForPackage(
                         packageName
@@ -266,27 +419,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     startActivity(launchIntent)
                     return true
                 }
-
             } catch (_: Exception) {
                 // Try next package
             }
         }
 
         if (website != null) {
-
-            try {
-
+            return try {
                 startActivity(
                     Intent(
                         Intent.ACTION_VIEW,
                         Uri.parse(website)
                     )
                 )
-
-                return true
-
+                true
             } catch (_: Exception) {
-                return false
+                false
             }
         }
 
@@ -294,7 +442,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun launchSystemIntent(intent: Intent): Boolean {
-
         return try {
             startActivity(intent)
             true
@@ -305,37 +452,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     // PHONE ACTION RECOGNITION
 
-    private fun performPhoneAction(
-        command: String
-    ): String? {
-
+    private fun performPhoneAction(command: String): String? {
         val cmd = command
             .lowercase(Locale.ROOT)
             .trim()
 
         val openWords = listOf(
-            "open",
-            "kholo",
-            "khol",
-            "kholna",
-            "khol do",
-            "chalao",
-            "chala do",
-            "start",
-            "launch",
-            "show",
-            "dikhao",
-            "खोलो",
-            "खोल",
-            "खोल दो",
-            "खोलना",
-            "चालू करो",
-            "चलाओ",
-            "दिखाओ"
+            "open", "kholo", "khol", "kholna",
+            "khol do", "chalao", "chala do",
+            "start", "launch", "show", "dikhao",
+            "खोलो", "खोल", "खोल दो", "खोलना",
+            "चालू करो", "चलाओ", "दिखाओ"
         )
 
-        val wantsOpen =
-            openWords.any { cmd.contains(it) }
+        val wantsOpen = openWords.any {
+            cmd.contains(it)
+        }
 
         val youtube =
             cmd.contains("youtube.com") ||
@@ -418,134 +550,102 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
              cmd.contains("कैलकुलेटर")) && wantsOpen
 
         return try {
-
             when {
-
                 youtube -> {
-                    if (
-                        launchApp(
-                            listOf("com.google.android.youtube"),
-                            "https://www.youtube.com"
-                        )
-                    ) "Sir, YouTube खोल दिया है।"
+                    if (launchApp(
+                        listOf("com.google.android.youtube"),
+                        "https://www.youtube.com"
+                    )) "Sir, YouTube खोल दिया है।"
                     else "YouTube खोलने में समस्या हुई।"
                 }
 
                 whatsapp -> {
-                    if (
-                        launchApp(
-                            listOf(
-                                "com.whatsapp",
-                                "com.whatsapp.w4b"
-                            ),
-                            "https://web.whatsapp.com"
-                        )
-                    ) "Sir, WhatsApp खोल दिया है।"
+                    if (launchApp(
+                        listOf("com.whatsapp", "com.whatsapp.w4b"),
+                        "https://web.whatsapp.com"
+                    )) "Sir, WhatsApp खोल दिया है।"
                     else "WhatsApp खोलने में समस्या हुई।"
                 }
 
                 instagram -> {
-                    if (
-                        launchApp(
-                            listOf("com.instagram.android"),
-                            "https://www.instagram.com"
-                        )
-                    ) "Sir, Instagram खोल दिया है।"
+                    if (launchApp(
+                        listOf("com.instagram.android"),
+                        "https://www.instagram.com"
+                    )) "Sir, Instagram खोल दिया है।"
                     else "Instagram खोलने में समस्या हुई।"
                 }
 
                 facebook -> {
-                    if (
-                        launchApp(
-                            listOf("com.facebook.katana"),
-                            "https://www.facebook.com"
-                        )
-                    ) "Sir, Facebook खोल दिया है।"
+                    if (launchApp(
+                        listOf("com.facebook.katana"),
+                        "https://www.facebook.com"
+                    )) "Sir, Facebook खोल दिया है।"
                     else "Facebook खोलने में समस्या हुई।"
                 }
 
                 telegram -> {
-                    if (
-                        launchApp(
-                            listOf("org.telegram.messenger"),
-                            "https://web.telegram.org"
-                        )
-                    ) "Sir, Telegram खोल दिया है।"
+                    if (launchApp(
+                        listOf("org.telegram.messenger"),
+                        "https://web.telegram.org"
+                    )) "Sir, Telegram खोल दिया है।"
                     else "Telegram खोलने में समस्या हुई।"
                 }
 
                 chrome -> {
-                    if (
-                        launchApp(
-                            listOf("com.android.chrome"),
-                            "https://www.google.com"
-                        )
-                    ) "Sir, Chrome खोल दिया है।"
+                    if (launchApp(
+                        listOf("com.android.chrome"),
+                        "https://www.google.com"
+                    )) "Sir, Chrome खोल दिया है।"
                     else "Chrome खोलने में समस्या हुई।"
                 }
 
                 google -> {
-                    if (
-                        launchApp(
-                            listOf(
-                                "com.google.android.googlequicksearchbox"
-                            ),
-                            "https://www.google.com"
-                        )
-                    ) "Sir, Google खोल दिया है।"
+                    if (launchApp(
+                        listOf("com.google.android.googlequicksearchbox"),
+                        "https://www.google.com"
+                    )) "Sir, Google खोल दिया है।"
                     else "Google खोलने में समस्या हुई।"
                 }
 
                 maps -> {
-                    if (
-                        launchApp(
-                            listOf("com.google.android.apps.maps"),
-                            "https://maps.google.com"
-                        )
-                    ) "Sir, Google Maps खोल दिया है।"
+                    if (launchApp(
+                        listOf("com.google.android.apps.maps"),
+                        "https://maps.google.com"
+                    )) "Sir, Google Maps खोल दिया है।"
                     else "Maps खोलने में समस्या हुई।"
                 }
 
                 gmail -> {
-                    if (
-                        launchApp(
-                            listOf("com.google.android.gm"),
-                            "https://mail.google.com"
-                        )
-                    ) "Sir, Gmail खोल दिया है।"
+                    if (launchApp(
+                        listOf("com.google.android.gm"),
+                        "https://mail.google.com"
+                    )) "Sir, Gmail खोल दिया है।"
                     else "Gmail खोलने में समस्या हुई।"
                 }
 
                 playStore -> {
-                    if (
-                        launchApp(
-                            listOf("com.android.vending"),
-                            "https://play.google.com/store"
-                        )
-                    ) "Sir, Play Store खोल दिया है।"
+                    if (launchApp(
+                        listOf("com.android.vending"),
+                        "https://play.google.com/store"
+                    )) "Sir, Play Store खोल दिया है।"
                     else "Play Store खोलने में समस्या हुई।"
                 }
 
                 camera -> {
-                    if (
-                        launchSystemIntent(
-                            Intent(
-                                android.provider.MediaStore
-                                    .ACTION_IMAGE_CAPTURE
-                            )
+                    if (launchSystemIntent(
+                        Intent(
+                            android.provider.MediaStore.ACTION_IMAGE_CAPTURE
                         )
-                    ) "Sir, Camera खोल दिया है।"
+                    )) "Sir, Camera खोल दिया है।"
                     else "Camera खोलने में समस्या हुई।"
                 }
 
                 settings -> {
-                    if (
-                        launchSystemIntent(
-                            Intent(
-                                android.provider.Settings.ACTION_SETTINGS
-                            )
+                    if (launchSystemIntent(
+                        Intent(
+                            android.provider.Settings.ACTION_SETTINGS
                         )
-                    ) "Sir, Settings खोल दी हैं।"
+                    )) "Sir, Settings खोल दी हैं।"
                     else "Settings खोलने में समस्या हुई।"
                 }
 
@@ -562,14 +662,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
 
                 dialer -> {
-                    if (
-                        launchSystemIntent(
-                            Intent(
-                                Intent.ACTION_DIAL,
-                                Uri.parse("tel:")
-                            )
+                    if (launchSystemIntent(
+                        Intent(
+                            Intent.ACTION_DIAL,
+                            Uri.parse("tel:")
                         )
-                    ) "Sir, Phone Dialer खोल दिया है।"
+                    )) "Sir, Phone Dialer खोल दिया है।"
                     else "Phone Dialer खोलने में समस्या हुई।"
                 }
 
@@ -577,9 +675,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val intent = Intent(
                         Intent.ACTION_MAIN
                     ).apply {
-                        addCategory(
-                            Intent.CATEGORY_APP_MESSAGING
-                        )
+                        addCategory(Intent.CATEGORY_APP_MESSAGING)
                     }
 
                     if (launchSystemIntent(intent))
@@ -591,9 +687,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val intent = Intent(
                         Intent.ACTION_MAIN
                     ).apply {
-                        addCategory(
-                            Intent.CATEGORY_APP_CALCULATOR
-                        )
+                        addCategory(Intent.CATEGORY_APP_CALCULATOR)
                     }
 
                     if (launchSystemIntent(intent))
@@ -603,7 +697,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 else -> null
             }
-
         } catch (e: Exception) {
             "Sir, यह काम नहीं हो पाया: ${
                 e.message ?: "फिर कोशिश करें।"
@@ -614,7 +707,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // SEND MESSAGE
 
     private fun sendMessage(raw: String) {
-
         val message = raw.trim()
 
         if (message.isEmpty()) return
@@ -622,28 +714,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input.setText("")
         addMessage("You", message)
 
-        // First execute phone commands
-
-        val actionReply =
-            performPhoneAction(message)
+        val actionReply = performPhoneAction(message)
 
         if (actionReply != null) {
-
             addMessage("NexolaAI", actionReply)
-
             status.text = "Personal AI Assistant"
-
             speakText(actionReply)
-
             return
         }
 
-        // Otherwise call AI
-
-        status.text = "NexolaAI सोच रहा है..."
+        status.text = "Nexula सोच रही है..."
 
         thread {
-
             val answer = try {
                 askWorker(message)
             } catch (e: Exception) {
@@ -653,9 +735,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             runOnUiThread {
-
                 addMessage("NexolaAI", answer)
-
                 status.text = "Personal AI Assistant"
 
                 if (
@@ -671,7 +751,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // TEXT TO SPEECH
 
     private fun speakText(text: String) {
-
         if (!ttsReady || text.isBlank()) return
 
         val language = if (
@@ -695,14 +774,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text,
             TextToSpeech.QUEUE_FLUSH,
             null,
-            "nexola_reply"
+            "nexula_reply"
         )
     }
 
     // CLOUDFLARE AI CONNECTION
 
     private fun askWorker(message: String): String {
-
         val userId = prefs.getString("userId", null)
             ?: (
                 "user_" + UUID.randomUUID()
@@ -725,6 +803,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         history.put(
             JSONObject()
+                .put("role", "system")
+                .put("content", getPersonalityInstruction())
+        )
+
+        history.put(
+            JSONObject()
                 .put("role", "user")
                 .put("content", message)
         )
@@ -738,24 +822,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             URL("$api/chat").openConnection()
                 as HttpURLConnection
         ).apply {
-
             requestMethod = "POST"
             connectTimeout = 20000
             readTimeout = 60000
             doOutput = true
 
             setRequestProperty("Origin", origin)
-
             setRequestProperty(
                 "Content-Type",
                 "application/json; charset=utf-8"
             )
         }
 
-        val body: String
-
         try {
-
             conn.outputStream.use {
                 it.write(
                     payload.toString()
@@ -763,38 +842,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             }
 
+            val responseCode = conn.responseCode
+
             val stream =
-                if (conn.responseCode in 200..299) {
+                if (responseCode in 200..299) {
                     conn.inputStream
                 } else {
                     conn.errorStream
                 }
 
-            body = stream?.bufferedReader()?.use {
+            val body = stream?.bufferedReader()?.use {
                 it.readText()
             } ?: "Empty server response"
 
+            val json = try {
+                JSONObject(body)
+            } catch (_: Exception) {
+                return "API Error: Server ने valid JSON response नहीं दिया।"
+            }
+
+            if (responseCode !in 200..299) {
+                return "API Error: ${
+                    json.optString("error").ifBlank {
+                        "HTTP $responseCode"
+                    }
+                }"
+            }
+
+            return json.optString("reply").ifBlank {
+                json.optString("response").ifBlank {
+                    "API Error: Empty AI reply"
+                }
+            }
+
         } finally {
             conn.disconnect()
-        }
-
-        val json = JSONObject(body)
-
-        return json.optString("reply").ifBlank {
-            json.optString("response").ifBlank {
-                "API Error: $body"
-            }
         }
     }
 
     // TTS INITIALIZATION
 
     override fun onInit(statusCode: Int) {
-
         if (statusCode == TextToSpeech.SUCCESS) {
-
             ttsReady = true
-
             tts?.setSpeechRate(1.0f)
             tts?.setPitch(1.0f)
             tts?.language = Locale.getDefault()
@@ -804,12 +894,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // CLEANUP
 
     override fun onDestroy() {
-
         ttsReady = false
-
         tts?.stop()
         tts?.shutdown()
-
         super.onDestroy()
     }
 }
