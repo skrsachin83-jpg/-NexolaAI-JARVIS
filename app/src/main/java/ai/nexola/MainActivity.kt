@@ -319,8 +319,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
+        val screenContent: android.view.View = if (currentScreen == "VISION") {
+            android.widget.ScrollView(this).apply {
+                isFillViewport = true
+                overScrollMode = android.view.View.OVER_SCROLL_NEVER
+                addView(
+                    screen,
+                    android.widget.ScrollView.LayoutParams(
+                        android.widget.ScrollView.LayoutParams.MATCH_PARENT,
+                        android.widget.ScrollView.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+        } else {
+            screen
+        }
+
         shell.addView(
-            screen,
+            screenContent,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
