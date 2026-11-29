@@ -611,13 +611,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val lower = q.lowercase(Locale.ROOT)
         val scheduleIntent = listOf(
             "remind me", "reminder", "yaad dilana", "याद दिलाना",
-            "bhej dena", "भेज देना", "send later", "schedule"
+            "bhej dena", "भेज देना", "bhejna hai", "भेजना है", "send later", "send at", "send message", "schedule a message", "schedule"
         ).any { lower.contains(it) }
         if (!scheduleIntent) return null
 
-        val normalized = q.map { ch ->
+        var normalized = q.map { ch ->
             if (ch in '०'..'९') ('0'.code + (ch.code - '०'.code)).toChar() else ch
         }.joinToString("")
+        val hindiNumbers = mapOf(
+            "बारह" to "12", "ग्यारह" to "11", "दस" to "10", "नौ" to "9",
+            "आठ" to "8", "सात" to "7", "छह" to "6", "पाँच" to "5",
+            "पांच" to "5", "चार" to "4", "तीन" to "3", "दो" to "2", "एक" to "1"
+        )
+        hindiNumbers.forEach { (word, number) ->
+            normalized = normalized.replace(Regex(word), number)
+        }
         val timeMatch = Regex("""(?i)(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:baje|बजे)?""")
             .find(normalized) ?: return null
         val hourValue = timeMatch.groupValues[1].toIntOrNull() ?: return null
@@ -629,6 +637,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             suffix == "pm" && hourValue in 1..11 -> hourValue + 12
             suffix == "am" && hourValue == 12 -> 0
             suffix.isNotBlank() -> hourValue % 24
+            lower.contains("subah") || lower.contains("सुबह") || lower.contains("morning") -> if (hourValue == 12) 0 else hourValue
+            lower.contains("raat") || lower.contains("रात") || lower.contains("shaam") || lower.contains("शाम") || lower.contains("evening") -> if (hourValue in 1..11) hourValue + 12 else hourValue % 24
             hourValue in 1..12 -> if (hourValue == 12) 12 else hourValue + 12
             else -> hourValue
         }
@@ -655,7 +665,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         calendar.set(Calendar.MINUTE, minute)
         calendar.set(Calendar.SECOND, 0)
         calendar.set(Calendar.MILLISECOND, 0)
-        if (calendar.timeInMillis <= System.currentTimeMillis()) {
+        val tomorrow = lower.contains("tomorrow") || lower.contains("kal") || lower.contains("कल")
+        if (tomorrow || calendar.timeInMillis <= System.currentTimeMillis()) {
             calendar.add(Calendar.DAY_OF_YEAR, 1)
         }
 
