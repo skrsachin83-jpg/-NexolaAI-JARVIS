@@ -115,7 +115,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
             textSize = 14f
             setTextColor(white)
             setHintTextColor(muted)
-            singleLine = false
+            setSingleLine(false)
             maxLines = 4
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = null
