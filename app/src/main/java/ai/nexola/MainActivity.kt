@@ -465,6 +465,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val payload = JSONObject()
             .put("userId", userId)
             .put("conversationId", conversationId)
+            .put("message", message)
             .put("messages", messages)
 
         val conn = URL("$api/chat").openConnection() as HttpURLConnection
