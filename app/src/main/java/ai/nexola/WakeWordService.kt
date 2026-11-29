@@ -157,7 +157,7 @@ class WakeWordService : Service() {
             ACTION_RESUME -> resumeDetector()
             else -> handleStart()
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -332,6 +332,12 @@ class WakeWordService : Service() {
             i.setPackage(packageName)
             i.putExtra(EXTRA_PROB, wakeProb)
             sendBroadcast(i)
+            // Keep the foreground notification truthful while the wake detector has released the mic.
+            try {
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIF_ID, buildNotification("Nexula heard you — open the app to continue"))
+            } catch (ignored: Exception) {
+            }
 
             val delay = autoResumeMs
             if (delay > 0L) {
