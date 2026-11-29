@@ -107,6 +107,9 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "CHAT HISTORY",
             "View or clear saved conversations", "CHAT_HISTORY")
 
+        addOption(list, "SCHEDULED TASKS",
+            "View and cancel pending reminders and WhatsApp message tasks", "SCHEDULED_TASKS")
+
         addOption(list, "MEMORY SETTINGS",
             "Manage conversation memory", "MEMORY_SETTINGS")
 
