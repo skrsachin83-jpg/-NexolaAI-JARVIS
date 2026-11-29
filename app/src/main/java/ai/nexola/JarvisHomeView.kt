@@ -30,6 +30,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
 
     private val hud = JarvisHUD(context)
     private val wakeSwitch = Switch(context)
+    private lateinit var systemStatus: TextView
 
     init {
         setBackgroundColor(Color.rgb(5, 15, 30))
@@ -67,7 +68,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
         }
         root.addView(subtitle, match())
 
-        val status = TextView(context).apply {
+        systemStatus = TextView(context).apply {
             text = "● SYSTEM READY"
             textSize = 11f
             letterSpacing = 0.12f
@@ -75,7 +76,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, dp(8))
         }
-        root.addView(status, match())
+        root.addView(systemStatus, match())
     }
 
     private fun buildReactor() {
@@ -265,6 +266,17 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     fun setWakeWordEnabled(enabled: Boolean) {
         wakeSwitch.isChecked = enabled
         wakeSwitch.text = if (enabled) "ON" else "OFF"
+    }
+
+    fun setWakeStatus(state: String) {
+        systemStatus.text = when (state) {
+            WakeWordService.STATE_LISTENING -> "● WAKE WORD LISTENING"
+            WakeWordService.STATE_LOADING -> "● WAKE WORD STARTING"
+            WakeWordService.STATE_PAUSED -> "● WAKE WORD PAUSED — READY"
+            WakeWordService.STATE_ERROR -> "● WAKE WORD ERROR"
+            else -> "● SYSTEM READY"
+        }
+        systemStatus.setTextColor(if (state == WakeWordService.STATE_ERROR) Color.RED else cyan)
     }
 
     private fun sectionTitle(value: String): TextView {
