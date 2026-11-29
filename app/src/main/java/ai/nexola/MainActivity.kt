@@ -25,6 +25,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
@@ -670,10 +671,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val task = ScheduledTaskManager.schedule(this, title, calendar.timeInMillis, whatsappText)
         val timeLabel = ScheduledTaskManager.formatTime(task.triggerAt)
+        val exactTiming = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            (getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager).canScheduleExactAlarms()
         return if (whatsapp) {
-            "Sir, WhatsApp message schedule कर दिया है। $timeLabel पर notification आएगा। Message: '$whatsappText'. उस समय notification से WhatsApp खुलेगा; recipient '$recipient' चुनकर Send दबाना होगा। Pending task समय आने पर list से अपने आप हट जाएगा।"
+            "Sir, WhatsApp message schedule कर दिया है। $timeLabel पर notification आएगा.  Message: '$whatsappText'. उस समय notification से WhatsApp खुलेगा; recipient '$recipient' चुनकर Send दबाना होगा। Pending task समय आने पर list से अपने आप हट जाएगा।" + if (exactTiming) "" else " अधिक सटीक समय के लिए More → Precise Reminder Timing में exact alarm access allow करें।"
         } else {
-            "Sir, reminder schedule कर दिया है: '$title' — $timeLabel. समय आने पर notification आएगा और task pending list से हट जाएगा।"
+            "Sir, reminder schedule कर दिया है: '$title' — $timeLabel. समय आने पर notification आएगा और task pending list से हट जाएगा।" + if (exactTiming) "" else " अधिक सटीक समय के लिए More → Precise Reminder Timing में exact alarm access allow करें।"
         }
     }
 
@@ -1838,6 +1841,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Re-arm persisted reminders after the user returns from Android exact-alarm settings.
+        ScheduledTaskManager.rescheduleAll(this)
     }
 
     override fun onDestroy() {
