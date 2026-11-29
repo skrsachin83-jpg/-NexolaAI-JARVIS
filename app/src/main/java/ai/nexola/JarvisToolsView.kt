@@ -7,11 +7,12 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-class JarvisMoreView(context: Context) : LinearLayout(context) {
+class JarvisToolsView(context: Context) : LinearLayout(context) {
 
     interface Listener {
         fun onOptionSelected(option: String)
@@ -69,9 +70,9 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
 
         scroll.addView(
             list,
-            ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
             )
         )
 
@@ -243,10 +244,7 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
-            setStroke(
-                dp(1),
-                Color.argb(75, 0, 220, 255)
-            )
+            setStroke(dp(1), Color.argb(75, 0, 220, 255))
         }
     }
 
