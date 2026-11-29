@@ -963,10 +963,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         voiceView?.setListening(false)
                         val phrase = words?.firstOrNull()?.trim().orEmpty()
                         if (phrase.isNotBlank()) {
+                            // Keep the hands-free conversation open after each user turn.
+                            // The next listening cycle starts when Nexula finishes speaking.
+                            listenAfterSpeech = voiceSession || wakeConversation
                             sendMessage(phrase)
                         } else {
-                            voiceView?.setVoiceStatus("VOICE NOT RECOGNISED")
-                            finishConversationCycle()
+                            voiceView?.setVoiceStatus("Sir, आपकी आवाज़ साफ़ नहीं आई। फिर से बोलिए।")
+                            if (voiceSession || wakeConversation) {
+                                listenAfterSpeech = true
+                                startSpeech()
+                            } else {
+                                finishConversationCycle()
+                            }
                         }
                     }
                 }
