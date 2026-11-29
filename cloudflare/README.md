@@ -62,3 +62,27 @@ if (url.pathname === "/document") {
 ```
 
 The route reuses `GEMINI_API_KEY` and `ALLOWED_ORIGINS`; optional model override: `GEMINI_DOCUMENT_MODEL`. Keep the PDF limit at 5 MB in the Android client.
+
+
+## Add AI image generation
+
+The Android Vision screen can generate a new image through the Cloudflare Workers AI binding. The API key stays on Cloudflare; no provider key is embedded in the APK.
+
+1. Add `image-generation-route.js` beside the existing Worker entry file.
+2. Import the handler:
+
+```js
+import { handleImageGenerationRequest } from "./image-generation-route.js";
+```
+
+3. Route the endpoint before the 404 fallback:
+
+```js
+if (url.pathname === "/image") {
+  return handleImageGenerationRequest(request, env);
+}
+```
+
+4. Confirm the Worker has the existing Workers AI binding named `AI` and that `ALLOWED_ORIGINS` includes `https://nexolaai.web1337.net`.
+
+The route uses `@cf/black-forest-labs/flux-1-schnell`. Workers AI usage may be billable or quota-limited under the Cloudflare account. Configure Cloudflare rate limiting for the public `/image` endpoint before production use.
