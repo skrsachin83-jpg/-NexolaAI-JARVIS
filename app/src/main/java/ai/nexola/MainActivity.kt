@@ -631,7 +631,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         var whatsappText = ""
         if (whatsapp) {
             val match = Regex(
-                """(?is)(?:whatsapp|व्हाट्सएप|व्हाट्सऐप).*?(?:pe|par|पर|में)\\s+(.+?)\\s+(?:ko|को)\\s+(.+?)\\s+(?:likh\\s+ke\\s+)?(?:bhej|भेज|send)"""
+                """(?is)(?:whatsapp|व्हाट्सएप|व्हाट्सऐप).*?(?:pe|par|पर|में)\s+(.+?)\s+(?:ko|को)\s+(.+?)\s+(?:likh\s+ke\s+)?(?:bhej|भेज|send)"""
             ).find(q)
             if (match == null) {
                 return "Sir, WhatsApp message schedule करने के लिए इस तरह बोलें: '4 बजे WhatsApp पर Sachin को Happy Birthday भेज देना।'"
