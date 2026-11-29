@@ -695,6 +695,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     // TEXT TO SPEECH
 
+    private fun localeForText(text: String): Locale {
+        val scripts = text.filter { it.isLetter() }
+            .map { Character.UnicodeScript.of(it.code) }
+            .toSet()
+        return when {
+            Character.UnicodeScript.DEVANAGARI in scripts -> Locale("hi", "IN")
+            Character.UnicodeScript.BENGALI in scripts -> Locale("bn", "IN")
+            Character.UnicodeScript.TAMIL in scripts -> Locale("ta", "IN")
+            Character.UnicodeScript.TELUGU in scripts -> Locale("te", "IN")
+            Character.UnicodeScript.KANNADA in scripts -> Locale("kn", "IN")
+            Character.UnicodeScript.MALAYALAM in scripts -> Locale("ml", "IN")
+            Character.UnicodeScript.GUJARATI in scripts -> Locale("gu", "IN")
+            Character.UnicodeScript.GURMUKHI in scripts -> Locale("pa", "IN")
+            Character.UnicodeScript.ARABIC in scripts -> Locale("ar")
+            Character.UnicodeScript.HEBREW in scripts -> Locale("he")
+            Character.UnicodeScript.GREEK in scripts -> Locale("el")
+            Character.UnicodeScript.CYRILLIC in scripts -> Locale("ru")
+            Character.UnicodeScript.HANGUL in scripts -> Locale("ko", "KR")
+            Character.UnicodeScript.HIRAGANA in scripts || Character.UnicodeScript.KATAKANA in scripts -> Locale("ja", "JP")
+            Character.UnicodeScript.HAN in scripts -> Locale.SIMPLIFIED_CHINESE
+            Character.UnicodeScript.THAI in scripts -> Locale("th", "TH")
+            Character.UnicodeScript.LATIN in scripts -> Locale.US
+            else -> Locale.getDefault()
+        }
+    }
+
     private fun speakText(text: String) {
         if (!ttsReady || text.isBlank()) {
             finishConversationCycle()
@@ -712,7 +738,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val language = when (languageMode) {
             "HI" -> Locale("hi", "IN")
             "EN" -> Locale.US
-            else -> if (cleanText.any { it in '\\u0900'..'\\u097F' }) Locale("hi", "IN") else Locale.US
+            else -> localeForText(cleanText)
         }
         tts?.setSpeechRate(prefs.getFloat("tts_rate", 1f).coerceIn(0.5f, 2f))
         tts?.setPitch(prefs.getFloat("tts_pitch", 1f).coerceIn(0.5f, 2f))
