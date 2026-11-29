@@ -69,7 +69,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         addView(
             brand,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
@@ -77,7 +77,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         addView(
             subtitle,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             ).apply {
@@ -113,15 +113,12 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         coreContainer.addView(
             core,
-            LayoutParams(
-                dp(150),
-                dp(150)
-            )
+            LinearLayout.LayoutParams(dp(150), dp(150))
         )
 
         addView(
             coreContainer,
-            LayoutParams(dp(170), dp(170)).apply {
+            LinearLayout.LayoutParams(dp(170), dp(170)).apply {
                 bottomMargin = dp(18)
             }
         )
@@ -136,7 +133,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         addView(
             coreCaption,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
@@ -156,7 +153,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         addView(
             statusText,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
@@ -175,7 +172,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         addView(
             title,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
@@ -195,14 +192,14 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         scrollView.addView(
             transcriptContainer,
             ScrollView.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT
             )
         )
 
         addView(
             scrollView,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 0,
                 1f
@@ -238,7 +235,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         addView(
             voiceButton,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 dp(54)
             ).apply {
@@ -261,21 +258,21 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         secondaryRow.addView(
             textButton,
-            LayoutParams(0, dp(46), 1f).apply {
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                 rightMargin = dp(5)
             }
         )
 
         secondaryRow.addView(
             endButton,
-            LayoutParams(0, dp(46), 1f).apply {
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                 leftMargin = dp(5)
             }
         )
 
         addView(
             secondaryRow,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
@@ -348,7 +345,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         transcriptContainer.addView(
             item,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
