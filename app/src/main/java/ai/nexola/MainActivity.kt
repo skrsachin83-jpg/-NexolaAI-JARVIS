@@ -8,6 +8,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.app.AlertDialog
+import android.media.AudioManager
+import android.os.BatteryManager
+import android.provider.AlarmClock
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -101,9 +110,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         showScreen("HOME")
 
-        if (savedInstanceState == null) {
-            val greeting = "Welcome Sir. Nexula is ready."
-            chatView?.addMessage("Nexula", greeting, false)
+        val savedHistory = smartCore.getHistory()
+        if (savedHistory.isEmpty()) {
+            chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+        } else {
+            savedHistory.forEach { (role, content) ->
+                val isUser = role == "user"
+                chatView?.addMessage(if (isUser) "You" else "Nexula", content, isUser)
+            }
         }
     }
 
@@ -338,6 +352,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         chatView?.addMessage("You", message, true)
         voiceView?.addTranscript("Sir", message, true)
+
+        val memoryReply = smartCore.captureMemoryCommand(message)
+            ?: smartCore.answerMemoryQuestion(message)
+        if (memoryReply != null) {
+            finishLocalReply(message, memoryReply)
+            return
+        }
 
         val localReply = smartCore.answerLocalTime(message)
 
@@ -905,8 +926,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when (option) {
             "WAKE_WORD" -> showScreen("HOME")
 
-            "VOICE_SETTINGS", "SOUND_SETTINGS" -> {
-                showToast("Voice settings का dedicated control अभी जोड़ा जाना बाकी है।")
+            "VOICE_SETTINGS" -> showVoiceSettings()
+            "SOUND_SETTINGS" -> {
+                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
             }
 
             "PROVIDER_STATUS" -> {
@@ -914,13 +937,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 openProviderStatus()
             }
 
-            "CHAT_HISTORY" -> {
-                showToast("Chat history इस device पर SmartCore में सेव होती है।")
-            }
-
-            "MEMORY_SETTINGS" -> {
-                showToast("Conversation memory SmartCore के जरिए काम कर रही है।")
-            }
+            "CHAT_HISTORY" -> showChatHistory()
+            "MEMORY_SETTINGS" -> showMemorySettings()
 
             "APP_PERMISSIONS" -> {
                 phoneControl.openAppSettings()
