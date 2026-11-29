@@ -39,7 +39,7 @@
 
         <activity
             android:name=".WakeTestActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="Nexula Wake Test" />
 
         <service
