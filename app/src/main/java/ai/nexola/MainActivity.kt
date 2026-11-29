@@ -172,7 +172,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onCoreTapped() {
-                    if (voiceSession) stopVoiceSession() else startVoiceSession()
+                    if (voiceSession || wakeConversation) stopVoiceSession() else startVoiceSession()
                 }
 
                 override fun onNavigation(destination: String) {
@@ -200,7 +200,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceView = JarvisVoiceView(this).apply {
             listener = object : JarvisVoiceView.Listener {
                 override fun onVoiceToggle() {
-                    if (voiceSession) {
+                    if (voiceSession || wakeConversation) {
                         stopVoiceSession()
                     } else {
                         startVoiceSession()
