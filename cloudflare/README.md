@@ -62,3 +62,6 @@ if (url.pathname === "/document") {
 ```
 
 The route reuses `GEMINI_API_KEY` and `ALLOWED_ORIGINS`; optional model override: `GEMINI_DOCUMENT_MODEL`. Keep the PDF limit at 5 MB in the Android client.
+
+
+Android CI is configured to run JVM tests and build the debug APK for every pull request update.
