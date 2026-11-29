@@ -40,3 +40,25 @@ Keep your existing `/chat`, `/status`, CORS, D1, and fallback-provider logic unc
 Success response: `{ "ok": true, "reply": "...", "model": "..." }`.
 
 Do not publish `GEMINI_API_KEY` in Android source, app assets, or GitHub.
+
+
+## Add PDF document analysis
+
+The Android file analysis screen supports plain text, Markdown, CSV, JSON, XML and PDF. Text files are sent through the existing `/chat` route; PDF files use `POST /document`.
+
+1. Add `document-route.js` beside the existing Worker entry file.
+2. Add this import:
+
+```js
+import { handleDocumentRequest } from "./document-route.js";
+```
+
+3. Add this route before the existing 404 fallback:
+
+```js
+if (url.pathname === "/document") {
+  return handleDocumentRequest(request, env);
+}
+```
+
+The route reuses `GEMINI_API_KEY` and `ALLOWED_ORIGINS`; optional model override: `GEMINI_DOCUMENT_MODEL`. Keep the PDF limit at 5 MB in the Android client.
