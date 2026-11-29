@@ -16,7 +16,80 @@ class SmartCore(context: Context) {
     )
 
     private val historyKey = "smart_chat_history"
+    private val memoryKey = "saved_user_memories"
     private val maxHistory = 30
+
+    /** Return locally saved chat turns in display order. */
+    fun getHistory(): List<Pair<String, String>> {
+        val history = readHistory()
+        return (0 until history.length()).mapNotNull { index ->
+            try {
+                val item = history.getJSONObject(index)
+                val role = item.optString("role")
+                val content = item.optString("content")
+                if (content.isBlank()) null else Pair(role, content)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    /** Save a fact only when the user explicitly asks Nexula to remember it. */
+    fun captureMemoryCommand(query: String): String? {
+        val prefixes = listOf(
+            "please remember that", "remember that", "remember this",
+            "please remember", "remember:",
+            "याद रखना कि", "याद रखना", "याद रखो कि", "याद रखो",
+            "इसे याद रखना", "इसे याद रखो"
+        )
+        val lower = query.trim().lowercase(Locale.ROOT)
+        val prefix = prefixes.firstOrNull { lower.startsWith(it.lowercase(Locale.ROOT)) }
+            ?: return null
+        val fact = query.trim().drop(prefix.length).trim().trimStart(':', '-', ' ')
+        if (fact.isBlank()) return "Sir, क्या याद रखना है? कृपया बात भी बताइए।"
+
+        val memories = readMemories()
+        memories.put(fact)
+        val trimmed = JSONArray()
+        val start = (memories.length() - 50).coerceAtLeast(0)
+        for (i in start until memories.length()) trimmed.put(memories.get(i))
+        prefs.edit().putString(memoryKey, trimmed.toString()).apply()
+        return "Sir, मैंने यह बात Nexula की इस डिवाइस वाली memory में सेव कर ली है: $fact"
+    }
+
+    fun answerMemoryQuestion(query: String): String? {
+        val q = query.lowercase(Locale.ROOT)
+        val asks = listOf(
+            "what do you remember", "what have you remembered",
+            "show my memories", "my memory", "मेरी यादें",
+            "तुम्हें क्या याद है", "तुम्हे क्या याद है",
+            "क्या याद रखा है", "मेरे बारे में क्या याद है"
+        ).any { q.contains(it) }
+        if (!asks) return null
+        val memories = getMemories()
+        if (memories.isEmpty()) return "Sir, अभी Nexula की local memory में कोई saved fact नहीं है।"
+        return "Sir, आपने मुझसे ये बातें याद रखने को कहा था:\\n" +
+            memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\\n")
+    }
+
+    fun getMemories(): List<String> {
+        val values = readMemories()
+        return (0 until values.length()).mapNotNull {
+            try { values.getString(it) } catch (_: Exception) { null }
+        }
+    }
+
+    fun clearMemories() {
+        prefs.edit().remove(memoryKey).apply()
+    }
+
+    private fun readMemories(): JSONArray {
+        return try {
+            JSONArray(prefs.getString(memoryKey, "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+    }
 
     // Device का वास्तविक स्थानीय समय और तारीख
     fun getLiveDateTime(): String {
@@ -132,6 +205,9 @@ class SmartCore(context: Context) {
 
             LIVE DEVICE INFORMATION:
             ${getLiveDateTime()}
+
+            SAVED USER MEMORY (local device facts explicitly saved by the user):
+            ${getMemories().takeLast(30).joinToString("\\n")}
 
             RULES:
             - Answer in the user's language.
