@@ -88,6 +88,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var resumeWakeAfterSpeech = false
     private var pendingScheduledCommand: String? = null
     private var generatedImageToSave: Uri? = null
+    @Volatile private var activityResumed = false
+    @Volatile private var pendingWakeActivation = false
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -165,6 +167,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 override fun onWakeWordChanged(enabled: Boolean) {
                     setWakeWord(enabled)
+                }
+
+                override fun onCoreTapped() {
+                    if (voiceSession) stopVoiceSession() else startVoiceSession()
                 }
 
                 override fun onNavigation(destination: String) {
@@ -427,6 +433,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun setReactorState(state: JarvisHUD.State) {
+        homeView?.setHudState(state)
+        voiceView?.setHudState(state)
+    }
+
     // WAKE WORD
 
     private fun registerWakeReceiver() {
@@ -506,7 +517,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().putBoolean("wake_enabled", false).apply()
             homeView?.setWakeWordEnabled(false)
             WakeWordService.stop(this)
-            homeView?.setHudState(JarvisHUD.State.IDLE)
+            setReactorState(JarvisHUD.State.IDLE)
             showToast("Wake Word बंद कर दिया गया: " + WakeWordService.message)
         }
 
@@ -515,12 +526,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun onWakeDetected() {
         if (!wakeEnabled) return
-
+        if (!activityResumed) {
+            pendingWakeActivation = true
+            homeView?.setWakeWordEnabled(true)
+            return
+        }
+        pendingWakeActivation = false
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = true
 
-        homeView?.setHudState(JarvisHUD.State.SPEAKING)
+        setReactorState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("NEXULA ACTIVATED")
         voiceView?.addTranscript(
             "Nexula",
@@ -576,7 +592,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         chatView?.showThinking(true)
         chatView?.setInputEnabled(false)
-        homeView?.setHudState(JarvisHUD.State.THINKING)
+        setReactorState(JarvisHUD.State.THINKING)
         voiceView?.setVoiceStatus("THINKING")
 
         thread {
@@ -591,7 +607,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 chatView?.showThinking(false)
                 chatView?.setInputEnabled(true)
-                homeView?.setHudState(JarvisHUD.State.IDLE)
+                setReactorState(JarvisHUD.State.IDLE)
 
                 val success = !answer.startsWith("Connection Error:") &&
                     !answer.startsWith("API Error:")
@@ -763,7 +779,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             - Address the user respectfully as Sir.
 
             PERSONALITY:
-            JARVIS-style: intelligent, professional and confident.
+            JARVIS-style: intelligent, professional, confident, warm and naturally conversational. Avoid robotic menu-like replies.
+            - Use concise natural acknowledgements such as “जी Sir” only when appropriate; do not repeat “Sir” in every sentence.
+            - After answering, smoothly invite the next request only when it feels natural. Do not repeatedly say “What else can I do for you?” after every answer.
+            - In live voice, sound like a composed personal assistant: calm, attentive, witty only when appropriate, never overdramatic.
 
             RULES:
             - Your name is Nexula.
@@ -871,7 +890,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         voiceView?.setVoiceStatus("VOICE SESSION ACTIVE")
         voiceView?.setListening(true)
-        homeView?.setHudState(JarvisHUD.State.LISTENING)
+        setReactorState(JarvisHUD.State.LISTENING)
 
         startSpeech()
     }
@@ -882,7 +901,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         voiceView?.setListening(false)
         voiceView?.setVoiceStatus("VOICE SESSION STOPPED")
-        homeView?.setHudState(JarvisHUD.State.IDLE)
+        setReactorState(JarvisHUD.State.IDLE)
 
         if (wakeEnabled) {
             WakeWordService.resume(this)
@@ -910,7 +929,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         voiceView?.setVoiceStatus("LISTENING — SPEAK NOW")
                         voiceView?.setListening(true)
-                        homeView?.setHudState(JarvisHUD.State.LISTENING)
+                        setReactorState(JarvisHUD.State.LISTENING)
                     }
                 }
 
@@ -973,7 +992,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (error: Exception) {
             disposeSpeechRecognizer()
             voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
-            homeView?.setHudState(JarvisHUD.State.IDLE)
+            setReactorState(JarvisHUD.State.IDLE)
             if (voiceSession) voiceSession = false
             finishConversationCycle()
         }
@@ -1147,7 +1166,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             resumeWakeAfterSpeech = true
         }
 
-        homeView?.setHudState(JarvisHUD.State.SPEAKING)
+        setReactorState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("NEXULA SPEAKING")
 
         tts?.speak(
@@ -1163,13 +1182,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
                     runOnUiThread {
-                        homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                        setReactorState(JarvisHUD.State.SPEAKING)
                     }
                 }
 
                 override fun onDone(utteranceId: String?) {
                     runOnUiThread {
-                        homeView?.setHudState(JarvisHUD.State.IDLE)
+                        setReactorState(JarvisHUD.State.IDLE)
 
                         if (listenAfterSpeech) {
                             listenAfterSpeech = false
@@ -1625,7 +1644,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             chatView?.addMessage("You", "Analyze attached PDF: $fileName", true)
             chatView?.showThinking(true)
             chatView?.setInputEnabled(false)
-            homeView?.setHudState(JarvisHUD.State.THINKING)
+            setReactorState(JarvisHUD.State.THINKING)
         }
         val answer = try {
             val payload = JSONObject()
@@ -1664,7 +1683,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isSending = false
             chatView?.showThinking(false)
             chatView?.setInputEnabled(true)
-            homeView?.setHudState(JarvisHUD.State.IDLE)
+            setReactorState(JarvisHUD.State.IDLE)
             chatView?.addMessage("Nexula", answer, false)
             smartCore.saveTurn("Analyze attached PDF: $fileName", answer)
             speakText(answer)
@@ -1897,8 +1916,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         // Re-arm persisted reminders after the user returns from Android exact-alarm settings.
         ScheduledTaskManager.rescheduleAll(this)
+        if (pendingWakeActivation && wakeEnabled) onWakeDetected()
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        super.onPause()
     }
 
     override fun onDestroy() {
