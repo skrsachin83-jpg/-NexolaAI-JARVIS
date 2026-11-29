@@ -104,6 +104,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NexulaTheme.applyTo(this)
         startupGreetingPending = savedInstanceState == null
 
         smartCore = SmartCore(this)
@@ -235,8 +236,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private var currentScreen = "HOME"
+
     private fun showScreen(destination: String) {
-        val screen = when (destination.uppercase(Locale.ROOT)) {
+        val key = destination.uppercase(Locale.ROOT)
+        val screen = when (key) {
             "HOME" -> homeView
             "CHAT" -> chatView
             "VOICE" -> voiceView
@@ -244,18 +248,149 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "TOOLS" -> toolsView
             "MORE" -> moreView
             else -> homeView
-        }
+        } ?: homeView ?: return
 
+        currentScreen = if (key in setOf("HOME", "CHAT", "VOICE", "VISION", "TOOLS", "MORE")) key else "HOME"
         root.removeAllViews()
 
-        screen?.let {
+        if (currentScreen == "HOME") {
             root.addView(
-                it,
+                screen,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 )
             )
+            return
+        }
+
+        // Every feature screen gets a consistent JARVIS header and navigation,
+        // so users are never trapped inside Chat, Voice, Vision, Tools or More.
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(NexulaTheme.BACKGROUND)
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(
+                NexulaTheme.dp(this@MainActivity, 12f),
+                NexulaTheme.dp(this@MainActivity, 6f),
+                NexulaTheme.dp(this@MainActivity, 12f),
+                NexulaTheme.dp(this@MainActivity, 6f)
+            )
+            background = NexulaTheme.panelBackground(this@MainActivity)
+        }
+
+        val back = TextView(this).apply {
+            text = "‹ HOME"
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(NexulaTheme.CYAN_BRIGHT)
+            gravity = android.view.Gravity.CENTER
+            setPadding(
+                NexulaTheme.dp(this@MainActivity, 10f),
+                NexulaTheme.dp(this@MainActivity, 10f),
+                NexulaTheme.dp(this@MainActivity, 10f),
+                NexulaTheme.dp(this@MainActivity, 10f)
+            )
+            setOnClickListener { showScreen("HOME") }
+        }
+        header.addView(back)
+
+        val title = TextView(this).apply {
+            text = "N·E·X·U·L·A  /  $currentScreen"
+            textSize = 12f
+            letterSpacing = 0.08f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(NexulaTheme.CYAN_BRIGHT)
+            gravity = android.view.Gravity.CENTER
+        }
+        header.addView(
+            title,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+
+        shell.addView(
+            header,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        shell.addView(
+            screen,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        )
+        shell.addView(
+            createGlobalNavigation(currentScreen),
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                NexulaTheme.dp(this, 54f)
+            )
+        )
+
+        root.addView(
+            shell,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    private fun createGlobalNavigation(active: String): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(
+                NexulaTheme.dp(this@MainActivity, 4f),
+                NexulaTheme.dp(this@MainActivity, 3f),
+                NexulaTheme.dp(this@MainActivity, 4f),
+                NexulaTheme.dp(this@MainActivity, 3f)
+            )
+            background = NexulaTheme.panelBackground(this@MainActivity)
+        }
+
+        listOf("HOME", "CHAT", "VOICE", "VISION", "TOOLS", "MORE").forEach { destination ->
+            val selected = destination == active
+            val item = TextView(this).apply {
+                text = destination
+                textSize = 9f
+                letterSpacing = 0.01f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(if (selected) NexulaTheme.CYAN_BRIGHT else NexulaTheme.TEXT_SECONDARY)
+                background = NexulaTheme.actionButtonBackground(this@MainActivity, selected)
+                setPadding(
+                    NexulaTheme.dp(this@MainActivity, 1f),
+                    NexulaTheme.dp(this@MainActivity, 8f),
+                    NexulaTheme.dp(this@MainActivity, 1f),
+                    NexulaTheme.dp(this@MainActivity, 8f)
+                )
+                setOnClickListener { showScreen(destination) }
+            }
+            bar.addView(
+                item,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                    marginStart = NexulaTheme.dp(this@MainActivity, 2f)
+                    marginEnd = NexulaTheme.dp(this@MainActivity, 2f)
+                }
+            )
+        }
+        return bar
+    }
+
+    @Deprecated("Deprecated by Android; retained for compatibility")
+    override fun onBackPressed() {
+        if (currentScreen != "HOME") {
+            showScreen("HOME")
+        } else {
+            super.onBackPressed()
         }
     }
 
@@ -1017,8 +1152,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "AI_CHAT" -> showScreen("CHAT")
             "WAKE_WORD" -> showScreen("HOME")
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
-            "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
-            "VOICE_SETTINGS" -> showScreen("MORE")
+            "VOICE_SETTINGS" -> showVoiceSettings()
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }
     }
