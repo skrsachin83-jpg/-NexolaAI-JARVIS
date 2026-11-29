@@ -19,8 +19,8 @@ class NexulaDeviceActions(
     fun handle(rawCommand: String): String? {
         val command = rawCommand.trim()
         val cmd = command.lowercase(Locale.ROOT)
-        val number = Regex("""\\+?[0-9][0-9\\s-]{7,}[0-9]""")
-            .find(cmd)?.value?.replace(Regex("""[\\s-]"""), "")
+        val number = Regex("""\+?[0-9][0-9\s-]{7,}[0-9]""")
+            .find(cmd)?.value?.replace(Regex("""[\s-]"""), "")
 
         if (number != null && listOf("call", "dial", "phone", "कॉल", "फोन लगाओ", "मिलाओ").any { cmd.contains(it) }) {
             AlertDialog.Builder(activity)
@@ -34,7 +34,7 @@ class NexulaDeviceActions(
         }
 
         if (number != null && listOf("sms", "text message", "send message", "मैसेज", "संदेश").any { cmd.contains(it) }) {
-            val body = Regex("""(?:message|text|मैसेज|संदेश)\\s+(.+)$""")
+            val body = Regex("""(?:message|text|मैसेज|संदेश)\s+(.+)$""")
                 .find(command)?.groupValues?.getOrNull(1)
             AlertDialog.Builder(activity)
                 .setTitle("Confirm SMS")
@@ -51,7 +51,7 @@ class NexulaDeviceActions(
         }
 
         if (listOf("timer", "countdown", "टाइमर").any { cmd.contains(it) }) {
-            val match = Regex("""(\\d+)\\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|सेकंड|मिनट|घंटे?|घंटा)""")
+            val match = Regex("""(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|सेकंड|मिनट|घंटे?|घंटा)""")
                 .find(cmd) ?: return "Sir, timer की अवधि बताइए, जैसे 5 minutes।"
             val amount = match.groupValues[1].toIntOrNull() ?: return "Timer की अवधि समझ नहीं आई।"
             val unit = match.groupValues[2]
@@ -70,7 +70,7 @@ class NexulaDeviceActions(
         }
 
         if (listOf("alarm", "अलार्म").any { cmd.contains(it) }) {
-            val match = Regex("""(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?""").find(cmd)
+            val match = Regex("""(\d{1,2})(?::(\d{2}))?\s*(am|pm)?""").find(cmd)
                 ?: return "Sir, alarm का समय बताइए, जैसे 7:30 AM।"
             var hour = match.groupValues[1].toIntOrNull() ?: -1
             val minute = match.groupValues[2].ifBlank { "0" }.toIntOrNull() ?: 0
@@ -117,7 +117,7 @@ class NexulaDeviceActions(
             return "Sir, media audio unmute कर दिया है।"
         }
 
-        val appName = Regex("""^(?:open|launch|start|खोलो|खोल दो|चलाओ)\\s+(.+)$""")
+        val appName = Regex("""^(?:open|launch|start|खोलो|खोल दो|चलाओ)\s+(.+)$""")
             .find(cmd)?.groupValues?.getOrNull(1)?.trim()
         if (!appName.isNullOrBlank() && appDiscovery.launchApp(appName)) {
             return "Sir, $appName खोल दिया है।"
