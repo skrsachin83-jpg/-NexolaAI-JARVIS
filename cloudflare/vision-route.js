@@ -73,44 +73,60 @@ export async function handleVisionRequest(request, env) {
     return jsonResponse(request, env, { error: "imageBase64 is malformed" }, 400);
   }
 
-  const model = String(env.GEMINI_VISION_MODEL || "gemini-flash-latest");
-  let upstream;
-  try {
-    upstream = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(model) + ":generateContent",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": env.GEMINI_API_KEY
-        },
-        body: JSON.stringify({
-          contents: [{
-            role: "user",
-            parts: [
-              { text: question },
-              { inlineData: { mimeType, data: imageBase64 } }
-            ]
-          }],
-          generationConfig: {
-            temperature: 0.25,
-            maxOutputTokens: 1200
-          }
-        })
+  const preferredModel = String(env.GEMINI_VISION_MODEL || "gemini-2.5-flash");
+  const models = [...new Set([preferredModel, "gemini-2.5-flash", "gemini-2.0-flash"])];
+  let upstream = null;
+  let result = {};
+  let model = preferredModel;
+  const failures = [];
+
+  // Retry known Gemini vision models: a stale model alias or transient upstream
+  // failure must not immediately make the whole Vision feature unavailable.
+  for (const candidate of models) {
+    model = candidate;
+    try {
+      const response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(candidate) + ":generateContent",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": env.GEMINI_API_KEY
+          },
+          body: JSON.stringify({
+            contents: [{
+              role: "user",
+              parts: [
+                { text: question },
+                { inlineData: { mimeType, data: imageBase64 } }
+              ]
+            }],
+            generationConfig: {
+              temperature: 0.25,
+              maxOutputTokens: 1200
+            }
+          })
+        }
+      );
+      const parsed = await response.json().catch(() => ({}));
+      if (response.ok) {
+        upstream = response;
+        result = parsed;
+        break;
       }
-    );
-  } catch (error) {
-    return jsonResponse(request, env, {
-      error: "Gemini Vision connection failed",
-      detail: String(error?.message || error)
-    }, 502);
+      failures.push(candidate + " HTTP " + response.status + ": " +
+        (parsed?.error?.message || "Gemini Vision request failed"));
+    } catch (error) {
+      failures.push(candidate + " connection: " + String(error?.message || error));
+    }
   }
 
-  const result = await upstream.json().catch(() => ({}));
-  if (!upstream.ok) {
-    const detail = result?.error?.message || "Gemini Vision request failed";
-    return jsonResponse(request, env, { error: detail }, upstream.status);
+  if (!upstream) {
+    return jsonResponse(request, env, {
+      error: "All Gemini Vision model attempts failed",
+      detail: failures.join(" | ")
+    }, 502);
   }
 
   const reply = (result?.candidates?.[0]?.content?.parts || [])
