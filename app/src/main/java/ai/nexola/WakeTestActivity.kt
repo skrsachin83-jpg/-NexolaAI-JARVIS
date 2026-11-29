@@ -6,12 +6,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -94,6 +97,35 @@ class WakeTestActivity : Activity() {
         toggle.textSize = 18f
         toggle.setOnClickListener { onToggle() }
         root.addView(toggle)
+
+        val batteryButton = Button(this).apply {
+            text = "ALLOW BACKGROUND LISTENING"
+            textSize = 12f
+            setOnClickListener {
+                try {
+                    val pm = getSystemService(POWER_SERVICE) as PowerManager
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                        !pm.isIgnoringBatteryOptimizations(packageName)
+                    ) {
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName"))
+                    } else {
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {
+                        detailView.text = "Battery settings इस फोन पर उपलब्ध नहीं हैं।"
+                    }
+                }
+            }
+        }
+        root.addView(batteryButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(8) })
 
         val probLabel = text(14f, "#5B6676", false)
         probLabel.text = "Live wake probability (should jump high when you say Nexula)"
