@@ -107,9 +107,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // --------------------------------------------------
     // MAIN NAVIGATION
-    // --------------------------------------------------
 
     private fun buildInterface() {
         root = FrameLayout(this).apply {
@@ -231,9 +229,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // --------------------------------------------------
     // WAKE WORD
-    // --------------------------------------------------
 
     private fun registerWakeReceiver() {
         val filter = IntentFilter().apply {
@@ -265,12 +261,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
                 PackageManager.PERMISSION_GRANTED
             ) {
+                // Save the user's choice before requesting permission.
+                // Permission grant will then start WakeWordService.
+                wakeEnabled = true
+                prefs.edit().putBoolean("wake_enabled", true).apply()
+
                 requestPermissions(
                     arrayOf(Manifest.permission.RECORD_AUDIO),
                     REQUEST_AUDIO
                 )
-
-                homeView?.setWakeWordEnabled(false)
                 return
             }
 
@@ -330,9 +329,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speakText("Welcome Sir, Nexula is online.")
     }
 
-    // --------------------------------------------------
     // CHAT
-    // --------------------------------------------------
 
     private fun sendMessage(raw: String) {
         val message = raw.trim()
@@ -416,9 +413,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // --------------------------------------------------
     // CLOUD WORKER
-    // --------------------------------------------------
 
     private fun getPersonalityInstruction(): String {
         return """
@@ -526,9 +521,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // --------------------------------------------------
     // VOICE
-    // --------------------------------------------------
 
     private fun startVoiceSession() {
         voiceSession = true
@@ -643,9 +636,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // --------------------------------------------------
     // TEXT TO SPEECH
-    // --------------------------------------------------
 
     private fun speakText(text: String) {
         if (!ttsReady || text.isBlank()) {
@@ -736,9 +727,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // --------------------------------------------------
     // PHONE AND APP CONTROL
-    // --------------------------------------------------
 
     private fun performPhoneAction(command: String): String? {
         val cmd = command.lowercase(Locale.ROOT).trim()
@@ -863,9 +852,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // --------------------------------------------------
     // TOOLS AND MORE
-    // --------------------------------------------------
 
     private fun handleTool(tool: String) {
         when (tool) {
@@ -916,6 +903,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun handleMoreOption(option: String) {
         when (option) {
             "WAKE_WORD" -> showScreen("HOME")
+
             "VOICE_SETTINGS", "SOUND_SETTINGS" -> {
                 showToast("Voice settings का dedicated control अभी जोड़ा जाना बाकी है।")
             }
@@ -985,9 +973,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // --------------------------------------------------
     // VISION / IMAGE PICKER
-    // --------------------------------------------------
 
     private fun chooseImage() {
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -1026,9 +1012,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // No fake analysis: the current Worker integration only confirms /chat.
     }
 
-    // --------------------------------------------------
     // PERMISSIONS
-    // --------------------------------------------------
 
     override fun onRequestPermissionsResult(
         requestCode: Int,
@@ -1060,9 +1044,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // --------------------------------------------------
     // UTILITIES AND CLEANUP
-    // --------------------------------------------------
 
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
