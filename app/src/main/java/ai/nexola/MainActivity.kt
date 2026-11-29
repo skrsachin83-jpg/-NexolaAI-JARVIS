@@ -610,9 +610,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
+                val speechMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+                val speechTag = when (speechMode) {
+                    "HI" -> "hi-IN"
+                    "EN" -> "en-US"
+                    else -> Locale.getDefault().toLanguageTag()
+                }
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE,
-                    Locale.getDefault().toLanguageTag()
+                    speechTag
                 )
                 putExtra(
                     RecognizerIntent.EXTRA_PARTIAL_RESULTS,
