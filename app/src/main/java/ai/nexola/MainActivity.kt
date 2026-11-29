@@ -90,6 +90,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var resumeWakeAfterSpeech = false
     private var pendingScheduledCommand: String? = null
     private var generatedImageToSave: Uri? = null
+    private val speechHandler = Handler(Looper.getMainLooper())
+    private var speechRetryCount = 0
     @Volatile private var activityResumed = false
     @Volatile private var pendingWakeActivation = false
 
