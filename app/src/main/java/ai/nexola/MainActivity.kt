@@ -169,6 +169,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onMicrophoneRequested() {
                     startSpeech()
                 }
+
+                override fun onSpeakMessage(message: String) {
+                    speakText(message)
+                }
             }
         }
 
