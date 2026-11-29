@@ -781,7 +781,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LANGUAGE:
             - Respond in the language used by the user.
             - Understand Hindi, English, Hinglish and other languages.
-            - Use natural, easy-to-understand language.
+            - Use natural, easy-to-understand language.\n            - In voice replies, use a calm, measured, confident cadence. Avoid robotic filler, sound-effect words, and repeated greetings.\n            - Use short acknowledgements such as “जी Sir, सुन रहा हूँ” when beginning a live conversation; then listen without unnecessary commentary.
             - Address the user respectfully as Sir.
 
             PERSONALITY:
@@ -1037,6 +1037,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
@@ -1198,8 +1199,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "EN" -> Locale.US
             else -> localeForText(cleanText)
         }
-        tts?.setSpeechRate(prefs.getFloat("tts_rate", 1f).coerceIn(0.5f, 2f))
-        tts?.setPitch(prefs.getFloat("tts_pitch", 1f).coerceIn(0.5f, 2f))
+        tts?.setSpeechRate(prefs.getFloat("tts_rate", 0.95f).coerceIn(0.5f, 2f))
+        tts?.setPitch(prefs.getFloat("tts_pitch", 0.92f).coerceIn(0.5f, 2f))
 
         val result = tts?.setLanguage(language)
 
@@ -1275,8 +1276,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 result != TextToSpeech.LANG_MISSING_DATA &&
                 result != TextToSpeech.LANG_NOT_SUPPORTED
 
-            tts?.setSpeechRate(1.0f)
-            tts?.setPitch(1.0f)
+            tts?.setSpeechRate(0.95f)
+            tts?.setPitch(0.92f)
 
             configureTtsListener()
             if (startupGreetingPending) {
@@ -1607,12 +1608,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val rateLabel = TextView(this)
         val rate = SeekBar(this).apply {
             max = 15
-            progress = ((prefs.getFloat("tts_rate", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
+            progress = ((prefs.getFloat("tts_rate", 0.95f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
         }
         val pitchLabel = TextView(this)
         val pitch = SeekBar(this).apply {
             max = 15
-            progress = ((prefs.getFloat("tts_pitch", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
+            progress = ((prefs.getFloat("tts_pitch", 0.92f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
         }
         fun refreshLabels() {
             rateLabel.text = "Speech speed: " + String.format(Locale.US, "%.1f", 0.5f + rate.progress / 10f) + "x"
