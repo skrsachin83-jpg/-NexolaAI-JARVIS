@@ -52,6 +52,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var smartCore: SmartCore
     private lateinit var phoneControl: PhoneControl
     private lateinit var appDiscovery: AppDiscovery
+    private lateinit var deviceActions: NexulaDeviceActions
     private lateinit var root: FrameLayout
 
     private var homeView: JarvisHomeView? = null
@@ -98,6 +99,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         smartCore = SmartCore(this)
         phoneControl = PhoneControl(this)
         appDiscovery = AppDiscovery(this)
+        deviceActions = NexulaDeviceActions(this, appDiscovery, phoneControl)
 
         tts = TextToSpeech(this, this)
 
@@ -754,6 +756,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun performPhoneAction(command: String): String? {
         val cmd = command.lowercase(Locale.ROOT).trim()
+
+        deviceActions.handle(command)?.let { return it }
 
         val openWords = listOf(
             "open", "kholo", "khol", "kholna", "khol do",
