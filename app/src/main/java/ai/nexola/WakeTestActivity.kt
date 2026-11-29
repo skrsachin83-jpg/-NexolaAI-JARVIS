@@ -239,7 +239,6 @@ class WakeTestActivity : Activity() {
 
     private fun onToggle() {
         if (WakeWordService.state == WakeWordService.STATE_ERROR) {
-            // RETRY: reset everything, then start again.
             WakeWordService.stop(this)
             ui.postDelayed({ onToggle() }, 500)
             return
@@ -260,26 +259,32 @@ class WakeTestActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            // Listening works without it, but the "listening" notification would be hidden.
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+            return
         }
-        if (!WakeWordService.start(this)) {
-            detailView.text = WakeWordService.message
-        }
+        if (!WakeWordService.start(this)) detailView.text = WakeWordService.message
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQ_PERMS) return
+        if (requestCode != REQ_PERMS && requestCode != REQ_NOTIF) return
         val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (micGranted) {
-            // The user pressed TURN ON and allowed the microphone, so continue.
+        val notificationGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (micGranted && notificationGranted) {
             if (!WakeWordService.isActive() && !WakeWordService.start(this)) {
                 detailView.text = WakeWordService.message
             }
-        } else {
+        } else if (!micGranted) {
             detailView.text = "Microphone permission denied. Open Settings > Apps > NexolaAI > Permissions > Microphone."
+        } else {
+            detailView.text = "Notification permission is required to show the active microphone listening notification."
         }
+    }
+
+    override fun onDestroy() {
+        WakeWordService.autoResumeMs = 0L
+        super.onDestroy()
     }
 
     companion object {
