@@ -11,10 +11,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-class JarvisToolsView(context: Context) : LinearLayout(context) {
+class JarvisMoreView(context: Context) : LinearLayout(context) {
 
     interface Listener {
-        fun onToolSelected(tool: String)
+        fun onOptionSelected(option: String)
     }
 
     var listener: Listener? = null
@@ -25,15 +25,14 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
     private val white = Color.rgb(225, 243, 255)
     private val muted = Color.rgb(135, 174, 200)
 
-    private lateinit var toolsContainer: LinearLayout
-
     init {
         orientation = VERTICAL
         setBackgroundColor(navy)
         setPadding(dp(16), dp(16), dp(16), dp(16))
 
         createHeader()
-        createToolsList()
+        createOptions()
+        createFooter()
     }
 
     private fun createHeader() {
@@ -47,9 +46,9 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
         }
 
         val subtitle = TextView(context).apply {
-            text = "J.A.R.V.I.S. CONTROL CENTER"
-            textSize = 10f
-            letterSpacing = 0.12f
+            text = "SYSTEM CONFIGURATION & INFORMATION"
+            textSize = 9f
+            letterSpacing = 0.10f
             setTextColor(muted)
             gravity = Gravity.CENTER
             setPadding(0, dp(5), 0, dp(20))
@@ -59,122 +58,123 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
         addView(subtitle)
     }
 
-    private fun createToolsList() {
-        val scrollView = ScrollView(context).apply {
+    private fun createOptions() {
+        val scroll = ScrollView(context).apply {
             overScrollMode = View.OVER_SCROLL_NEVER
         }
 
-        toolsContainer = LinearLayout(context).apply {
+        val list = LinearLayout(context).apply {
             orientation = VERTICAL
         }
 
-        scrollView.addView(
-            toolsContainer,
+        scroll.addView(
+            list,
             ScrollView.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT
             )
         )
 
         addView(
-            scrollView,
-            LayoutParams(
-                LayoutParams.MATCH_PARENT,
+            scroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
             )
         )
 
-        addSection("PHONE CONTROL")
+        addSection(list, "ASSISTANT SETTINGS")
 
-        addTool(
-            "APP LAUNCHER",
-            "Open installed applications",
-            "APP_LAUNCHER"
-        )
-
-        addTool(
-            "PHONE & DIALER",
-            "Open phone and dialer",
-            "PHONE"
-        )
-
-        addTool(
-            "CAMERA",
-            "Open device camera",
-            "CAMERA"
-        )
-
-        addTool(
-            "DEVICE SETTINGS",
-            "Manage Android settings",
-            "SETTINGS"
-        )
-
-        addSection("AI & INTELLIGENCE")
-
-        addTool(
-            "WEB RESEARCH",
-            "Search the web and gather information",
-            "WEB_SEARCH"
-        )
-
-        addTool(
-            "FILE ANALYSIS",
-            "Analyze documents and PDF files",
-            "FILE_ANALYSIS"
-        )
-
-        addTool(
-            "VISION ANALYSIS",
-            "Understand images using AI vision",
-            "VISION"
-        )
-
-        addTool(
-            "AI CHAT",
-            "Start a conversation with Nexula",
-            "AI_CHAT"
-        )
-
-        addSection("SYSTEM")
-
-        addTool(
+        addOption(
+            list,
             "WAKE WORD",
-            "Manage Nexula background listening",
+            "Enable or disable Nexula background listening",
             "WAKE_WORD"
         )
 
-        addTool(
-            "VOICE SETTINGS",
-            "Manage voice and speech preferences",
+        addOption(
+            list,
+            "VOICE & SPEECH",
+            "Speech language and voice preferences",
             "VOICE_SETTINGS"
+        )
+
+        addOption(
+            list,
+            "SOUND EFFECTS",
+            "Manage interface interaction sounds",
+            "SOUND_SETTINGS"
+        )
+
+        addSection(list, "AI & MEMORY")
+
+        addOption(
+            list,
+            "AI PROVIDER STATUS",
+            "Check available AI services",
+            "PROVIDER_STATUS"
+        )
+
+        addOption(
+            list,
+            "CHAT HISTORY",
+            "View or clear saved conversations",
+            "CHAT_HISTORY"
+        )
+
+        addOption(
+            list,
+            "MEMORY SETTINGS",
+            "Manage conversation memory",
+            "MEMORY_SETTINGS"
+        )
+
+        addSection(list, "DEVICE & PRIVACY")
+
+        addOption(
+            list,
+            "APP PERMISSIONS",
+            "Review microphone, camera and file permissions",
+            "APP_PERMISSIONS"
+        )
+
+        addOption(
+            list,
+            "PRIVACY",
+            "Review privacy and data controls",
+            "PRIVACY"
+        )
+
+        addOption(
+            list,
+            "ABOUT NEXULA",
+            "Assistant information and version",
+            "ABOUT"
         )
     }
 
-    private fun addSection(title: String) {
-        val section = TextView(context).apply {
+    private fun addSection(
+        parent: LinearLayout,
+        title: String
+    ) {
+        val heading = TextView(context).apply {
             text = title
             textSize = 10f
             letterSpacing = 0.13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(cyan)
-            setPadding(dp(4), dp(18), dp(4), dp(9))
+            setPadding(dp(4), dp(17), dp(4), dp(9))
         }
 
-        toolsContainer.addView(
-            section,
-            LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
-            )
-        )
+        parent.addView(heading)
     }
 
-    private fun addTool(
+    private fun addOption(
+        parent: LinearLayout,
         title: String,
         description: String,
-        action: String
+        option: String
     ) {
         val card = LinearLayout(context).apply {
             orientation = VERTICAL
@@ -184,36 +184,55 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
             isFocusable = true
 
             setOnClickListener {
-                listener?.onToolSelected(action)
+                listener?.onOptionSelected(option)
             }
         }
 
-        val titleView = TextView(context).apply {
+        val heading = TextView(context).apply {
             text = title
             textSize = 13f
-            letterSpacing = 0.06f
+            letterSpacing = 0.05f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(white)
         }
 
-        val descriptionView = TextView(context).apply {
+        val detail = TextView(context).apply {
             text = description
             textSize = 11f
             setTextColor(muted)
             setPadding(0, dp(5), 0, 0)
         }
 
-        card.addView(titleView)
-        card.addView(descriptionView)
+        card.addView(heading)
+        card.addView(detail)
 
-        toolsContainer.addView(
+        parent.addView(
             card,
-            LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 bottomMargin = dp(9)
             }
+        )
+    }
+
+    private fun createFooter() {
+        val footer = TextView(context).apply {
+            text = "N·E·X·U·L·A  •  PERSONAL AI ASSISTANT"
+            textSize = 9f
+            letterSpacing = 0.08f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(8))
+        }
+
+        addView(
+            footer,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         )
     }
 
@@ -232,8 +251,6 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
     }
 
     private fun dp(value: Int): Int {
-        return (
-            value * resources.displayMetrics.density
-        ).toInt()
+        return (value * resources.displayMetrics.density).toInt()
     }
 }
