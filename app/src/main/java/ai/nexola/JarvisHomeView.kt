@@ -263,6 +263,10 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
         hud.setState(state)
     }
 
+    fun setAudioLevel(level: Float) {
+        hud.setAudioLevel(level)
+    }
+
     fun setWakeWordEnabled(enabled: Boolean) {
         wakeSwitch.isChecked = enabled
         wakeSwitch.text = if (enabled) "ON" else "OFF"
