@@ -7,6 +7,7 @@ on:
       - '**'
       - '.github/workflows/android.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '**'
       - '.github/workflows/android.yml'
