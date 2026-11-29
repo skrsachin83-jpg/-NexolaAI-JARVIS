@@ -2,6 +2,10 @@ package ai.nexola
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.Manifest
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -16,9 +20,21 @@ class NexulaDeviceActions(
     private val appDiscovery: AppDiscovery,
     private val phoneControl: PhoneControl
 ) {
+    private var pendingFlashlight: Boolean? = null
+    private var flashlightOn = false
     fun handle(rawCommand: String): String? {
         val command = rawCommand.trim()
         val cmd = command.lowercase(Locale.ROOT)
+        if (listOf("flashlight", "torch", "टॉर्च", "फ्लैशलाइट").any { cmd.contains(it) }) {
+            val enabled = !listOf("off", "बंद").any { cmd.contains(it) }
+            if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                pendingFlashlight = enabled
+                activity.requestPermissions(arrayOf(Manifest.permission.CAMERA), 703)
+                return "Sir, flashlight चालू करने के लिए Camera permission माँगी है।"
+            }
+            return setFlashlight(enabled)
+        }
+
         val number = Regex("""\+?[0-9][0-9\s-]{7,}[0-9]""")
             .find(cmd)?.value?.replace(Regex("""[\s-]"""), "")
 
@@ -123,6 +139,28 @@ class NexulaDeviceActions(
             return "Sir, $appName खोल दिया है।"
         }
         return null
+    }
+
+    fun onCameraPermissionResult(granted: Boolean) {
+        val requested = pendingFlashlight
+        pendingFlashlight = null
+        if (requested == null) return
+        if (granted) setFlashlight(requested)
+        else toast("Flashlight के लिए Camera permission आवश्यक है।")
+    }
+
+    private fun setFlashlight(enabled: Boolean): String {
+        return try {
+            val manager = activity.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = manager.cameraIdList.firstOrNull { cameraId ->
+                manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return "Sir, इस फोन में flashlight hardware उपलब्ध नहीं है।"
+            manager.setTorchMode(id, enabled)
+            flashlightOn = enabled
+            "Sir, flashlight " + if (enabled) "चालू कर दी है।" else "बंद कर दी है।"
+        } catch (error: Exception) {
+            "Sir, flashlight control नहीं हो पाया: " + (error.message ?: "Unknown error")
+        }
     }
 
     private fun toast(message: String) {
