@@ -69,6 +69,8 @@ object ScheduledTaskManager {
         return task
     }
 
+    fun rescheduleAll(context: Context) { all(context).forEach { scheduleAlarm(context, it) } }
+
     fun cancel(context: Context, id: String) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ScheduledTaskReceiver::class.java).putExtra(EXTRA_ID, id)
@@ -116,8 +118,7 @@ object ScheduledTaskManager {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL)
-            else @Suppress("DEPRECATION") Notification.Builder(context)
+        val builder = Notification.Builder(context, CHANNEL)
         builder.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Nexula • Scheduled task")
             .setContentText(task.title)
@@ -152,5 +153,15 @@ class ScheduledTaskReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val id = intent?.getStringExtra("task_id") ?: return
         ScheduledTaskManager.deliver(context, id)
+    }
+}
+
+
+class ScheduledTaskBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == Intent.ACTION_BOOT_COMPLETED ||
+            intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            ScheduledTaskManager.rescheduleAll(context)
+        }
     }
 }
