@@ -74,6 +74,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var wakeConversation = false
     private var listenAfterSpeech = false
     private var receiverRegistered = false
+    private var startupGreetingPending = false
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -99,6 +100,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        startupGreetingPending = savedInstanceState == null
 
         smartCore = SmartCore(this)
         phoneControl = PhoneControl(this)
@@ -325,7 +327,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (state == WakeWordService.STATE_ERROR) {
+            wakeEnabled = false
+            prefs.edit().putBoolean("wake_enabled", false).apply()
+            homeView?.setWakeWordEnabled(false)
+            WakeWordService.stop(this)
             homeView?.setHudState(JarvisHUD.State.IDLE)
+            showToast("Wake Word बंद कर दिया गया: " + WakeWordService.message)
         }
 
         voiceView?.setVoiceStatus(message)
@@ -771,6 +778,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts?.setPitch(1.0f)
 
             configureTtsListener()
+            if (startupGreetingPending) {
+                startupGreetingPending = false
+                speakText("Welcome Sir, Nexula is online.")
+            }
         }
     }
 
