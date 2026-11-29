@@ -1322,6 +1322,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             "VISION" -> showScreen("VISION")
             "AI_CHAT" -> showScreen("CHAT")
+            "SCHEDULED_TASKS" -> showScheduledTasks()
             "WAKE_WORD" -> showScreen("HOME")
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "VOICE_SETTINGS" -> showVoiceSettings()
