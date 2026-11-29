@@ -279,54 +279,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun setWakeWord(enabled: Boolean) {
-        if (enabled) {
-            if (
-                checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                // Save the user's choice before requesting permission.
-                // Permission grant will then start WakeWordService.
-                if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
-                wakeEnabled = true
-                prefs.edit().putBoolean("wake_enabled", true).apply()
-                requestPermissions(
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    REQUEST_NOTIFICATIONS
-                )
-                return
-            }
-
-            wakeEnabled = true
-                prefs.edit().putBoolean("wake_enabled", true).apply()
-
-                requestPermissions(
-                    arrayOf(Manifest.permission.RECORD_AUDIO),
-                    REQUEST_AUDIO
-                )
-                return
-            }
-
-            wakeEnabled = true
-            prefs.edit().putBoolean("wake_enabled", true).apply()
-
-            val started = WakeWordService.start(this)
-
-            if (!started) {
-                wakeEnabled = false
-                prefs.edit().putBoolean("wake_enabled", false).apply()
-                homeView?.setWakeWordEnabled(false)
-                showToast("Wake Word service शुरू नहीं हो सकी।")
-            } else {
-                showToast("Nexula Wake Word चालू है।")
-            }
-        } else {
+        if (!enabled) {
             wakeEnabled = false
             wakeConversation = false
             prefs.edit().putBoolean("wake_enabled", false).apply()
             WakeWordService.stop(this)
             showToast("Wake Word बंद है।")
+            return
+        }
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            wakeEnabled = true
+            prefs.edit().putBoolean("wake_enabled", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            wakeEnabled = true
+            prefs.edit().putBoolean("wake_enabled", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            return
+        }
+
+        wakeEnabled = true
+        prefs.edit().putBoolean("wake_enabled", true).apply()
+        val started = WakeWordService.start(this)
+        if (!started) {
+            wakeEnabled = false
+            prefs.edit().putBoolean("wake_enabled", false).apply()
+            homeView?.setWakeWordEnabled(false)
+            showToast("Wake Word service शुरू नहीं हो सकी।")
+        } else {
+            showToast("Nexula Wake Word चालू है।")
         }
     }
 
