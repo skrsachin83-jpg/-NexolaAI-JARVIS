@@ -68,8 +68,8 @@ class SmartCore(context: Context) {
         if (!asks) return null
         val memories = getMemories()
         if (memories.isEmpty()) return "Sir, अभी Nexula की local memory में कोई saved fact नहीं है।"
-        return "Sir, आपने मुझसे ये बातें याद रखने को कहा था:\\n" +
-            memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\\n")
+        return "Sir, आपने मुझसे ये बातें याद रखने को कहा था:\n" +
+            memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\n")
     }
 
     fun getMemories(): List<String> {
@@ -207,7 +207,7 @@ class SmartCore(context: Context) {
             ${getLiveDateTime()}
 
             SAVED USER MEMORY (local device facts explicitly saved by the user):
-            ${getMemories().takeLast(30).joinToString("\\n")}
+            ${getMemories().takeLast(30).joinToString("\n")}
 
             RULES:
             - Answer in the user's language.
