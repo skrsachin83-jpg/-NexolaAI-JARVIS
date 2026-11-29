@@ -35,6 +35,16 @@ export async function handleVisionRequest(request, env) {
   if (request.method !== "POST") {
     return jsonResponse(request, env, { error: "Method not allowed" }, 405);
   }
+  const requestOrigin = request.headers.get("Origin") || "";
+  const allowedOrigins = String(env.ALLOWED_ORIGINS || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  if (requestOrigin && !allowedOrigins.includes(requestOrigin)) {
+    return jsonResponse(request, env, { error: "Origin is not allowed" }, 403);
+  }
+  const declaredLength = Number(request.headers.get("Content-Length") || 0);
+  if (declaredLength > 7_500_000) {
+    return jsonResponse(request, env, { error: "Request body is too large" }, 413);
+  }
   if (!env.GEMINI_API_KEY) {
     return jsonResponse(request, env, { error: "GEMINI_API_KEY is not configured" }, 503);
   }
@@ -58,6 +68,9 @@ export async function handleVisionRequest(request, env) {
   }
   if (imageBase64.length > 7_000_000) {
     return jsonResponse(request, env, { error: "Image is too large. Please choose a smaller image." }, 413);
+  }
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64)) {
+    return jsonResponse(request, env, { error: "imageBase64 is malformed" }, 400);
   }
 
   const model = String(env.GEMINI_VISION_MODEL || "gemini-flash-latest");
