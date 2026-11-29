@@ -955,6 +955,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "VISION" -> showScreen("VISION")
             "AI_CHAT" -> showScreen("CHAT")
             "WAKE_WORD" -> showScreen("HOME")
+            "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "VOICE_SETTINGS" -> showScreen("MORE")
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }
