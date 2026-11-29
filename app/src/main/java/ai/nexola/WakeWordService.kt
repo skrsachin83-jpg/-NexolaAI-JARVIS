@@ -326,6 +326,9 @@ class WakeWordService : Service() {
         if (woke) {
             // Microphone is already released here, so SpeechRecognizer / TTS can use it.
             wakeCount++
+            // Persist the wake event so the app can continue after Android recreates its Activity/process.
+            getSharedPreferences("nexolaai", Context.MODE_PRIVATE)
+                .edit().putBoolean("pending_wake_activation", true).apply()
             releaseWakeLock()
             setState(STATE_PAUSED, "Nexula heard you")
             val i = Intent(BROADCAST_WAKE)
