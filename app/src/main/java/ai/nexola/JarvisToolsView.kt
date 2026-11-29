@@ -85,74 +85,41 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
             )
         )
 
-        addSection(list, "ASSISTANT SETTINGS")
+        addSection(list, "PHONE & APP CONTROL")
 
-        addOption(
-            list,
-            "WAKE WORD",
-            "Enable or disable Nexula background listening",
-            "WAKE_WORD"
-        )
+        addOption(list, "INSTALLED APPS",
+            "Browse and launch apps installed on this phone", "APP_LAUNCHER")
 
-        addOption(
-            list,
-            "VOICE & SPEECH",
-            "Speech language and voice preferences",
-            "VOICE_SETTINGS"
-        )
+        addOption(list, "PHONE / DIALER",
+            "Open the phone dialer; calls are never placed automatically", "PHONE")
 
-        addOption(
-            list,
-            "SOUND EFFECTS",
-            "Manage interface interaction sounds",
-            "SOUND_SETTINGS"
-        )
+        addOption(list, "CAMERA",
+            "Open the device camera", "CAMERA")
 
-        addSection(list, "AI & MEMORY")
+        addOption(list, "DEVICE SETTINGS",
+            "Open Android settings", "SETTINGS")
 
-        addOption(
-            list,
-            "AI PROVIDER STATUS",
-            "Check available AI services",
-            "PROVIDER_STATUS"
-        )
+        addSection(list, "AI & PRODUCTIVITY")
 
-        addOption(
-            list,
-            "CHAT HISTORY",
-            "View or clear saved conversations",
-            "CHAT_HISTORY"
-        )
+        addOption(list, "WEB SEARCH",
+            "Search the web using Nexula", "WEB_SEARCH")
 
-        addOption(
-            list,
-            "MEMORY SETTINGS",
-            "Manage conversation memory",
-            "MEMORY_SETTINGS"
-        )
+        addOption(list, "FILE PICKER",
+            "Choose a file for supported analysis", "FILE_ANALYSIS")
 
-        addSection(list, "DEVICE & PRIVACY")
+        addOption(list, "AI VISION",
+            "Open image analysis", "VISION")
 
-        addOption(
-            list,
-            "APP PERMISSIONS",
-            "Review microphone, camera and file permissions",
-            "APP_PERMISSIONS"
-        )
+        addOption(list, "AI CHAT",
+            "Open the Nexula AI conversation", "AI_CHAT")
 
-        addOption(
-            list,
-            "PRIVACY",
-            "Review privacy and data controls",
-            "PRIVACY"
-        )
+        addSection(list, "VOICE")
 
-        addOption(
-            list,
-            "ABOUT NEXULA",
-            "Assistant information and version",
-            "ABOUT"
-        )
+        addOption(list, "WAKE WORD",
+            "Enable or disable background listening", "WAKE_WORD")
+
+        addOption(list, "VOICE SETTINGS",
+            "Open speech and voice preferences", "VOICE_SETTINGS")
     }
 
     private fun addSection(
