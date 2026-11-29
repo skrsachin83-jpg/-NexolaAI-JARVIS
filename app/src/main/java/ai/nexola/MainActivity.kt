@@ -1356,6 +1356,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts?.shutdown()
         tts = null
 
+        if (wakeEnabled) {
+            wakeConversation = false
+            resumeWakeAfterSpeech = false
+            WakeWordService.resume(this)
+        }
+
         super.onDestroy()
     }
 }
