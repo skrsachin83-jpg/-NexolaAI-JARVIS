@@ -1,0 +1,118 @@
+const jsonHeaders = { "Content-Type": "application/json; charset=utf-8" };
+
+function corsHeaders(request, env) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed = String(env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean);
+  const headers = { ...jsonHeaders, "Vary": "Origin" };
+  if (origin && allowed.includes(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+    headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
+    headers["Access-Control-Allow-Headers"] = "Content-Type";
+    headers["Access-Control-Max-Age"] = "86400";
+  }
+  return headers;
+}
+
+function jsonResponse(request, env, body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: corsHeaders(request, env)
+  });
+}
+
+/**
+ * POST /vision
+ * JSON: { imageBase64, mimeType, question }
+ * Uses the existing GEMINI_API_KEY secret. No API key is exposed to Android.
+ */
+export async function handleVisionRequest(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse(request, env, { error: "Method not allowed" }, 405);
+  }
+  if (!env.GEMINI_API_KEY) {
+    return jsonResponse(request, env, { error: "GEMINI_API_KEY is not configured" }, 503);
+  }
+
+  let input;
+  try {
+    input = await request.json();
+  } catch {
+    return jsonResponse(request, env, { error: "Invalid JSON request" }, 400);
+  }
+
+  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\\/[^;]+;base64,/, "");
+  const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
+  const question = String(input.question || "Describe this image and read any visible text.").trim();
+
+  if (!imageBase64) {
+    return jsonResponse(request, env, { error: "imageBase64 is required" }, 400);
+  }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+    return jsonResponse(request, env, { error: "Only JPEG, PNG and WebP images are supported" }, 415);
+  }
+  if (imageBase64.length > 7_000_000) {
+    return jsonResponse(request, env, { error: "Image is too large. Please choose a smaller image." }, 413);
+  }
+
+  const model = String(env.GEMINI_VISION_MODEL || "gemini-flash-latest");
+  let upstream;
+  try {
+    upstream = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(model) + ":generateContent",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": env.GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          contents: [{
+            role: "user",
+            parts: [
+              { text: question },
+              { inlineData: { mimeType, data: imageBase64 } }
+            ]
+          }],
+          generationConfig: {
+            temperature: 0.25,
+            maxOutputTokens: 1200
+          }
+        })
+      }
+    );
+  } catch (error) {
+    return jsonResponse(request, env, {
+      error: "Gemini Vision connection failed",
+      detail: String(error?.message || error)
+    }, 502);
+  }
+
+  const result = await upstream.json().catch(() => ({}));
+  if (!upstream.ok) {
+    const detail = result?.error?.message || "Gemini Vision request failed";
+    return jsonResponse(request, env, { error: detail }, upstream.status);
+  }
+
+  const reply = (result?.candidates?.[0]?.content?.parts || [])
+    .filter(part => typeof part.text === "string")
+    .map(part => part.text)
+    .join("\\n")
+    .trim();
+
+  if (!reply) {
+    return jsonResponse(request, env, {
+      error: result?.promptFeedback?.blockReason
+        ? "Image request was blocked: " + result.promptFeedback.blockReason
+        : "Gemini Vision returned an empty response"
+    }, 502);
+  }
+
+  return jsonResponse(request, env, { ok: true, reply, model });
+}
