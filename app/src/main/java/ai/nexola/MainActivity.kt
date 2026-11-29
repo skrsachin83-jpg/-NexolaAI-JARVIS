@@ -52,6 +52,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_NOTIFICATIONS = 704
         private const val REQUEST_FILE = 705
         private const val REQUEST_SCHEDULE_NOTIFICATIONS = 706
+        private const val REQUEST_SAVE_IMAGE = 707
     }
 
     private val api = "https://nexolaai.skrsachin83.workers.dev"
@@ -86,6 +87,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var startupGreetingPending = false
     private var resumeWakeAfterSpeech = false
     private var pendingScheduledCommand: String? = null
+    private var generatedImageToSave: Uri? = null
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -226,6 +228,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 override fun onGenerateImage(prompt: String) {
                     generateImage(prompt)
+                }
+
+                override fun onSaveGeneratedImage(uri: Uri) {
+                    saveGeneratedImage(uri)
                 }
             }
         }
@@ -989,6 +995,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onActivityResult(requestCode, resultCode, data)
 
         when (requestCode) {
+            REQUEST_SAVE_IMAGE -> {
+                val destination = data?.data
+                val source = generatedImageToSave
+                generatedImageToSave = null
+                if (resultCode == RESULT_OK && destination != null && source != null) {
+                    thread {
+                        val saved = try {
+                            contentResolver.openInputStream(source)?.use { input ->
+                                contentResolver.openOutputStream(destination)?.use { output ->
+                                    input.copyTo(output)
+                                } ?: throw IllegalStateException("Save destination नहीं खुली।")
+                            } ?: throw IllegalStateException("Generated image नहीं पढ़ी जा सकी।")
+                            true
+                        } catch (_: Exception) { false }
+                        runOnUiThread {
+                            showToast(if (saved) "Generated image सेव हो गई।" else "Image सेव नहीं हो सकी।")
+                        }
+                    }
+                }
+            }
             REQUEST_SPEECH -> {
                 if (resultCode == RESULT_OK) {
                     val words = data?.getStringArrayListExtra(
@@ -1774,10 +1800,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "Image generation असफल: " + (error.message ?: "Unknown error")
             }
             runOnUiThread {
-                generatedUri?.let { visionView?.setImageUri(it) }
+                generatedUri?.let { visionView?.setGeneratedImageUri(it) }
                 visionView?.setAnalysisResult(resultText)
                 visionView?.setGenerationEnabled(true)
             }
+        }
+    }
+
+    private fun saveGeneratedImage(source: Uri) {
+        generatedImageToSave = source
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_TITLE, "Nexula-Generated-" + System.currentTimeMillis() + ".jpg")
+        }
+        try {
+            startActivityForResult(intent, REQUEST_SAVE_IMAGE)
+        } catch (error: Exception) {
+            generatedImageToSave = null
+            showToast("Save location नहीं खुल सकी: " + (error.message ?: "Unknown error"))
         }
     }
 
