@@ -35,6 +35,7 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
     private lateinit var placeholder: TextView
     private lateinit var questionInput: EditText
     private lateinit var analyzeButton: Button
+    private lateinit var resultText: TextView
 
     private var selectedImageUri: Uri? = null
 
@@ -262,6 +263,18 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
                 topMargin = dp(16)
             }
         )
+
+        resultText = TextView(context).apply {
+            text = "NEXULA VISION RESULT WILL APPEAR HERE"
+            textSize = 13f
+            setTextColor(white)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = roundedBackground(panel, 12)
+            setTextIsSelectable(true)
+        }
+        addView(resultText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(12)
+        })
     }
 
     private fun createButton(
@@ -310,6 +323,11 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
     fun setAnalysisEnabled(enabled: Boolean) {
         analyzeButton.isEnabled = enabled
         analyzeButton.alpha = if (enabled) 1f else 0.45f
+    }
+
+    fun setAnalysisResult(result: String) {
+        resultText.text = result
+        setAnalysisEnabled(selectedImageUri != null)
     }
 
     fun setQuestion(question: String) {
