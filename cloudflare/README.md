@@ -65,3 +65,6 @@ The route reuses `GEMINI_API_KEY` and `ALLOWED_ORIGINS`; optional model override
 
 
 Android CI is configured to run JVM tests and build the debug APK for every pull request update.
+
+
+This route bundle is maintained alongside the Android client; keep the deployed Worker route versions in sync with the app.
