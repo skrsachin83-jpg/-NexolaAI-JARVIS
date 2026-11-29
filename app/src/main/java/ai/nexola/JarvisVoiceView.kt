@@ -91,7 +91,9 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private fun createVoiceCore() {
         voiceHud = JarvisHUD(context).apply {
             setState(JarvisHUD.State.IDLE)
-            contentDescription = "Nexula live voice reactor"
+            contentDescription = "Nexula live voice reactor. Tap to toggle live voice."
+            isClickable = true
+            setOnClickListener { listener?.onVoiceToggle() }
         }
 
         addView(
