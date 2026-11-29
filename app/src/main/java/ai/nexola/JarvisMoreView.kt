@@ -90,6 +90,9 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "WAKE WORD",
             "Enable or disable Nexula background listening", "WAKE_WORD")
 
+        addOption(list, "WAKE WORD TEST",
+            "Test microphone, wake detection and sensitivity on this phone", "WAKE_TEST")
+
         addOption(list, "VOICE & SPEECH",
             "Speech language and voice preferences", "VOICE_SETTINGS")
 

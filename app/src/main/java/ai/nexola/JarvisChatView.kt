@@ -19,6 +19,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
     interface Listener {
         fun onSendMessage(message: String)
         fun onMicrophoneRequested()
+        fun onSpeakMessage(message: String)
     }
 
     var listener: Listener? = null
@@ -34,6 +35,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
     private val sendButton = Button(context)
     private val micButton = Button(context)
     private val thinkingText = TextView(context)
+    private lateinit var messageScroll: ScrollView
 
     init {
         orientation = VERTICAL
@@ -66,7 +68,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
     }
 
     private fun createMessages() {
-        val scroll = ScrollView(context).apply {
+        messageScroll = ScrollView(context).apply {
             overScrollMode = View.OVER_SCROLL_NEVER
             isFillViewport = true
         }
@@ -74,7 +76,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
         messageContainer.orientation = VERTICAL
         messageContainer.setPadding(dp(4), dp(8), dp(4), dp(8))
 
-        scroll.addView(
+        messageScroll.addView(
             messageContainer,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -93,7 +95,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
         messageContainer.addView(thinkingText)
 
         addView(
-            scroll,
+            messageScroll,
             LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 0,
@@ -115,7 +117,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
             textSize = 14f
             setTextColor(white)
             setHintTextColor(muted)
-            singleLine = false
+            setSingleLine(false)
             maxLines = 4
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = null
@@ -222,6 +224,33 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
         card.addView(name)
         card.addView(body)
 
+        val actions = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(8), 0, 0)
+        }
+        fun actionLabel(label: String, click: () -> Unit): TextView {
+            return TextView(context).apply {
+                text = label
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cyan)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                setOnClickListener { click() }
+            }
+        }
+        actions.addView(actionLabel("COPY") {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nexula message", message))
+            android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+        })
+        if (!isUser) {
+            actions.addView(actionLabel("LISTEN") {
+                listener?.onSpeakMessage(message)
+            })
+        }
+        card.addView(actions)
+
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = if (isUser) Gravity.END else Gravity.START
@@ -243,6 +272,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
                 bottomMargin = dp(10)
             }
         )
+        messageScroll.post { messageScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     fun showThinking(show: Boolean) {
