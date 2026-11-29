@@ -6,12 +6,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -94,6 +97,35 @@ class WakeTestActivity : Activity() {
         toggle.textSize = 18f
         toggle.setOnClickListener { onToggle() }
         root.addView(toggle)
+
+        val batteryButton = Button(this).apply {
+            text = "ALLOW BACKGROUND LISTENING"
+            textSize = 12f
+            setOnClickListener {
+                try {
+                    val pm = getSystemService(POWER_SERVICE) as PowerManager
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                        !pm.isIgnoringBatteryOptimizations(packageName)
+                    ) {
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName"))
+                    } else {
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {
+                        detailView.text = "Battery settings इस फोन पर उपलब्ध नहीं हैं।"
+                    }
+                }
+            }
+        }
+        root.addView(batteryButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(8) })
 
         val probLabel = text(14f, "#5B6676", false)
         probLabel.text = "Live wake probability (should jump high when you say Nexula)"
@@ -183,11 +215,6 @@ class WakeTestActivity : Activity() {
         refresh()
     }
 
-    override fun onDestroy() {
-        WakeWordService.autoResumeMs = 0L
-        super.onDestroy()
-    }
-
     override fun onStop() {
         WakeWordService.probListener = null
         if (receiverRegistered) {
@@ -239,7 +266,6 @@ class WakeTestActivity : Activity() {
 
     private fun onToggle() {
         if (WakeWordService.state == WakeWordService.STATE_ERROR) {
-            // RETRY: reset everything, then start again.
             WakeWordService.stop(this)
             ui.postDelayed({ onToggle() }, 500)
             return
@@ -260,26 +286,32 @@ class WakeTestActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            // Listening works without it, but the "listening" notification would be hidden.
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+            return
         }
-        if (!WakeWordService.start(this)) {
-            detailView.text = WakeWordService.message
-        }
+        if (!WakeWordService.start(this)) detailView.text = WakeWordService.message
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQ_PERMS) return
+        if (requestCode != REQ_PERMS && requestCode != REQ_NOTIF) return
         val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (micGranted) {
-            // The user pressed TURN ON and allowed the microphone, so continue.
+        val notificationGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (micGranted && notificationGranted) {
             if (!WakeWordService.isActive() && !WakeWordService.start(this)) {
                 detailView.text = WakeWordService.message
             }
-        } else {
+        } else if (!micGranted) {
             detailView.text = "Microphone permission denied. Open Settings > Apps > NexolaAI > Permissions > Microphone."
+        } else {
+            detailView.text = "Notification permission is required to show the active microphone listening notification."
         }
+    }
+
+    override fun onDestroy() {
+        WakeWordService.autoResumeMs = 0L
+        super.onDestroy()
     }
 
     companion object {
