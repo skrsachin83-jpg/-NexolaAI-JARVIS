@@ -26,6 +26,8 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.FrameLayout
@@ -70,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var moreView: JarvisMoreView? = null
 
     private var tts: TextToSpeech? = null
+    private var speechRecognizer: SpeechRecognizer? = null
     private var ttsReady = false
     @Volatile private var isSending = false
     private var wakeEnabled = false
@@ -750,51 +753,100 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startSpeech() {
-        if (
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                REQUEST_AUDIO
-            )
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            return
+        }
+
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
+            finishConversationCycle()
             return
         }
 
         try {
-            val intent = Intent(
-                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
-            ).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                )
-                val speechMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
-                val speechTag = when (speechMode) {
-                    "HI" -> "hi-IN"
-                    "EN" -> "en-US"
-                    else -> Locale.getDefault().toLanguageTag()
+            disposeSpeechRecognizer()
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechRecognizer = recognizer
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    runOnUiThread {
+                        voiceView?.setVoiceStatus("LISTENING — SPEAK NOW")
+                        voiceView?.setListening(true)
+                        homeView?.setHudState(JarvisHUD.State.LISTENING)
+                    }
                 }
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE,
-                    speechTag
-                )
-                putExtra(
-                    RecognizerIntent.EXTRA_PARTIAL_RESULTS,
-                    false
-                )
-                putExtra(
-                    RecognizerIntent.EXTRA_PROMPT,
-                    "Speak to Nexula"
-                )
-            }
 
-            startActivityForResult(intent, REQUEST_SPEECH)
-        } catch (_: Exception) {
+                override fun onBeginningOfSpeech() {
+                    runOnUiThread { voiceView?.setVoiceStatus("HEARING YOUR VOICE") }
+                }
+
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+
+                override fun onEndOfSpeech() {
+                    runOnUiThread { voiceView?.setVoiceStatus("PROCESSING VOICE") }
+                }
+
+                override fun onError(error: Int) {
+                    runOnUiThread {
+                        disposeSpeechRecognizer()
+                        voiceView?.setListening(false)
+                        voiceView?.setVoiceStatus("VOICE INPUT ERROR ($error)")
+                        if (voiceSession) {
+                            voiceSession = false
+                        }
+                        finishConversationCycle()
+                    }
+                }
+
+                override fun onResults(results: Bundle?) {
+                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    runOnUiThread {
+                        disposeSpeechRecognizer()
+                        voiceView?.setListening(false)
+                        val phrase = words?.firstOrNull()?.trim().orEmpty()
+                        if (phrase.isNotBlank()) {
+                            sendMessage(phrase)
+                        } else {
+                            voiceView?.setVoiceStatus("VOICE NOT RECOGNISED")
+                            finishConversationCycle()
+                        }
+                    }
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+
+            val speechMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+            val speechTag = when (speechMode) {
+                "HI" -> "hi-IN"
+                "EN" -> "en-IN"
+                else -> Locale.getDefault().toLanguageTag()
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            }
+            recognizer.startListening(intent)
+        } catch (error: Exception) {
+            disposeSpeechRecognizer()
             voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
             homeView?.setHudState(JarvisHUD.State.IDLE)
+            if (voiceSession) voiceSession = false
             finishConversationCycle()
         }
+    }
+
+    private fun disposeSpeechRecognizer() {
+        val recognizer = speechRecognizer
+        speechRecognizer = null
+        try { recognizer?.cancel() } catch (_: Exception) {}
+        try { recognizer?.destroy() } catch (_: Exception) {}
     }
 
     @Deprecated("Deprecated by Android; retained for compatibility")
@@ -1526,7 +1578,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val json = try { JSONObject(body) } catch (_: Exception) { null }
                     if (code !in 200..299) {
                         if (code == 404) "Vision backend अभी Worker पर उपलब्ध नहीं है। Cloudflare Worker में /vision route जोड़ना आवश्यक है।"
-                        else "Vision API error (HTTP $code): " + (json?.optString("error") ?: body.take(300))
+                        else "Vision API error (HTTP $code): " + (json?.optString("error") ?: body.take(300)) + (json?.optString("detail")?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "")
                     } else {
                         json?.optString("reply")?.takeIf { it.isNotBlank() }
                             ?: json?.optString("response")?.takeIf { it.isNotBlank() }
@@ -1607,6 +1659,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         voiceSession = false
         listenAfterSpeech = false
+        disposeSpeechRecognizer()
 
         if (receiverRegistered) {
             try {
