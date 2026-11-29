@@ -673,13 +673,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        val language = if (
-            cleanText.any { it in '\u0900'..'\u097F' }
-        ) {
-            Locale("hi", "IN")
-        } else {
-            Locale.US
+        val languageMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+        val language = when (languageMode) {
+            "HI" -> Locale("hi", "IN")
+            "EN" -> Locale.US
+            else -> if (cleanText.any { it in '\\u0900'..'\\u097F' }) Locale("hi", "IN") else Locale.US
         }
+        tts?.setSpeechRate(prefs.getFloat("tts_rate", 1f).coerceIn(0.5f, 2f))
+        tts?.setPitch(prefs.getFloat("tts_pitch", 1f).coerceIn(0.5f, 2f))
 
         val result = tts?.setLanguage(language)
 
