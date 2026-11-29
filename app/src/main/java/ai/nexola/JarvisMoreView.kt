@@ -93,6 +93,9 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "WAKE WORD TEST",
             "Test microphone, wake detection and sensitivity on this phone", "WAKE_TEST")
 
+        addOption(list, "BACKGROUND RELIABILITY",
+            "Review Android battery restrictions that can stop wake listening when locked", "BACKGROUND_RELIABILITY")
+
         addOption(list, "VOICE & SPEECH",
             "Speech language and voice preferences", "VOICE_SETTINGS")
 
