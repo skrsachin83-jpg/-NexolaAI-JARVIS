@@ -152,7 +152,10 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> shutdown()
+            ACTION_STOP -> {
+                shutdown()
+                return START_NOT_STICKY
+            }
             ACTION_PAUSE -> pauseDetector("Paused")
             ACTION_RESUME -> resumeDetector()
             else -> handleStart()
@@ -274,9 +277,19 @@ class WakeWordService : Service() {
             if (!run.get()) return
             det.reset()
 
-            rec = openRecorder()
+            // Microphone ownership can briefly change while Android is waking the device.
+            // Retry before declaring the wake service broken.
+            var attempts = 0
+            while (run.get() && rec == null && attempts < 10) {
+                rec = openRecorder()
+                if (rec == null) {
+                    attempts++
+                    setState(STATE_LOADING, "Waiting for microphone ($attempts/10)...")
+                    try { Thread.sleep(500L) } catch (_: InterruptedException) { break }
+                }
+            }
             if (rec == null) {
-                setState(STATE_ERROR, "Could not open the microphone (is another app using it?)")
+                setState(STATE_ERROR, "Could not open microphone after 10 attempts. Check microphone access and other apps.")
                 return
             }
             if (!run.get()) return
@@ -329,7 +342,8 @@ class WakeWordService : Service() {
             // Persist the wake event so the app can continue after Android recreates its Activity/process.
             getSharedPreferences("nexolaai", Context.MODE_PRIVATE)
                 .edit().putBoolean("pending_wake_activation", true).apply()
-            releaseWakeLock()
+            // Keep CPU awake briefly so the wake event can be persisted and surfaced to the app.
+            acquireWakeLock(10_000L)
             setState(STATE_PAUSED, "Nexula heard you")
             val i = Intent(BROADCAST_WAKE)
             i.setPackage(packageName)
@@ -483,6 +497,7 @@ class WakeWordService : Service() {
             .setContentTitle("Nexula")
             .setContentText(text)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .addAction(stopAction)
@@ -499,7 +514,7 @@ class WakeWordService : Service() {
 
     // ---------------------------------------------------------------- wake lock
 
-    private fun acquireWakeLock() {
+    private fun acquireWakeLock(timeoutMs: Long = 0L) {
         try {
             var wl = wakeLock
             if (wl == null) {
@@ -508,7 +523,9 @@ class WakeWordService : Service() {
                 wl.setReferenceCounted(false)
                 wakeLock = wl
             }
-            if (!wl.isHeld) wl.acquire()
+            if (!wl.isHeld) {
+                if (timeoutMs > 0L) wl.acquire(timeoutMs) else wl.acquire()
+            }
         } catch (e: Exception) {
             // WAKE_LOCK permission missing: listening still works with the screen on.
             Log.w(TAG, "wake lock not available: " + e.javaClass.simpleName)
