@@ -989,6 +989,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             setReactorState(JarvisHUD.State.IDLE)
                             voiceSession = false
                             wakeConversation = false
+                            if (wakeEnabled) WakeWordService.resume(this@MainActivity)
                             finishConversationCycle()
                         } else {
                             voiceView?.setListening(false)
