@@ -1962,6 +1962,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         activityResumed = true
         // Re-arm persisted reminders after the user returns from Android exact-alarm settings.
         ScheduledTaskManager.rescheduleAll(this)
+        if (wakeEnabled && WakeWordService.state == WakeWordService.STATE_OFF &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) {
+            WakeWordService.start(this)
+        }
+        updateWakeStatus(WakeWordService.state)
         if (pendingWakeActivation && wakeEnabled) onWakeDetected()
     }
 
