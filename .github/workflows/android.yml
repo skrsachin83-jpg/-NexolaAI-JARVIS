@@ -7,6 +7,7 @@ on:
       - '**'
       - '.github/workflows/android.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '**'
       - '.github/workflows/android.yml'
@@ -14,6 +15,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,8 +31,11 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Verify wake-word model assets
+        run: test -s app/src/main/assets/wake.json && test -s app/src/main/assets/wake.onnx
+
+      - name: Run JVM unit tests and build APK
+        run: gradle testDebugUnitTest assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
