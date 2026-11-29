@@ -34,6 +34,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private lateinit var transcriptContainer: LinearLayout
     private lateinit var scrollView: ScrollView
     private lateinit var voiceButton: Button
+    private lateinit var voiceHud: JarvisHUD
 
     private var listening = false
 
@@ -88,39 +89,15 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     }
 
     private fun createVoiceCore() {
-        val coreContainer = LinearLayout(context).apply {
-            gravity = Gravity.CENTER
-            orientation = VERTICAL
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    Color.rgb(12, 57, 88),
-                    Color.rgb(21, 37, 78),
-                    Color.rgb(42, 29, 83)
-                )
-            ).apply {
-                shape = GradientDrawable.OVAL
-                setStroke(dp(2), cyan)
-            }
+        voiceHud = JarvisHUD(context).apply {
+            setState(JarvisHUD.State.IDLE)
+            contentDescription = "Nexula live voice reactor"
         }
-
-        val core = TextView(context).apply {
-            text = "N"
-            textSize = 62f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(cyan)
-            gravity = Gravity.CENTER
-        }
-
-        coreContainer.addView(
-            core,
-            LinearLayout.LayoutParams(dp(150), dp(150))
-        )
 
         addView(
-            coreContainer,
-            LinearLayout.LayoutParams(dp(170), dp(170)).apply {
-                bottomMargin = dp(18)
+            voiceHud,
+            LinearLayout.LayoutParams(dp(230), dp(230)).apply {
+                bottomMargin = dp(10)
             }
         )
 
@@ -299,8 +276,13 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         statusText.text = status.uppercase()
     }
 
+    fun setHudState(state: JarvisHUD.State) {
+        if (::voiceHud.isInitialized) voiceHud.setState(state)
+    }
+
     fun setListening(active: Boolean) {
         listening = active
+        setHudState(if (active) JarvisHUD.State.LISTENING else JarvisHUD.State.IDLE)
 
         voiceButton.text = if (active) {
             "STOP LISTENING"
