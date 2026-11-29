@@ -8,15 +8,29 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.app.AlertDialog
+import android.media.AudioManager
+import android.os.BatteryManager
+import android.provider.AlarmClock
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.FrameLayout
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -31,6 +45,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_AUDIO = 700
         private const val REQUEST_IMAGE = 701
         private const val REQUEST_CAMERA = 702
+        private const val REQUEST_NOTIFICATIONS = 704
+        private const val REQUEST_FILE = 705
     }
 
     private val api = "https://nexolaai.skrsachin83.workers.dev"
@@ -43,6 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var smartCore: SmartCore
     private lateinit var phoneControl: PhoneControl
     private lateinit var appDiscovery: AppDiscovery
+    private lateinit var deviceActions: NexulaDeviceActions
     private lateinit var root: FrameLayout
 
     private var homeView: JarvisHomeView? = null
@@ -54,12 +71,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var isSending = false
+    @Volatile private var isSending = false
     private var wakeEnabled = false
     private var voiceSession = false
     private var wakeConversation = false
     private var listenAfterSpeech = false
     private var receiverRegistered = false
+    private var startupGreetingPending = false
+    private var resumeWakeAfterSpeech = false
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -85,10 +104,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        startupGreetingPending = savedInstanceState == null
 
         smartCore = SmartCore(this)
         phoneControl = PhoneControl(this)
         appDiscovery = AppDiscovery(this)
+        deviceActions = NexulaDeviceActions(this, appDiscovery, phoneControl)
 
         tts = TextToSpeech(this, this)
 
@@ -101,9 +122,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         showScreen("HOME")
 
-        if (savedInstanceState == null) {
-            val greeting = "Welcome Sir. Nexula is ready."
-            chatView?.addMessage("Nexula", greeting, false)
+        val savedHistory = smartCore.getHistory()
+        if (savedHistory.isEmpty()) {
+            chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+        } else {
+            savedHistory.forEach { (role, content) ->
+                val isUser = role == "user"
+                chatView?.addMessage(if (isUser) "You" else "Nexula", content, isUser)
+            }
         }
     }
 
@@ -145,6 +171,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 override fun onMicrophoneRequested() {
                     startSpeech()
+                }
+
+                override fun onSpeakMessage(message: String) {
+                    speakText(message)
                 }
             }
         }
@@ -190,8 +220,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         toolsView = JarvisToolsView(this).apply {
             listener = object : JarvisToolsView.Listener {
-                override fun onToolSelected(tool: String) {
-                    handleTool(tool)
+                override fun onOptionSelected(option: String) {
+                    handleTool(option)
                 }
             }
         }
@@ -256,42 +286,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun setWakeWord(enabled: Boolean) {
-        if (enabled) {
-            if (
-                checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                // Save the user's choice before requesting permission.
-                // Permission grant will then start WakeWordService.
-                wakeEnabled = true
-                prefs.edit().putBoolean("wake_enabled", true).apply()
-
-                requestPermissions(
-                    arrayOf(Manifest.permission.RECORD_AUDIO),
-                    REQUEST_AUDIO
-                )
-                return
-            }
-
-            wakeEnabled = true
-            prefs.edit().putBoolean("wake_enabled", true).apply()
-
-            val started = WakeWordService.start(this)
-
-            if (!started) {
-                wakeEnabled = false
-                prefs.edit().putBoolean("wake_enabled", false).apply()
-                homeView?.setWakeWordEnabled(false)
-                showToast("Wake Word service शुरू नहीं हो सकी।")
-            } else {
-                showToast("Nexula Wake Word चालू है।")
-            }
-        } else {
+        if (!enabled) {
             wakeEnabled = false
             wakeConversation = false
             prefs.edit().putBoolean("wake_enabled", false).apply()
             WakeWordService.stop(this)
             showToast("Wake Word बंद है।")
+            return
+        }
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            wakeEnabled = true
+            prefs.edit().putBoolean("wake_enabled", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            wakeEnabled = true
+            prefs.edit().putBoolean("wake_enabled", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            return
+        }
+
+        wakeEnabled = true
+        prefs.edit().putBoolean("wake_enabled", true).apply()
+        val started = WakeWordService.start(this)
+        if (!started) {
+            wakeEnabled = false
+            prefs.edit().putBoolean("wake_enabled", false).apply()
+            homeView?.setWakeWordEnabled(false)
+            showToast("Wake Word service शुरू नहीं हो सकी।")
+        } else {
+            showToast("Nexula Wake Word चालू है।")
         }
     }
 
@@ -305,7 +334,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (state == WakeWordService.STATE_ERROR) {
+            wakeEnabled = false
+            prefs.edit().putBoolean("wake_enabled", false).apply()
+            homeView?.setWakeWordEnabled(false)
+            WakeWordService.stop(this)
             homeView?.setHudState(JarvisHUD.State.IDLE)
+            showToast("Wake Word बंद कर दिया गया: " + WakeWordService.message)
         }
 
         voiceView?.setVoiceStatus(message)
@@ -331,7 +365,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     // CHAT
 
-    private fun sendMessage(raw: String) {
+    private fun sendMessage(raw: String, allowLocalCommands: Boolean = true) {
         val message = raw.trim()
 
         if (message.isEmpty() || isSending) return
@@ -339,18 +373,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatView?.addMessage("You", message, true)
         voiceView?.addTranscript("Sir", message, true)
 
-        val localReply = smartCore.answerLocalTime(message)
-
-        if (localReply != null) {
-            finishLocalReply(message, localReply)
-            return
-        }
-
-        val phoneReply = performPhoneAction(message)
-
-        if (phoneReply != null) {
-            finishLocalReply(message, phoneReply)
-            return
+        if (allowLocalCommands) {
+            val memoryReply = smartCore.captureMemoryCommand(message)
+                ?: smartCore.answerMemoryQuestion(message)
+            if (memoryReply != null) {
+                finishLocalReply(message, memoryReply)
+                return
+            }
+    
+            val localReply = smartCore.answerLocalTime(message)
+    
+            if (localReply != null) {
+                finishLocalReply(message, localReply)
+                return
+            }
+    
+            val phoneReply = performPhoneAction(message)
+    
+            if (phoneReply != null) {
+                finishLocalReply(message, phoneReply)
+                return
+            }
+    
+    
         }
 
         isSending = true
@@ -403,8 +448,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun finishConversationCycle() {
-        if (wakeConversation && wakeEnabled) {
+        if (wakeEnabled && (wakeConversation || resumeWakeAfterSpeech)) {
             wakeConversation = false
+            resumeWakeAfterSpeech = false
             WakeWordService.resume(this)
         }
 
@@ -465,6 +511,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val payload = JSONObject()
             .put("userId", userId)
             .put("conversationId", conversationId)
+            .put("message", message)
             .put("messages", messages)
 
         val conn = URL("$api/chat").openConnection() as HttpURLConnection
@@ -571,9 +618,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
+                val speechMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+                val speechTag = when (speechMode) {
+                    "HI" -> "hi-IN"
+                    "EN" -> "en-US"
+                    else -> Locale.getDefault().toLanguageTag()
+                }
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE,
-                    Locale.getDefault().toLanguageTag()
+                    speechTag
                 )
                 putExtra(
                     RecognizerIntent.EXTRA_PARTIAL_RESULTS,
@@ -623,20 +676,77 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             REQUEST_IMAGE -> {
                 if (resultCode == RESULT_OK) {
                     val uri = data?.data
+                    if (uri != null) {
+                        try {
+                            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: Exception) {
+                        }
+                    }
                     visionView?.setImageUri(uri)
                     visionView?.setAnalysisEnabled(uri != null)
                 }
             }
 
+            REQUEST_FILE -> {
+                if (resultCode == RESULT_OK) {
+                    val uri = data?.data
+                    if (uri != null) {
+                        try {
+                            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: Exception) {
+                        }
+                        analyzeDocument(uri)
+                    }
+                }
+            }
+
             REQUEST_CAMERA -> {
                 if (resultCode == RESULT_OK) {
-                    showToast("Camera capture complete. Gallery से image चुनकर analysis करें।")
+                    val bitmap = data?.extras?.get("data") as? Bitmap
+                    if (bitmap != null) {
+                        try {
+                            val file = java.io.File(cacheDir, "nexula_capture_" + System.currentTimeMillis() + ".jpg")
+                            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                            visionView?.setImageUri(Uri.fromFile(file))
+                            visionView?.setAnalysisEnabled(true)
+                        } catch (_: Exception) {
+                            showToast("Camera image सेव नहीं हो सकी।")
+                        }
+                    } else {
+                        showToast("Camera ने image नहीं लौटाई। Gallery से image चुनें।")
+                    }
                 }
             }
         }
     }
 
     // TEXT TO SPEECH
+
+    private fun localeForText(text: String): Locale {
+        val scripts = text.filter { it.isLetter() }
+            .map { Character.UnicodeScript.of(it.code) }
+            .toSet()
+        return when {
+            Character.UnicodeScript.DEVANAGARI in scripts -> Locale("hi", "IN")
+            Character.UnicodeScript.BENGALI in scripts -> Locale("bn", "IN")
+            Character.UnicodeScript.TAMIL in scripts -> Locale("ta", "IN")
+            Character.UnicodeScript.TELUGU in scripts -> Locale("te", "IN")
+            Character.UnicodeScript.KANNADA in scripts -> Locale("kn", "IN")
+            Character.UnicodeScript.MALAYALAM in scripts -> Locale("ml", "IN")
+            Character.UnicodeScript.GUJARATI in scripts -> Locale("gu", "IN")
+            Character.UnicodeScript.GURMUKHI in scripts -> Locale("pa", "IN")
+            Character.UnicodeScript.ARABIC in scripts -> Locale("ar")
+            Character.UnicodeScript.HEBREW in scripts -> Locale("he")
+            Character.UnicodeScript.GREEK in scripts -> Locale("el")
+            Character.UnicodeScript.CYRILLIC in scripts -> Locale("ru")
+            Character.UnicodeScript.HANGUL in scripts -> Locale("ko", "KR")
+            Character.UnicodeScript.HIRAGANA in scripts || Character.UnicodeScript.KATAKANA in scripts -> Locale("ja", "JP")
+            Character.UnicodeScript.HAN in scripts -> Locale.SIMPLIFIED_CHINESE
+            Character.UnicodeScript.THAI in scripts -> Locale("th", "TH")
+            Character.UnicodeScript.LATIN in scripts -> Locale.US
+            else -> Locale.getDefault()
+        }
+    }
 
     private fun speakText(text: String) {
         if (!ttsReady || text.isBlank()) {
@@ -651,13 +761,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        val language = if (
-            cleanText.any { it in '\u0900'..'\u097F' }
-        ) {
-            Locale("hi", "IN")
-        } else {
-            Locale.US
+        val languageMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+        val language = when (languageMode) {
+            "HI" -> Locale("hi", "IN")
+            "EN" -> Locale.US
+            else -> localeForText(cleanText)
         }
+        tts?.setSpeechRate(prefs.getFloat("tts_rate", 1f).coerceIn(0.5f, 2f))
+        tts?.setPitch(prefs.getFloat("tts_pitch", 1f).coerceIn(0.5f, 2f))
 
         val result = tts?.setLanguage(language)
 
@@ -666,6 +777,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             result == TextToSpeech.LANG_NOT_SUPPORTED
         ) {
             tts?.setLanguage(Locale.getDefault())
+        }
+
+        if (wakeEnabled &&
+            WakeWordService.state != WakeWordService.STATE_OFF &&
+            WakeWordService.state != WakeWordService.STATE_PAUSED
+        ) {
+            WakeWordService.pause(this)
+            resumeWakeAfterSpeech = true
         }
 
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
@@ -724,6 +843,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts?.setPitch(1.0f)
 
             configureTtsListener()
+            if (startupGreetingPending) {
+                startupGreetingPending = false
+                speakText("Welcome Sir, Nexula is online.")
+            }
         }
     }
 
@@ -731,6 +854,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun performPhoneAction(command: String): String? {
         val cmd = command.lowercase(Locale.ROOT).trim()
+
+        deviceActions.handle(command)?.let { return it }
 
         val openWords = listOf(
             "open", "kholo", "khol", "kholna", "khol do",
@@ -886,15 +1011,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 chatView?.setDraftMessage("Search the web for ")
             }
 
-            "FILE_ANALYSIS" -> {
-                if (!phoneControl.openFilePicker()) {
-                    showToast("File picker नहीं खुला।")
-                }
-            }
+            "FILE_ANALYSIS" -> chooseDocument()
 
             "VISION" -> showScreen("VISION")
             "AI_CHAT" -> showScreen("CHAT")
             "WAKE_WORD" -> showScreen("HOME")
+            "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
+            "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "VOICE_SETTINGS" -> showScreen("MORE")
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }
@@ -904,8 +1027,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when (option) {
             "WAKE_WORD" -> showScreen("HOME")
 
-            "VOICE_SETTINGS", "SOUND_SETTINGS" -> {
-                showToast("Voice settings का dedicated control अभी जोड़ा जाना बाकी है।")
+            "VOICE_SETTINGS" -> showVoiceSettings()
+            "SOUND_SETTINGS" -> {
+                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
             }
 
             "PROVIDER_STATUS" -> {
@@ -913,13 +1038,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 openProviderStatus()
             }
 
-            "CHAT_HISTORY" -> {
-                showToast("Chat history इस device पर SmartCore में सेव होती है।")
-            }
-
-            "MEMORY_SETTINGS" -> {
-                showToast("Conversation memory SmartCore के जरिए काम कर रही है।")
-            }
+            "CHAT_HISTORY" -> showChatHistory()
+            "MEMORY_SETTINGS" -> showMemorySettings()
 
             "APP_PERMISSIONS" -> {
                 phoneControl.openAppSettings()
@@ -942,6 +1062,122 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             else -> showToast("यह विकल्प अभी उपलब्ध नहीं है।")
         }
+    }
+
+    private fun showChatHistory() {
+        val history = smartCore.getHistory()
+        val body = if (history.isEmpty()) {
+            "अभी कोई saved conversation नहीं है।"
+        } else {
+            history.takeLast(30).joinToString("\n\n") { (role, content) ->
+                (if (role == "user") "Sir" else "Nexula") + ": " + content
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Chat History")
+            .setMessage(body)
+            .setNeutralButton("Clear history") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Clear chat history?")
+                    .setMessage("यह इस फोन में सेव की गई बातचीत मिटा देगा।")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        smartCore.clearHistory()
+                        chatView?.clearMessages()
+                        chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+                        showToast("Chat history साफ कर दी गई।")
+                    }
+                    .show()
+            }
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun showMemorySettings() {
+        val memories = smartCore.getMemories()
+        val body = if (memories.isEmpty()) {
+            "अभी कोई saved memory नहीं है। Chat में 'याद रखना कि ...' कहकर कोई बात सेव करें।"
+        } else {
+            memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\n")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nexula Local Memory")
+            .setMessage(body)
+            .setNeutralButton("Clear memory") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("क्या आप इस डिवाइस की सभी saved memories मिटाना चाहते हैं?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        smartCore.clearMemories()
+                        showToast("Saved memory साफ कर दी गई।")
+                    }
+                    .show()
+            }
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun showVoiceSettings() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val rateLabel = TextView(this)
+        val rate = SeekBar(this).apply {
+            max = 15
+            progress = ((prefs.getFloat("tts_rate", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
+        }
+        val pitchLabel = TextView(this)
+        val pitch = SeekBar(this).apply {
+            max = 15
+            progress = ((prefs.getFloat("tts_pitch", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
+        }
+        fun refreshLabels() {
+            rateLabel.text = "Speech speed: " + String.format(Locale.US, "%.1f", 0.5f + rate.progress / 10f) + "x"
+            pitchLabel.text = "Voice pitch: " + String.format(Locale.US, "%.1f", 0.5f + pitch.progress / 10f) + "x"
+        }
+        val listener = object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { refreshLabels() }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        }
+        rate.setOnSeekBarChangeListener(listener)
+        pitch.setOnSeekBarChangeListener(listener)
+        refreshLabels()
+        panel.addView(rateLabel)
+        panel.addView(rate)
+        panel.addView(pitchLabel)
+        panel.addView(pitch)
+        val modes = arrayOf("Auto (match reply language)", "Hindi", "English")
+        val keys = arrayOf("AUTO", "HI", "EN")
+        val current = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+        val selected = keys.indexOf(current).coerceAtLeast(0)
+        val group = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+        }
+        modes.forEachIndexed { index, label ->
+            group.addView(android.widget.RadioButton(this).apply {
+                text = label
+                id = 2000 + index
+                isChecked = index == selected
+            })
+        }
+        panel.addView(TextView(this).apply { text = "Speech language"; textSize = 14f })
+        panel.addView(group)
+        AlertDialog.Builder(this)
+            .setTitle("Voice Settings")
+            .setView(panel)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val selectedIndex = (group.checkedRadioButtonId - 2000).coerceIn(0, 2)
+                prefs.edit()
+                    .putFloat("tts_rate", 0.5f + rate.progress / 10f)
+                    .putFloat("tts_pitch", 0.5f + pitch.progress / 10f)
+                    .putString("tts_language_mode", keys[selectedIndex])
+                    .apply()
+                showToast("Voice preferences सेव कर दी गई हैं।")
+            }
+            .show()
     }
 
     private fun openProviderStatus() {
@@ -975,17 +1211,113 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     // VISION / IMAGE PICKER
 
+    private fun chooseDocument() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = "*/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, REQUEST_FILE)
+        } catch (_: Exception) {
+            showToast("File picker उपलब्ध नहीं है।")
+        }
+    }
+
+    private fun analyzeDocument(uri: Uri) {
+        thread {
+            try {
+                val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else "document"
+                } ?: "document"
+                val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("File पढ़ी नहीं जा सकी।")
+                val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                val textFile = mime.startsWith("text/") ||
+                    extension in setOf("txt", "md", "csv", "json", "xml", "log", "html")
+                if (textFile) {
+                    if (bytes.size > 1_000_000) throw IllegalStateException("Text file 1 MB से बड़ी है। छोटी file चुनें।")
+                    val content = String(bytes, Charsets.UTF_8).take(60000)
+                    runOnUiThread {
+                        sendMessage("Sir, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content", allowLocalCommands = false)
+                    }
+                } else if (mime == "application/pdf" || extension == "pdf") {
+                    if (bytes.size > 5_000_000) throw IllegalStateException("PDF 5 MB से बड़ी है। छोटी PDF चुनें।")
+                    uploadPdfForAnalysis(name, bytes)
+                } else {
+                    throw IllegalArgumentException("अभी PDF और text/CSV/JSON/Markdown files supported हैं। DOCX/XLSX के लिए document parser जोड़ना बाकी है।")
+                }
+            } catch (error: Exception) {
+                runOnUiThread { showToast("File analysis: " + (error.message ?: "Unknown error")) }
+            }
+        }
+    }
+
+    private fun uploadPdfForAnalysis(fileName: String, bytes: ByteArray) {
+        if (isSending) {
+            runOnUiThread { showToast("Nexula अभी एक request पूरी कर रही है।") }
+            return
+        }
+        isSending = true
+        runOnUiThread {
+            chatView?.addMessage("You", "Analyze attached PDF: $fileName", true)
+            chatView?.showThinking(true)
+            chatView?.setInputEnabled(false)
+            homeView?.setHudState(JarvisHUD.State.THINKING)
+        }
+        val answer = try {
+            val payload = JSONObject()
+                .put("fileBase64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                .put("mimeType", "application/pdf")
+                .put("fileName", fileName)
+                .put("question", "Summarize this PDF, identify its main points, important facts, dates, and action items. Answer in the user's language.")
+            val conn = URL("$api/document").openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 20000
+                conn.readTimeout = 90000
+                conn.doOutput = true
+                conn.setRequestProperty("Origin", origin)
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: "Empty response"
+                val json = try { JSONObject(body) } catch (_: Exception) { null }
+                if (code !in 200..299) {
+                    if (code == 404) "PDF analysis backend अभी Worker पर उपलब्ध नहीं है। Cloudflare Worker में /document route जोड़ना आवश्यक है।"
+                    else "PDF analysis API error (HTTP $code): " + (json?.optString("error") ?: body.take(300))
+                } else {
+                    json?.optString("reply")?.takeIf { it.isNotBlank() }
+                        ?: json?.optString("response")?.takeIf { it.isNotBlank() }
+                        ?: "Document service ने खाली जवाब दिया।"
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (error: Exception) {
+            "PDF analysis असफल: " + (error.message ?: "Unknown error")
+        }
+        runOnUiThread {
+            isSending = false
+            chatView?.showThinking(false)
+            chatView?.setInputEnabled(true)
+            homeView?.setHudState(JarvisHUD.State.IDLE)
+            chatView?.addMessage("Nexula", answer, false)
+            smartCore.saveTurn("Analyze attached PDF: $fileName", answer)
+            speakText(answer)
+        }
+    }
+
     private fun chooseImage() {
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             type = "image/*"
             addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-
         try {
-            startActivityForResult(
-                Intent.createChooser(intent, "Choose an image"),
-                REQUEST_IMAGE
-            )
+            startActivityForResult(intent, REQUEST_IMAGE)
         } catch (_: Exception) {
             showToast("Image picker उपलब्ध नहीं है।")
         }
@@ -1004,12 +1336,63 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun analyzeImage(imageUri: Uri, question: String) {
         visionView?.setAnalysisEnabled(false)
-
-        showToast(
-            "Image चुनी गई है। वास्तविक AI Vision analysis के लिए Worker Vision endpoint जोड़ना बाकी है।"
-        )
-
-        // No fake analysis: the current Worker integration only confirms /chat.
+        visionView?.setAnalysisResult("Sir, image को सुरक्षित रूप से तैयार करके AI Vision को भेज रहा हूँ...")
+        thread {
+            val answer = try {
+                val source = contentResolver.openInputStream(imageUri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Image file पढ़ी नहीं जा सकी।")
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 1400 || bounds.outHeight / sample > 1400) sample *= 2
+                val bitmap = BitmapFactory.decodeByteArray(source, 0, source.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample })
+                    ?: throw IllegalStateException("Image decode नहीं हो सकी।")
+                val resized = if (bitmap.width > 1400 || bitmap.height > 1400) {
+                    val scale = minOf(1400f / bitmap.width, 1400f / bitmap.height)
+                    Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
+                } else bitmap
+                val output = ByteArrayOutputStream()
+                resized.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                if (resized !== bitmap) resized.recycle()
+                bitmap.recycle()
+                val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                val payload = JSONObject()
+                    .put("imageBase64", encoded)
+                    .put("mimeType", "image/jpeg")
+                    .put("question", question.ifBlank { "Describe this image in detail. Read visible text and identify important objects." })
+                val conn = URL("$api/vision").openConnection() as HttpURLConnection
+                try {
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 90000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Origin", origin)
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() } ?: "Empty response"
+                    val json = try { JSONObject(body) } catch (_: Exception) { null }
+                    if (code !in 200..299) {
+                        if (code == 404) "Vision backend अभी Worker पर उपलब्ध नहीं है। Cloudflare Worker में /vision route जोड़ना आवश्यक है।"
+                        else "Vision API error (HTTP $code): " + (json?.optString("error") ?: body.take(300))
+                    } else {
+                        json?.optString("reply")?.takeIf { it.isNotBlank() }
+                            ?: json?.optString("response")?.takeIf { it.isNotBlank() }
+                            ?: "Vision service ने खाली जवाब दिया।"
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: Exception) {
+                "Image analysis असफल: " + (e.message ?: "Unknown error")
+            }
+            runOnUiThread {
+                visionView?.setAnalysisResult(answer)
+                visionView?.setAnalysisEnabled(true)
+            }
+        }
     }
 
     // PERMISSIONS
@@ -1024,6 +1407,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             permissions,
             grantResults
         )
+
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                setWakeWord(true)
+            } else {
+                wakeEnabled = false
+                prefs.edit().putBoolean("wake_enabled", false).apply()
+                homeView?.setWakeWordEnabled(false)
+                showToast("Wake Word के लिए persistent notification permission आवश्यक है।")
+            }
+            return
+        }
+
+        if (requestCode == 703) {
+            deviceActions.onCameraPermissionResult(
+                grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            )
+            return
+        }
 
         if (requestCode == REQUEST_AUDIO) {
             val granted = grantResults.isNotEmpty() &&
@@ -1065,6 +1469,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts?.stop()
         tts?.shutdown()
         tts = null
+
+        if (wakeEnabled) {
+            wakeConversation = false
+            resumeWakeAfterSpeech = false
+            WakeWordService.resume(this)
+        }
 
         super.onDestroy()
     }
