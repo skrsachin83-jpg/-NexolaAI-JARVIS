@@ -21,6 +21,7 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
         fun onChooseImage()
         fun onCameraRequested()
         fun onAnalyzeImage(imageUri: Uri, question: String)
+        fun onGenerateImage(prompt: String)
     }
 
     var listener: Listener? = null
@@ -35,6 +36,7 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
     private lateinit var placeholder: TextView
     private lateinit var questionInput: EditText
     private lateinit var analyzeButton: Button
+    private lateinit var generateButton: Button
     private lateinit var resultText: TextView
 
     private var selectedImageUri: Uri? = null
@@ -264,6 +266,18 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
             }
         )
 
+        generateButton = createButton("GENERATE NEW IMAGE") {
+            val prompt = questionInput.text.toString().trim()
+            if (prompt.isBlank()) {
+                setAnalysisResult("Sir, पहले बताइए कैसी image बनानी है।")
+            } else {
+                listener?.onGenerateImage(prompt)
+            }
+        }
+        addView(generateButton, LayoutParams(LayoutParams.MATCH_PARENT, dp(54)).apply {
+            topMargin = dp(10)
+        })
+
         resultText = TextView(context).apply {
             text = "NEXULA VISION RESULT WILL APPEAR HERE"
             textSize = 13f
@@ -318,6 +332,11 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
             analyzeButton.isEnabled = false
             analyzeButton.alpha = 0.45f
         }
+    }
+
+    fun setGenerationEnabled(enabled: Boolean) {
+        generateButton.isEnabled = enabled
+        generateButton.alpha = if (enabled) 1f else 0.45f
     }
 
     fun setAnalysisEnabled(enabled: Boolean) {
