@@ -70,15 +70,15 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         scroll.addView(
             list,
             ScrollView.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT
             )
         )
 
         addView(
             scroll,
-            LayoutParams(
-                LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
             )
@@ -208,9 +208,9 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
 
         parent.addView(
             card,
-            LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 bottomMargin = dp(9)
             }
@@ -229,9 +229,9 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
 
         addView(
             footer,
-            LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
     }
