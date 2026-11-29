@@ -1,0 +1,349 @@
+
+package ai.nexola
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+
+class JarvisHomeView(context: Context) : ScrollView(context) {
+
+    interface Listener {
+        fun onAction(action: String)
+        fun onWakeWordChanged(enabled: Boolean)
+        fun onNavigation(destination: String)
+    }
+
+    var listener: Listener? = null
+    private var wakeSwitch: Switch
+    private var reactor: JarvisHUD
+
+    private val navy = Color.rgb(8, 26, 45)
+    private val panel = Color.rgb(16, 43, 69)
+    private val cyan = Color.rgb(0, 217, 255)
+    private val white = Color.rgb(225, 243, 255)
+    private val muted = Color.rgb(135, 174, 200)
+
+    init {
+        setBackgroundColor(navy)
+        isFillViewport = true
+        clipToPadding = false
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(24))
+            setBackgroundColor(navy)
+        }
+
+        addView(
+            root,
+            LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        // TOP BRANDING
+        val brand = TextView(context).apply {
+            text = NexulaTheme.BRAND_NAME
+            textSize = 25f
+            letterSpacing = 0.16f
+            typeface = Typeface.create(
+                "sans-serif",
+                Typeface.BOLD
+            )
+            setTextColor(cyan)
+            gravity = Gravity.CENTER
+        }
+
+        root.addView(
+            brand,
+            matchWrap()
+        )
+
+        val subtitle = TextView(context).apply {
+            text = "PERSONAL ARTIFICIAL INTELLIGENCE"
+            textSize = 9f
+            letterSpacing = 0.18f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+        }
+
+        root.addView(
+            subtitle,
+            matchWrap()
+        )
+
+        // SYSTEM STATUS
+        val status = TextView(context).apply {
+            text = "●  SYSTEM ONLINE     •     ALL SYSTEMS READY"
+            textSize = 10f
+            letterSpacing = 0.06f
+            setTextColor(cyan)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(20), 0, dp(4))
+        }
+
+        root.addView(status, matchWrap())
+
+        // REACTOR SECTION
+        val reactorTitle = TextView(context).apply {
+            text = "HOLOGRAPHIC REACTOR"
+            textSize = 10f
+            letterSpacing = 0.2f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(2))
+        }
+
+        root.addView(reactorTitle, matchWrap())
+
+        reactor = JarvisHUD(context).apply {
+            setState(JarvisHUD.State.IDLE)
+        }
+
+        root.addView(
+            reactor,
+            LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                dp(310)
+            )
+        )
+
+        // ACTION BUTTONS
+        val actionTitle = sectionTitle("COMMAND CENTER")
+        root.addView(actionTitle, matchWrap())
+
+        val rowOne = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        rowOne.addView(
+            actionButton("AI CHAT", "AI_CHAT"),
+            weightedParams()
+        )
+
+        rowOne.addView(
+            actionButton("LIVE VOICE", "LIVE_VOICE"),
+            weightedParams()
+        )
+
+        root.addView(
+            rowOne,
+            LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                dp(66)
+            )
+        )
+
+        val rowTwo = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        rowTwo.addView(
+            actionButton("VISION", "VISION"),
+            weightedParams()
+        )
+
+        rowTwo.addView(
+            actionButton("PHONE CONTROL", "PHONE_CONTROL"),
+            weightedParams()
+        )
+
+        root.addView(
+            rowTwo,
+            LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                dp(66)
+            )
+        )
+
+        // WAKE WORD CONTROL PANEL
+        val wakePanel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = roundedBackground(panel, 16)
+        }
+
+        val wakeHeading = TextView(context).apply {
+            text = "WAKE WORD SYSTEM"
+            textSize = 11f
+            letterSpacing = 0.12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cyan)
+        }
+
+        wakePanel.addView(wakeHeading, matchWrap())
+
+        wakeSwitch = Switch(context).apply {
+            text = "Listen for \"Nexula\""
+            textSize = 13f
+            setTextColor(white)
+            isChecked = false
+            setPadding(0, dp(8), 0, 0)
+
+            setOnCheckedChangeListener { _, enabled ->
+                listener?.onWakeWordChanged(enabled)
+            }
+        }
+
+        wakePanel.addView(wakeSwitch, matchWrap())
+
+        val wakeInfo = TextView(context).apply {
+            text = "Background listening is OFF by default. Turn it on only when needed."
+            textSize = 10f
+            setTextColor(muted)
+            setPadding(0, dp(5), 0, 0)
+        }
+
+        wakePanel.addView(wakeInfo, matchWrap())
+
+        val wakeParams = LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT,
+            LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(18)
+        }
+
+        root.addView(wakePanel, wakeParams)
+
+        // BOTTOM NAVIGATION
+        root.addView(
+            sectionTitle("NAVIGATION"),
+            LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(22)
+                bottomMargin = dp(10)
+            }
+        )
+
+        val nav = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = roundedBackground(panel, 14)
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+        }
+
+        val destinations = listOf(
+            "HOME",
+            "CHAT",
+            "VOICE",
+            "TOOLS",
+            "MORE"
+        )
+
+        destinations.forEach { destination ->
+            val item = TextView(context).apply {
+                text = destination
+                textSize = 9f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(
+                    if (destination == "HOME") cyan else muted
+                )
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(15), dp(2), dp(15))
+                isClickable = true
+                isFocusable = true
+
+                setOnClickListener {
+                    listener?.onNavigation(destination)
+                }
+            }
+
+            nav.addView(item, weightedParams())
+        }
+
+        root.addView(
+            nav,
+            LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    private fun actionButton(
+        title: String,
+        action: String
+    ): View {
+        return Button(context).apply {
+            text = title
+            textSize = 11f
+            letterSpacing = 0.04f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cyan)
+            isAllCaps = false
+            background = roundedBackground(panel, 12)
+            stateListAnimator = null
+
+            setOnClickListener {
+                listener?.onAction(action)
+            }
+
+            layoutParams = weightedParams().apply {
+                setMargins(dp(4), dp(4), dp(4), dp(4))
+            }
+        }
+    }
+
+    private fun sectionTitle(title: String): TextView {
+        return TextView(context).apply {
+            text = title
+            textSize = 10f
+            letterSpacing = 0.18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(muted)
+            setPadding(0, dp(12), 0, dp(8))
+        }
+    }
+
+    private fun roundedBackground(
+        color: Int,
+        radius: Int
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), Color.argb(90, 0, 217, 255))
+        }
+    }
+
+    private fun weightedParams(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(
+            0,
+            LayoutParams.MATCH_PARENT,
+            1f
+        ).apply {
+            setMargins(dp(3), dp(2), dp(3), dp(2))
+        }
+    }
+
+    private fun matchWrap(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT,
+            LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
+    }
+
+    fun setHudState(state: JarvisHUD.State) {
+        reactor.setState(state)
+    }
+
+    fun setWakeWordEnabled(enabled: Boolean) {
+        if (wakeSwitch.isChecked != enabled) {
+            wakeSwitch.isChecked = enabled
+        }
+    }
+}
