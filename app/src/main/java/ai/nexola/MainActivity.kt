@@ -76,6 +76,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var listenAfterSpeech = false
     private var receiverRegistered = false
     private var startupGreetingPending = false
+    private var resumeWakeAfterSpeech = false
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -441,8 +442,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun finishConversationCycle() {
-        if (wakeConversation && wakeEnabled) {
+        if (wakeEnabled && (wakeConversation || resumeWakeAfterSpeech)) {
             wakeConversation = false
+            resumeWakeAfterSpeech = false
             WakeWordService.resume(this)
         }
 
@@ -756,6 +758,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             result == TextToSpeech.LANG_NOT_SUPPORTED
         ) {
             tts?.setLanguage(Locale.getDefault())
+        }
+
+        if (wakeEnabled &&
+            WakeWordService.state != WakeWordService.STATE_OFF &&
+            WakeWordService.state != WakeWordService.STATE_PAUSED
+        ) {
+            WakeWordService.pause(this)
+            resumeWakeAfterSpeech = true
         }
 
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
