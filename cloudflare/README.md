@@ -24,7 +24,7 @@ Keep your existing `/chat`, `/status`, CORS, D1, and fallback-provider logic unc
 ## Cloudflare variables
 
 - Reuse the existing secret `GEMINI_API_KEY`.
-- Optional Worker variable: `GEMINI_VISION_MODEL=gemini-flash-latest`.
+- Optional Worker variable: `GEMINI_VISION_MODEL=gemini-2.5-flash`.
 - Ensure `ALLOWED_ORIGINS` contains the app origin currently sent by Android: `https://nexolaai.web1337.net`.
 
 ## Request contract
