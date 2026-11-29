@@ -82,7 +82,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
         addView(
             header,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
@@ -104,14 +104,14 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
         scrollView.addView(
             messageContainer,
             ScrollView.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT
             )
         )
 
         addView(
             scrollView,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 0,
                 1f
@@ -131,7 +131,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
         addView(
             typingIndicator,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
@@ -165,7 +165,11 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
         row.addView(
             messageInput,
-            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
         )
 
         val micButton = Button(context).apply {
@@ -183,7 +187,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
         row.addView(
             micButton,
-            LayoutParams(dp(60), dp(48))
+            LinearLayout.LayoutParams(dp(60), dp(48))
         )
 
         sendButton = Button(context).apply {
@@ -208,12 +212,12 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
         row.addView(
             sendButton,
-            LayoutParams(dp(72), dp(48))
+            LinearLayout.LayoutParams(dp(72), dp(48))
         )
 
         inputPanel.addView(
             row,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
@@ -230,7 +234,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
         inputPanel.addView(footer)
 
-        val params = LayoutParams(
+        val params = LinearLayout.LayoutParams(
             LayoutParams.MATCH_PARENT,
             LayoutParams.WRAP_CONTENT
         ).apply {
@@ -321,7 +325,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
         messageContainer.addView(
             wrapper,
-            LayoutParams(
+            LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             )
