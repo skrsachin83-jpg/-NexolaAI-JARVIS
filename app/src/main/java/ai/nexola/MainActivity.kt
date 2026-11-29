@@ -14,6 +14,8 @@ import android.util.Base64
 import android.app.AlertDialog
 import android.media.AudioManager
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
 import android.provider.AlarmClock
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -538,15 +540,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = true
-
+        speechRetryCount = 0
+        showScreen("VOICE")
+        voiceView?.setListening(true)
+        voiceView?.setVoiceStatus("NEXULA ACTIVATED — READY FOR YOU")
         setReactorState(JarvisHUD.State.SPEAKING)
-        voiceView?.setVoiceStatus("NEXULA ACTIVATED")
         voiceView?.addTranscript(
             "Nexula",
             "Welcome Sir, Nexula is online.",
             false
         )
-
         speakText("Welcome Sir, Nexula is online.")
     }
 
@@ -758,14 +761,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun finishConversationCycle() {
-        if (wakeEnabled && (wakeConversation || resumeWakeAfterSpeech)) {
-            wakeConversation = false
+        // Keep an activated wake-word conversation alive until Sir explicitly ends it.
+        if (voiceSession || wakeConversation) {
+            startSpeech()
+            return
+        }
+        if (wakeEnabled && resumeWakeAfterSpeech) {
             resumeWakeAfterSpeech = false
             WakeWordService.resume(this)
-        }
-
-        if (voiceSession) {
-            startSpeech()
         }
     }
 
@@ -886,6 +889,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startVoiceSession() {
         voiceSession = true
         wakeConversation = false
+        speechRetryCount = 0
 
         if (wakeEnabled) {
             WakeWordService.pause(this)
@@ -900,7 +904,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun stopVoiceSession() {
         voiceSession = false
+        wakeConversation = false
         listenAfterSpeech = false
+        speechRetryCount = 0
 
         voiceView?.setListening(false)
         voiceView?.setVoiceStatus("VOICE SESSION STOPPED")
@@ -925,7 +931,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         try {
             disposeSpeechRecognizer()
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            val recognizer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+            ) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
             speechRecognizer = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
@@ -940,22 +952,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread { voiceView?.setVoiceStatus("HEARING YOUR VOICE") }
                 }
 
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    val level = ((rmsdB + 2f) / 22f).coerceIn(0f, 1f)
+                    runOnUiThread {
+                        homeView?.setAudioLevel(level)
+                        voiceView?.setAudioLevel(level)
+                    }
+                }
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
-                    runOnUiThread { voiceView?.setVoiceStatus("PROCESSING VOICE") }
+                    runOnUiThread {
+                        homeView?.setAudioLevel(0f)
+                        voiceView?.setAudioLevel(0f)
+                        voiceView?.setVoiceStatus("PROCESSING VOICE")
+                        setReactorState(JarvisHUD.State.THINKING)
+                    }
                 }
 
                 override fun onError(error: Int) {
                     runOnUiThread {
                         disposeSpeechRecognizer()
-                        voiceView?.setListening(false)
-                        voiceView?.setVoiceStatus("VOICE INPUT ERROR ($error)")
-                        if (voiceSession) {
+                        val keepListening = voiceSession || wakeConversation
+                        val recoverable = error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                        if (keepListening && recoverable && speechRetryCount < 5) {
+                            speechRetryCount++
+                            voiceView?.setListening(true)
+                            voiceView?.setVoiceStatus("RECONNECTING MICROPHONE…")
+                            setReactorState(JarvisHUD.State.LISTENING)
+                            speechHandler.postDelayed({
+                                if (voiceSession || wakeConversation) startSpeech()
+                            }, 650L)
+                        } else if (keepListening) {
+                            voiceView?.setListening(false)
+                            voiceView?.setVoiceStatus("VOICE INPUT ERROR ($error) — TAP CORE TO RETRY")
+                            setReactorState(JarvisHUD.State.IDLE)
                             voiceSession = false
+                            wakeConversation = false
+                            finishConversationCycle()
+                        } else {
+                            voiceView?.setListening(false)
+                            voiceView?.setVoiceStatus("VOICE INPUT ERROR ($error)")
+                            finishConversationCycle()
                         }
-                        finishConversationCycle()
                     }
                 }
 
@@ -968,6 +1007,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (phrase.isNotBlank()) {
                             // Keep the hands-free conversation open after each user turn.
                             // The next listening cycle starts when Nexula finishes speaking.
+                            speechRetryCount = 0
                             listenAfterSpeech = voiceSession || wakeConversation
                             sendMessage(phrase)
                         } else {
@@ -1213,8 +1253,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 @Deprecated("Deprecated by Android")
                 override fun onError(utteranceId: String?) {
                     runOnUiThread {
-                        listenAfterSpeech = false
-                        finishConversationCycle()
+                        setReactorState(JarvisHUD.State.LISTENING)
+                        if (listenAfterSpeech || voiceSession || wakeConversation) {
+                            listenAfterSpeech = false
+                            startSpeech()
+                        } else {
+                            finishConversationCycle()
+                        }
                     }
                 }
             }
