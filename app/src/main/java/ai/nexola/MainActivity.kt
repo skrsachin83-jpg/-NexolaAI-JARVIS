@@ -50,6 +50,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_CAMERA = 702
         private const val REQUEST_NOTIFICATIONS = 704
         private const val REQUEST_FILE = 705
+        private const val REQUEST_SCHEDULE_NOTIFICATIONS = 706
     }
 
     private val api = "https://nexolaai.skrsachin83.workers.dev"
@@ -83,6 +84,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var receiverRegistered = false
     private var startupGreetingPending = false
     private var resumeWakeAfterSpeech = false
+    private var pendingScheduledCommand: String? = null
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -659,6 +661,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val title = if (whatsapp) "WhatsApp message for $recipient" else
             q.replace(timeMatch.value, "").replace(Regex("(?i)\\b(at|on|remind me|reminder|baje|schedule|yaad dilana)\\b"), "").trim()
                 .ifBlank { "Your scheduled reminder" }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingScheduledCommand = message
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_SCHEDULE_NOTIFICATIONS)
+            return "Sir, scheduled reminder की notification दिखाने के लिए Android notification permission माँगी है। Allow करते ही task save हो जाएगा।"
+        }
         val task = ScheduledTaskManager.schedule(this, title, calendar.timeInMillis, whatsappText)
         val timeLabel = ScheduledTaskManager.formatTime(task.triggerAt)
         return if (whatsapp) {
@@ -1770,6 +1779,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             permissions,
             grantResults
         )
+
+        if (requestCode == REQUEST_SCHEDULE_NOTIFICATIONS) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val pending = pendingScheduledCommand
+            pendingScheduledCommand = null
+            if (granted && pending != null) {
+                val reply = tryHandleScheduledCommand(pending)
+                if (reply != null) showToast(reply)
+            } else {
+                showToast("Notification permission नहीं मिली; task schedule नहीं किया गया।")
+            }
+            return
+        }
 
         if (requestCode == REQUEST_NOTIFICATIONS) {
             val granted = grantResults.isNotEmpty() &&
