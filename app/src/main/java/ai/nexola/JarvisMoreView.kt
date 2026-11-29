@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -69,9 +70,9 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
 
         scroll.addView(
             list,
-            ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
             )
         )
 
@@ -86,78 +87,39 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
 
         addSection(list, "ASSISTANT SETTINGS")
 
-        addOption(
-            list,
-            "WAKE WORD",
-            "Enable or disable Nexula background listening",
-            "WAKE_WORD"
-        )
+        addOption(list, "WAKE WORD",
+            "Enable or disable Nexula background listening", "WAKE_WORD")
 
-        addOption(
-            list,
-            "VOICE & SPEECH",
-            "Speech language and voice preferences",
-            "VOICE_SETTINGS"
-        )
+        addOption(list, "VOICE & SPEECH",
+            "Speech language and voice preferences", "VOICE_SETTINGS")
 
-        addOption(
-            list,
-            "SOUND EFFECTS",
-            "Manage interface interaction sounds",
-            "SOUND_SETTINGS"
-        )
+        addOption(list, "SOUND EFFECTS",
+            "Manage interface interaction sounds", "SOUND_SETTINGS")
 
         addSection(list, "AI & MEMORY")
 
-        addOption(
-            list,
-            "AI PROVIDER STATUS",
-            "Check available AI services",
-            "PROVIDER_STATUS"
-        )
+        addOption(list, "AI PROVIDER STATUS",
+            "Check available AI services", "PROVIDER_STATUS")
 
-        addOption(
-            list,
-            "CHAT HISTORY",
-            "View or clear saved conversations",
-            "CHAT_HISTORY"
-        )
+        addOption(list, "CHAT HISTORY",
+            "View or clear saved conversations", "CHAT_HISTORY")
 
-        addOption(
-            list,
-            "MEMORY SETTINGS",
-            "Manage conversation memory",
-            "MEMORY_SETTINGS"
-        )
+        addOption(list, "MEMORY SETTINGS",
+            "Manage conversation memory", "MEMORY_SETTINGS")
 
         addSection(list, "DEVICE & PRIVACY")
 
-        addOption(
-            list,
-            "APP PERMISSIONS",
-            "Review microphone, camera and file permissions",
-            "APP_PERMISSIONS"
-        )
+        addOption(list, "APP PERMISSIONS",
+            "Review microphone, camera and file permissions", "APP_PERMISSIONS")
 
-        addOption(
-            list,
-            "PRIVACY",
-            "Review privacy and data controls",
-            "PRIVACY"
-        )
+        addOption(list, "PRIVACY",
+            "Review privacy and data controls", "PRIVACY")
 
-        addOption(
-            list,
-            "ABOUT NEXULA",
-            "Assistant information and version",
-            "ABOUT"
-        )
+        addOption(list, "ABOUT NEXULA",
+            "Assistant information and version", "ABOUT")
     }
 
-    private fun addSection(
-        parent: LinearLayout,
-        title: String
-    ) {
+    private fun addSection(parent: LinearLayout, title: String) {
         val heading = TextView(context).apply {
             text = title
             textSize = 10f
@@ -166,7 +128,6 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
             setTextColor(cyan)
             setPadding(dp(4), dp(17), dp(4), dp(9))
         }
-
         parent.addView(heading)
     }
 
@@ -182,7 +143,6 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
             background = roundedBackground(panel, 14)
             isClickable = true
             isFocusable = true
-
             setOnClickListener {
                 listener?.onOptionSelected(option)
             }
@@ -236,17 +196,11 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         )
     }
 
-    private fun roundedBackground(
-        color: Int,
-        radius: Int
-    ): GradientDrawable {
+    private fun roundedBackground(color: Int, radius: Int): GradientDrawable {
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
-            setStroke(
-                dp(1),
-                Color.argb(75, 0, 220, 255)
-            )
+            setStroke(dp(1), Color.argb(75, 0, 220, 255))
         }
     }
 
