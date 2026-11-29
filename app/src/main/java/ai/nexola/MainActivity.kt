@@ -1261,6 +1261,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (requestCode == 703) {
+            deviceActions.onCameraPermissionResult(
+                grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            )
+            return
+        }
+
         if (requestCode == REQUEST_AUDIO) {
             val granted = grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED
