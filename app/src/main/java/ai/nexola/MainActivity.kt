@@ -24,6 +24,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -45,6 +46,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_IMAGE = 701
         private const val REQUEST_CAMERA = 702
         private const val REQUEST_NOTIFICATIONS = 704
+        private const val REQUEST_FILE = 705
     }
 
     private val api = "https://nexolaai.skrsachin83.workers.dev"
@@ -681,6 +683,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
 
+            REQUEST_FILE -> {
+                if (resultCode == RESULT_OK) {
+                    val uri = data?.data
+                    if (uri != null) {
+                        try {
+                            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: Exception) {
+                        }
+                        analyzeDocument(uri)
+                    }
+                }
+            }
+
             REQUEST_CAMERA -> {
                 if (resultCode == RESULT_OK) {
                     val bitmap = data?.extras?.get("data") as? Bitmap
@@ -992,11 +1007,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 chatView?.setDraftMessage("Search the web for ")
             }
 
-            "FILE_ANALYSIS" -> {
-                if (!phoneControl.openFilePicker()) {
-                    showToast("File picker नहीं खुला।")
-                }
-            }
+            "FILE_ANALYSIS" -> chooseDocument()
 
             "VISION" -> showScreen("VISION")
             "AI_CHAT" -> showScreen("CHAT")
@@ -1195,6 +1206,99 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     // VISION / IMAGE PICKER
+
+    private fun chooseDocument() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = "*/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, REQUEST_FILE)
+        } catch (_: Exception) {
+            showToast("File picker उपलब्ध नहीं है।")
+        }
+    }
+
+    private fun analyzeDocument(uri: Uri) {
+        thread {
+            try {
+                val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else "document"
+                } ?: "document"
+                val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("File पढ़ी नहीं जा सकी।")
+                val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                val textFile = mime.startsWith("text/") ||
+                    extension in setOf("txt", "md", "csv", "json", "xml", "log", "html")
+                if (textFile) {
+                    if (bytes.size > 1_000_000) throw IllegalStateException("Text file 1 MB से बड़ी है। छोटी file चुनें।")
+                    val content = String(bytes, Charsets.UTF_8).take(60000)
+                    runOnUiThread {
+                        sendMessage("Sir, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content")
+                    }
+                } else if (mime == "application/pdf" || extension == "pdf") {
+                    if (bytes.size > 5_000_000) throw IllegalStateException("PDF 5 MB से बड़ी है। छोटी PDF चुनें।")
+                    uploadPdfForAnalysis(name, bytes)
+                } else {
+                    throw IllegalArgumentException("अभी PDF और text/CSV/JSON/Markdown files supported हैं। DOCX/XLSX के लिए document parser जोड़ना बाकी है।")
+                }
+            } catch (error: Exception) {
+                runOnUiThread { showToast("File analysis: " + (error.message ?: "Unknown error")) }
+            }
+        }
+    }
+
+    private fun uploadPdfForAnalysis(fileName: String, bytes: ByteArray) {
+        runOnUiThread {
+            chatView?.addMessage("You", "Analyze attached PDF: $fileName", true)
+            chatView?.showThinking(true)
+            chatView?.setInputEnabled(false)
+            homeView?.setHudState(JarvisHUD.State.THINKING)
+        }
+        val answer = try {
+            val payload = JSONObject()
+                .put("fileBase64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                .put("mimeType", "application/pdf")
+                .put("fileName", fileName)
+                .put("question", "Summarize this PDF, identify its main points, important facts, dates, and action items. Answer in the user's language.")
+            val conn = URL("$api/document").openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 20000
+                conn.readTimeout = 90000
+                conn.doOutput = true
+                conn.setRequestProperty("Origin", origin)
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: "Empty response"
+                val json = try { JSONObject(body) } catch (_: Exception) { null }
+                if (code !in 200..299) {
+                    if (code == 404) "PDF analysis backend अभी Worker पर उपलब्ध नहीं है। Cloudflare Worker में /document route जोड़ना आवश्यक है।"
+                    else "PDF analysis API error (HTTP $code): " + (json?.optString("error") ?: body.take(300))
+                } else {
+                    json?.optString("reply")?.takeIf { it.isNotBlank() }
+                        ?: json?.optString("response")?.takeIf { it.isNotBlank() }
+                        ?: "Document service ने खाली जवाब दिया।"
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (error: Exception) {
+            "PDF analysis असफल: " + (error.message ?: "Unknown error")
+        }
+        runOnUiThread {
+            chatView?.showThinking(false)
+            chatView?.setInputEnabled(true)
+            homeView?.setHudState(JarvisHUD.State.IDLE)
+            chatView?.addMessage("Nexula", answer, false)
+            smartCore.saveTurn("Analyze attached PDF: $fileName", answer)
+            speakText(answer)
+        }
+    }
 
     private fun chooseImage() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
