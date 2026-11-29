@@ -111,7 +111,7 @@ class NexulaDeviceActions(
             val scale = status?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
             if (level < 0 || scale <= 0) return "Sir, battery status पढ़ा नहीं जा सका।"
             val percent = level * 100 / scale
-            val plugged = status.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            val plugged = (status?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
             return "Sir, battery $percent% है। " + if (plugged) "फोन चार्ज हो रहा है।" else "फोन चार्ज नहीं हो रहा है।"
         }
 
