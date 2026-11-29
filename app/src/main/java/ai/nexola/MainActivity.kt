@@ -190,8 +190,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         toolsView = JarvisToolsView(this).apply {
             listener = object : JarvisToolsView.Listener {
-                override fun onToolSelected(tool: String) {
-                    handleTool(tool)
+                override fun onOptionSelected(option: String) {
+                    handleTool(option)
                 }
             }
         }
