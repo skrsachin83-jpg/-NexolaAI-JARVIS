@@ -6,6 +6,10 @@ on:
     paths:
       - '**'
       - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - '**'
+      - '.github/workflows/android.yml'
 
 jobs:
   build:
