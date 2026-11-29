@@ -603,7 +603,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val q = message.trim()
         val lower = q.lowercase(Locale.ROOT)
         val scheduleIntent = listOf(
-            "baje", "बजे", "remind", "reminder", "yaad dilana", "याद दिलाना",
+            "remind me", "reminder", "yaad dilana", "याद दिलाना",
             "bhej dena", "भेज देना", "send later", "schedule"
         ).any { lower.contains(it) }
         if (!scheduleIntent) return null
@@ -611,7 +611,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val normalized = q.map { ch ->
             if (ch in '०'..'९') ('0'.code + (ch.code - '०'.code)).toChar() else ch
         }.joinToString("")
-        val timeMatch = Regex("""(?i)(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\s*(?:baje|बजे)?""")
+        val timeMatch = Regex("""(?i)(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:baje|बजे)?""")
             .find(normalized) ?: return null
         val hourValue = timeMatch.groupValues[1].toIntOrNull() ?: return null
         val minute = timeMatch.groupValues[2].toIntOrNull() ?: 0
@@ -631,7 +631,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         var whatsappText = ""
         if (whatsapp) {
             val match = Regex(
-                """(?is)(?:whatsapp|व्हाट्सएप|व्हाट्सऐप).*?(?:pe|पर|में)?\\s+(.+?)\\s+(?:ko|को)\\s+(.+?)\\s+(?:likh\\s+ke\\s+)?(?:bhej|भेज|send)"""
+                """(?is)(?:whatsapp|व्हाट्सएप|व्हाट्सऐप).*?(?:pe|par|पर|में)\\s+(.+?)\\s+(?:ko|को)\\s+(.+?)\\s+(?:likh\\s+ke\\s+)?(?:bhej|भेज|send)"""
             ).find(q)
             if (match == null) {
                 return "Sir, WhatsApp message schedule करने के लिए इस तरह बोलें: '4 बजे WhatsApp पर Sachin को Happy Birthday भेज देना।'"
