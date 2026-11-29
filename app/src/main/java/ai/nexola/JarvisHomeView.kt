@@ -17,6 +17,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     interface Listener {
         fun onAction(action: String)
         fun onWakeWordChanged(enabled: Boolean)
+        fun onCoreTapped()
         fun onNavigation(destination: String)
     }
 
@@ -85,6 +86,9 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
         }
 
         hud.setState(JarvisHUD.State.IDLE)
+        hud.isClickable = true
+        hud.contentDescription = "Nexula live voice reactor. Tap to start speaking."
+        hud.setOnClickListener { listener?.onCoreTapped() }
 
         container.addView(
             hud,
