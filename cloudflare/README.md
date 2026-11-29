@@ -86,3 +86,10 @@ if (url.pathname === "/image") {
 4. Confirm the Worker has the existing Workers AI binding named `AI` and that `ALLOWED_ORIGINS` includes `https://nexolaai.web1337.net`.
 
 The route uses `@cf/black-forest-labs/flux-1-schnell`. Workers AI usage may be billable or quota-limited under the Cloudflare account. Configure Cloudflare rate limiting for the public `/image` endpoint before production use.
+
+
+## Android scheduled tasks behavior
+
+The Android APK keeps pending reminders locally and schedules Android alarms. Tasks are removed from the pending list when their due notification is posted, and pending alarms are restored after device reboot or app replacement. For precise timing on Android 12+, the user may allow **Alarms & reminders** access in More → Precise Reminder Timing. Without that special access, Android may defer an inexact alarm while the device is idle.
+
+WhatsApp tasks open WhatsApp with the message text prefilled. The user must select the intended recipient and press Send. The Android consumer WhatsApp app does not expose a supported public API for silently sending arbitrary personal messages at a future time. Fully automatic delivery requires an authorized WhatsApp Business Platform integration and recipient opt-in.
