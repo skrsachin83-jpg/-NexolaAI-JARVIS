@@ -1,6 +1,6 @@
 {
   "phrase": "Nexula",
-  "threshold": 0.658,
+  "threshold": 0.54,
   "sample_rate": 16000,
   "audio_window_samples": 16000,
   "n_mels": 40,
@@ -8,24 +8,24 @@
   "win_length": 400,
   "hop_length": 160,
   "window_frames": 100,
-  "mel_fmin_hz": 0.0,
-  "mel_fmax_hz": 8000.0,
+  "mel_fmin_hz": 0,
+  "mel_fmax_hz": 8000,
   "window_type": "hann",
   "preprocessing": [
     {
       "op": "highpass_filter",
-      "cutoff_hz": 100.0,
+      "cutoff_hz": 100,
       "order": 8,
       "mains_notch_hz": [
-        50.0,
-        60.0
+        50,
+        60
       ],
       "note": "8th-order Butterworth HPF + 50/60 Hz notch filters. Killing sub-100Hz rumble before mel is critical for robustness across mic profiles."
     },
     {
       "op": "peak_normalize",
-      "target_dbfs": -3.0,
-      "note": "Scale audio so peak = 10^(-3/20) \u2248 0.707."
+      "target_dbfs": -3,
+      "note": "Scale audio so peak = 10^(-3/20) ≈ 0.707."
     },
     {
       "op": "log_mel",
@@ -43,10 +43,10 @@
     "note": "Trigger when raw prob > threshold for `consecutive_frames` in a row, then suppress for `refractory_seconds`. ema_alpha is for display smoothing only (not the trigger gate; the EMA lags and was suppressing short, confident detections)."
   },
   "energy_gate": {
-    "rms_threshold_dbfs": -55.0,
+    "rms_threshold_dbfs": -60,
     "voice_band_min_fraction": 0.15,
-    "voice_band_lo_hz": 100.0,
-    "voice_band_hi_hz": 7000.0,
+    "voice_band_lo_hz": 100,
+    "voice_band_hi_hz": 7000,
     "note": "Skip the model entirely when gate fails. Prevents amplified-mic-noise false readings during silence."
   },
   "model_size": "small",
