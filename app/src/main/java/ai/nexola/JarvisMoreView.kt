@@ -110,6 +110,9 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "SCHEDULED TASKS",
             "View and cancel pending reminders and WhatsApp message tasks", "SCHEDULED_TASKS")
 
+        addOption(list, "PRECISE REMINDER TIMING",
+            "Allow exact alarms so reminders can fire at the selected time", "EXACT_ALARM_SETTINGS")
+
         addOption(list, "MEMORY SETTINGS",
             "Manage conversation memory", "MEMORY_SETTINGS")
 
