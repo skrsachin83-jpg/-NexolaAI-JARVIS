@@ -529,10 +529,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!wakeEnabled) return
         if (!activityResumed) {
             pendingWakeActivation = true
+            prefs.edit().putBoolean("pending_wake_activation", true).apply()
             homeView?.setWakeWordEnabled(true)
             return
         }
         pendingWakeActivation = false
+        prefs.edit().putBoolean("pending_wake_activation", false).apply()
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = true
@@ -1968,7 +1970,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             WakeWordService.start(this)
         }
         updateWakeStatus(WakeWordService.state)
-        if (pendingWakeActivation && wakeEnabled) onWakeDetected()
+        if ((pendingWakeActivation || prefs.getBoolean("pending_wake_activation", false)) && wakeEnabled) onWakeDetected()
     }
 
     override fun onPause() {
