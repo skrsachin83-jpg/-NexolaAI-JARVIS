@@ -963,6 +963,122 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun showChatHistory() {
+        val history = smartCore.getHistory()
+        val body = if (history.isEmpty()) {
+            "अभी कोई saved conversation नहीं है।"
+        } else {
+            history.takeLast(30).joinToString("\\n\\n") { (role, content) ->
+                (if (role == "user") "Sir" else "Nexula") + ": " + content
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Chat History")
+            .setMessage(body)
+            .setNeutralButton("Clear history") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Clear chat history?")
+                    .setMessage("यह इस फोन में सेव की गई बातचीत मिटा देगा।")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        smartCore.clearHistory()
+                        chatView?.clearMessages()
+                        chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+                        showToast("Chat history साफ कर दी गई।")
+                    }
+                    .show()
+            }
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun showMemorySettings() {
+        val memories = smartCore.getMemories()
+        val body = if (memories.isEmpty()) {
+            "अभी कोई saved memory नहीं है। Chat में 'याद रखना कि ...' कहकर कोई बात सेव करें।"
+        } else {
+            memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\\n")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nexula Local Memory")
+            .setMessage(body)
+            .setNeutralButton("Clear memory") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("क्या आप इस डिवाइस की सभी saved memories मिटाना चाहते हैं?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        smartCore.clearMemories()
+                        showToast("Saved memory साफ कर दी गई।")
+                    }
+                    .show()
+            }
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun showVoiceSettings() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val rateLabel = TextView(this)
+        val rate = SeekBar(this).apply {
+            max = 15
+            progress = ((prefs.getFloat("tts_rate", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
+        }
+        val pitchLabel = TextView(this)
+        val pitch = SeekBar(this).apply {
+            max = 15
+            progress = ((prefs.getFloat("tts_pitch", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
+        }
+        fun refreshLabels() {
+            rateLabel.text = "Speech speed: " + String.format(Locale.US, "%.1f", 0.5f + rate.progress / 10f) + "x"
+            pitchLabel.text = "Voice pitch: " + String.format(Locale.US, "%.1f", 0.5f + pitch.progress / 10f) + "x"
+        }
+        val listener = object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { refreshLabels() }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        }
+        rate.setOnSeekBarChangeListener(listener)
+        pitch.setOnSeekBarChangeListener(listener)
+        refreshLabels()
+        panel.addView(rateLabel)
+        panel.addView(rate)
+        panel.addView(pitchLabel)
+        panel.addView(pitch)
+        val modes = arrayOf("Auto (match reply language)", "Hindi", "English")
+        val keys = arrayOf("AUTO", "HI", "EN")
+        val current = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+        val selected = keys.indexOf(current).coerceAtLeast(0)
+        val group = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+        }
+        modes.forEachIndexed { index, label ->
+            group.addView(android.widget.RadioButton(this).apply {
+                text = label
+                id = 2000 + index
+                isChecked = index == selected
+            })
+        }
+        panel.addView(TextView(this).apply { text = "Speech language"; textSize = 14f })
+        panel.addView(group)
+        AlertDialog.Builder(this)
+            .setTitle("Voice Settings")
+            .setView(panel)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val selectedIndex = (group.checkedRadioButtonId - 2000).coerceIn(0, 2)
+                prefs.edit()
+                    .putFloat("tts_rate", 0.5f + rate.progress / 10f)
+                    .putFloat("tts_pitch", 0.5f + pitch.progress / 10f)
+                    .putString("tts_language_mode", keys[selectedIndex])
+                    .apply()
+                showToast("Voice preferences सेव कर दी गई हैं।")
+            }
+            .show()
+    }
+
     private fun openProviderStatus() {
         thread {
             val result = try {
