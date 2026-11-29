@@ -220,6 +220,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ) {
                     analyzeImage(imageUri, question)
                 }
+
+                override fun onGenerateImage(prompt: String) {
+                    generateImage(prompt)
+                }
             }
         }
 
@@ -1699,6 +1703,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 visionView?.setAnalysisResult(answer)
                 visionView?.setAnalysisEnabled(true)
+            }
+        }
+    }
+
+    private fun generateImage(prompt: String) {
+        if (prompt.isBlank()) return
+        visionView?.setGenerationEnabled(false)
+        visionView?.setAnalysisResult("Sir, image generate हो रही है। इसमें कुछ समय लग सकता है...")
+        thread {
+            var generatedUri: Uri? = null
+            val resultText = try {
+                val payload = JSONObject().put("prompt", prompt)
+                val conn = URL("$api/image").openConnection() as HttpURLConnection
+                try {
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 120000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Origin", origin)
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() } ?: "Empty response"
+                    val json = try { JSONObject(body) } catch (_: Exception) { null }
+                    if (code !in 200..299) {
+                        if (code == 404) "Image generation backend अभी Worker पर deploy नहीं हुआ। Cloudflare Worker में /image route जोड़ें।"
+                        else "Image generation error (HTTP $code): " +
+                            (json?.optString("error") ?: body.take(300)) +
+                            (json?.optString("detail")?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "")
+                    } else {
+                        val encoded = json?.optString("image")?.takeIf { it.isNotBlank() }
+                            ?: json?.optString("dataURI")?.substringAfter("base64,")?.takeIf { it.isNotBlank() }
+                            ?: throw IllegalStateException("Image service ने image data नहीं लौटाया।")
+                        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                        if (bytes.isEmpty()) throw IllegalStateException("Generated image खाली है।")
+                        val file = java.io.File(cacheDir, "nexula_generated_" + System.currentTimeMillis() + ".jpg")
+                        file.outputStream().use { it.write(bytes) }
+                        generatedUri = Uri.fromFile(file)
+                        "Image तैयार है। इसे Gallery में save करने का विकल्प अगली सुविधा में जोड़ा जाएगा।"
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (error: Exception) {
+                "Image generation असफल: " + (error.message ?: "Unknown error")
+            }
+            runOnUiThread {
+                generatedUri?.let { visionView?.setImageUri(it) }
+                visionView?.setAnalysisResult(resultText)
+                visionView?.setGenerationEnabled(true)
             }
         }
     }
