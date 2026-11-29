@@ -46,7 +46,7 @@ export async function handleVisionRequest(request, env) {
     return jsonResponse(request, env, { error: "Invalid JSON request" }, 400);
   }
 
-  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\\/[^;]+;base64,/, "");
+  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\/[^;]+;base64,/, "");
   const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
   const question = String(input.question || "Describe this image and read any visible text.").trim();
 
@@ -103,7 +103,7 @@ export async function handleVisionRequest(request, env) {
   const reply = (result?.candidates?.[0]?.content?.parts || [])
     .filter(part => typeof part.text === "string")
     .map(part => part.text)
-    .join("\\n")
+    .join("\n")
     .trim();
 
   if (!reply) {
