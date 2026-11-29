@@ -282,6 +282,10 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         if (::voiceHud.isInitialized) voiceHud.setState(state)
     }
 
+    fun setAudioLevel(level: Float) {
+        if (::voiceHud.isInitialized) voiceHud.setAudioLevel(level)
+    }
+
     fun setListening(active: Boolean) {
         listening = active
         setHudState(if (active) JarvisHUD.State.LISTENING else JarvisHUD.State.IDLE)
