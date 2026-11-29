@@ -504,6 +504,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun updateWakeStatus(state: String) {
+        homeView?.setWakeStatus(state)
         val message = when (state) {
             WakeWordService.STATE_LISTENING -> "WAKE WORD LISTENING"
             WakeWordService.STATE_PAUSED -> "WAKE WORD PAUSED"
