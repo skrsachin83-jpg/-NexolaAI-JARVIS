@@ -1476,6 +1476,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             "CHAT_HISTORY" -> showChatHistory()
             "SCHEDULED_TASKS" -> showScheduledTasks()
+            "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
+            "BACKGROUND_RELIABILITY" -> showBackgroundReliabilitySettings()
+            "EXACT_ALARM_SETTINGS" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {
+                        showToast("Android Settings में Nexula के Alarms & reminders access को allow करें।")
+                    }
+                } else showToast("इस Android version में exact alarm access की जरूरत नहीं है।")
+            }
             "MEMORY_SETTINGS" -> showMemorySettings()
 
             "APP_PERMISSIONS" -> {
