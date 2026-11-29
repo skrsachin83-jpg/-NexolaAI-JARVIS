@@ -36,6 +36,7 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.Calendar
 import java.util.UUID
 import kotlin.concurrent.thread
 import org.json.JSONObject
@@ -528,6 +529,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceView?.addTranscript("Sir", message, true)
 
         if (allowLocalCommands) {
+            val scheduledReply = tryHandleScheduledCommand(message)
+            if (scheduledReply != null) {
+                finishLocalReply(message, scheduledReply)
+                return
+            }
+
             val memoryReply = smartCore.captureMemoryCommand(message)
                 ?: smartCore.answerMemoryQuestion(message)
             if (memoryReply != null) {
@@ -590,6 +597,103 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun tryHandleScheduledCommand(message: String): String? {
+        val q = message.trim()
+        val lower = q.lowercase(Locale.ROOT)
+        val scheduleIntent = listOf(
+            "baje", "बजे", "remind", "reminder", "yaad dilana", "याद दिलाना",
+            "bhej dena", "भेज देना", "send later", "schedule"
+        ).any { lower.contains(it) }
+        if (!scheduleIntent) return null
+
+        val normalized = q.map { ch ->
+            if (ch in '०'..'९') ('0'.code + (ch.code - '०'.code)).toChar() else ch
+        }.joinToString("")
+        val timeMatch = Regex("""(?i)(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\s*(?:baje|बजे)?""")
+            .find(normalized) ?: return null
+        val hourValue = timeMatch.groupValues[1].toIntOrNull() ?: return null
+        val minute = timeMatch.groupValues[2].toIntOrNull() ?: 0
+        if (hourValue !in 1..24 || minute !in 0..59) return null
+
+        val suffix = timeMatch.groupValues[3].lowercase(Locale.ROOT)
+        val hour = when {
+            suffix == "pm" && hourValue in 1..11 -> hourValue + 12
+            suffix == "am" && hourValue == 12 -> 0
+            suffix.isNotBlank() -> hourValue % 24
+            hourValue in 1..12 -> if (hourValue == 12) 12 else hourValue + 12
+            else -> hourValue
+        }
+
+        val whatsapp = listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप").any { lower.contains(it) }
+        var recipient = ""
+        var whatsappText = ""
+        if (whatsapp) {
+            val match = Regex(
+                """(?is)(?:whatsapp|व्हाट्सएप|व्हाट्सऐप).*?(?:pe|पर|में)?\\s+(.+?)\\s+(?:ko|को)\\s+(.+?)\\s+(?:likh\\s+ke\\s+)?(?:bhej|भेज|send)"""
+            ).find(q)
+            if (match == null) {
+                return "Sir, WhatsApp message schedule करने के लिए इस तरह बोलें: '4 बजे WhatsApp पर Sachin को Happy Birthday भेज देना।'"
+            }
+            recipient = match.groupValues[1].trim()
+            whatsappText = match.groupValues[2].trim()
+                .replace(Regex("(?i)^(?:message|msg)\\s+"), "")
+                .trim()
+            if (whatsappText.isBlank()) return "Sir, WhatsApp पर कौन-सा message भेजना है?"
+        }
+
+        val calendar = Calendar.getInstance()
+        calendar.set(Calendar.HOUR_OF_DAY, hour)
+        calendar.set(Calendar.MINUTE, minute)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        if (calendar.timeInMillis <= System.currentTimeMillis()) {
+            calendar.add(Calendar.DAY_OF_YEAR, 1)
+        }
+
+        val title = if (whatsapp) "WhatsApp message for $recipient" else
+            q.replace(timeMatch.value, "").replace(Regex("(?i)\\b(at|on|remind me|reminder|baje|schedule|yaad dilana)\\b"), "").trim()
+                .ifBlank { "Your scheduled reminder" }
+        val task = ScheduledTaskManager.schedule(this, title, calendar.timeInMillis, whatsappText)
+        val timeLabel = ScheduledTaskManager.formatTime(task.triggerAt)
+        return if (whatsapp) {
+            "Sir, WhatsApp message schedule कर दिया है। $timeLabel पर notification आएगा। Message: '$whatsappText'. उस समय notification से WhatsApp खुलेगा; recipient '$recipient' चुनकर Send दबाना होगा। Pending task समय आने पर list से अपने आप हट जाएगा।"
+        } else {
+            "Sir, reminder schedule कर दिया है: '$title' — $timeLabel. समय आने पर notification आएगा और task pending list से हट जाएगा।"
+        }
+    }
+
+    private fun showScheduledTasks() {
+        val tasks = ScheduledTaskManager.all(this)
+        if (tasks.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Scheduled Tasks")
+                .setMessage("अभी कोई pending task नहीं है। समय पूरा होने पर task इस सूची से अपने आप हट जाता है।")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val labels = tasks.map { task ->
+            task.title + "\\n" + ScheduledTaskManager.formatTime(task.triggerAt) +
+                if (task.whatsappText.isNotBlank()) "\\nMessage: " + task.whatsappText else ""
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Pending Scheduled Tasks")
+            .setItems(labels) { _, index ->
+                val selected = tasks[index]
+                AlertDialog.Builder(this)
+                    .setTitle("Cancel scheduled task?")
+                    .setMessage(selected.title)
+                    .setNegativeButton("Keep", null)
+                    .setPositiveButton("Cancel task") { _, _ ->
+                        ScheduledTaskManager.cancel(this, selected.id)
+                        showScheduledTasks()
+                    }
+                    .show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun finishLocalReply(message: String, reply: String) {
@@ -1241,6 +1345,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             "CHAT_HISTORY" -> showChatHistory()
+            "SCHEDULED_TASKS" -> showScheduledTasks()
             "MEMORY_SETTINGS" -> showMemorySettings()
 
             "APP_PERMISSIONS" -> {
