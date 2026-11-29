@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -70,16 +71,16 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         addView(
             brand,
             LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
 
         addView(
             subtitle,
             LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 bottomMargin = dp(20)
             }
@@ -134,8 +135,8 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         addView(
             coreCaption,
             LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
     }
@@ -154,8 +155,8 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         addView(
             statusText,
             LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
     }
@@ -173,8 +174,8 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         addView(
             title,
             LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
 
@@ -191,16 +192,16 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         scrollView.addView(
             transcriptContainer,
-            ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
             )
         )
 
         addView(
             scrollView,
             LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
             ).apply {
@@ -236,7 +237,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         addView(
             voiceButton,
             LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(54)
             ).apply {
                 bottomMargin = dp(8)
@@ -273,8 +274,8 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         addView(
             secondaryRow,
             LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
     }
@@ -346,8 +347,8 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         transcriptContainer.addView(
             item,
             LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
 
@@ -367,16 +368,11 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
-            setStroke(
-                dp(1),
-                Color.argb(75, 0, 220, 255)
-            )
+            setStroke(dp(1), Color.argb(75, 0, 220, 255))
         }
     }
 
     private fun dp(value: Int): Int {
-        return (
-            value * resources.displayMetrics.density
-        ).toInt()
+        return (value * resources.displayMetrics.density).toInt()
     }
 }
