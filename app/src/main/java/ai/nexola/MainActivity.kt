@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.app.AlertDialog
 import android.media.AudioManager
 import android.os.BatteryManager
@@ -26,6 +29,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.FrameLayout
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -647,6 +651,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             REQUEST_IMAGE -> {
                 if (resultCode == RESULT_OK) {
                     val uri = data?.data
+                    if (uri != null) {
+                        try {
+                            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: Exception) {
+                        }
+                    }
                     visionView?.setImageUri(uri)
                     visionView?.setAnalysisEnabled(uri != null)
                 }
@@ -654,7 +664,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             REQUEST_CAMERA -> {
                 if (resultCode == RESULT_OK) {
-                    showToast("Camera capture complete. Gallery से image चुनकर analysis करें।")
+                    val bitmap = data?.extras?.get("data") as? Bitmap
+                    if (bitmap != null) {
+                        try {
+                            val file = java.io.File(cacheDir, "nexula_capture_" + System.currentTimeMillis() + ".jpg")
+                            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                            visionView?.setImageUri(Uri.fromFile(file))
+                            visionView?.setAnalysisEnabled(true)
+                        } catch (_: Exception) {
+                            showToast("Camera image सेव नहीं हो सकी।")
+                        }
+                    } else {
+                        showToast("Camera ने image नहीं लौटाई। Gallery से image चुनें।")
+                    }
                 }
             }
         }
@@ -1116,16 +1138,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // VISION / IMAGE PICKER
 
     private fun chooseImage() {
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             type = "image/*"
             addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-
         try {
-            startActivityForResult(
-                Intent.createChooser(intent, "Choose an image"),
-                REQUEST_IMAGE
-            )
+            startActivityForResult(intent, REQUEST_IMAGE)
         } catch (_: Exception) {
             showToast("Image picker उपलब्ध नहीं है।")
         }
@@ -1144,12 +1163,63 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun analyzeImage(imageUri: Uri, question: String) {
         visionView?.setAnalysisEnabled(false)
-
-        showToast(
-            "Image चुनी गई है। वास्तविक AI Vision analysis के लिए Worker Vision endpoint जोड़ना बाकी है।"
-        )
-
-        // No fake analysis: the current Worker integration only confirms /chat.
+        visionView?.setAnalysisResult("Sir, image को सुरक्षित रूप से तैयार करके AI Vision को भेज रहा हूँ...")
+        thread {
+            val answer = try {
+                val source = contentResolver.openInputStream(imageUri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Image file पढ़ी नहीं जा सकी।")
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 1400 || bounds.outHeight / sample > 1400) sample *= 2
+                val bitmap = BitmapFactory.decodeByteArray(source, 0, source.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample })
+                    ?: throw IllegalStateException("Image decode नहीं हो सकी।")
+                val resized = if (bitmap.width > 1400 || bitmap.height > 1400) {
+                    val scale = minOf(1400f / bitmap.width, 1400f / bitmap.height)
+                    Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
+                } else bitmap
+                val output = ByteArrayOutputStream()
+                resized.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                if (resized !== bitmap) resized.recycle()
+                bitmap.recycle()
+                val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                val payload = JSONObject()
+                    .put("imageBase64", encoded)
+                    .put("mimeType", "image/jpeg")
+                    .put("question", question.ifBlank { "Describe this image in detail. Read visible text and identify important objects." })
+                val conn = URL("$api/vision").openConnection() as HttpURLConnection
+                try {
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 90000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Origin", origin)
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() } ?: "Empty response"
+                    val json = try { JSONObject(body) } catch (_: Exception) { null }
+                    if (code !in 200..299) {
+                        if (code == 404) "Vision backend अभी Worker पर उपलब्ध नहीं है। Cloudflare Worker में /vision route जोड़ना आवश्यक है।"
+                        else "Vision API error (HTTP $code): " + (json?.optString("error") ?: body.take(300))
+                    } else {
+                        json?.optString("reply")?.takeIf { it.isNotBlank() }
+                            ?: json?.optString("response")?.takeIf { it.isNotBlank() }
+                            ?: "Vision service ने खाली जवाब दिया।"
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: Exception) {
+                "Image analysis असफल: " + (e.message ?: "Unknown error")
+            }
+            runOnUiThread {
+                visionView?.setAnalysisResult(answer)
+                visionView?.setAnalysisEnabled(true)
+            }
+        }
     }
 
     // PERMISSIONS
