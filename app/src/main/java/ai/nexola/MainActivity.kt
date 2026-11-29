@@ -617,7 +617,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val lower = q.lowercase(Locale.ROOT)
         val scheduleIntent = listOf(
             "remind me", "reminder", "yaad dilana", "याद दिलाना",
-            "bhej dena", "भेज देना", "bhejna hai", "भेजना है", "send later", "send at", "send message", "schedule a message", "schedule"
+            "bhej dena", "भेज देना", "bhej do", "भेज दो", "bhejna hai", "भेजना है", "send later", "send at", "send message", "schedule a message", "schedule"
         ).any { lower.contains(it) }
         if (!scheduleIntent) return null
 
