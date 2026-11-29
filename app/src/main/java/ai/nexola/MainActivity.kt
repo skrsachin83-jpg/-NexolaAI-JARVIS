@@ -44,6 +44,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_AUDIO = 700
         private const val REQUEST_IMAGE = 701
         private const val REQUEST_CAMERA = 702
+        private const val REQUEST_NOTIFICATIONS = 704
     }
 
     private val api = "https://nexolaai.skrsachin83.workers.dev"
@@ -285,7 +286,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ) {
                 // Save the user's choice before requesting permission.
                 // Permission grant will then start WakeWordService.
+                if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
                 wakeEnabled = true
+                prefs.edit().putBoolean("wake_enabled", true).apply()
+                requestPermissions(
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    REQUEST_NOTIFICATIONS
+                )
+                return
+            }
+
+            wakeEnabled = true
                 prefs.edit().putBoolean("wake_enabled", true).apply()
 
                 requestPermissions(
@@ -1245,6 +1258,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             permissions,
             grantResults
         )
+
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                setWakeWord(true)
+            } else {
+                wakeEnabled = false
+                prefs.edit().putBoolean("wake_enabled", false).apply()
+                homeView?.setWakeWordEnabled(false)
+                showToast("Wake Word के लिए persistent notification permission आवश्यक है।")
+            }
+            return
+        }
 
         if (requestCode == REQUEST_AUDIO) {
             val granted = grantResults.isNotEmpty() &&
