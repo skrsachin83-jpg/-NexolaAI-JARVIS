@@ -1396,6 +1396,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "AI_CHAT" -> showScreen("CHAT")
             "SCHEDULED_TASKS" -> showScheduledTasks()
             "WAKE_WORD" -> showScreen("HOME")
+            "BACKGROUND_RELIABILITY" -> showBackgroundReliabilitySettings()
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "VOICE_SETTINGS" -> showVoiceSettings()
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
@@ -1442,6 +1443,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             else -> showToast("यह विकल्प अभी उपलब्ध नहीं है।")
         }
+    }
+
+    private fun showBackgroundReliabilitySettings() {
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val exempt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            power.isIgnoringBatteryOptimizations(packageName)
+        } else true
+        val wakeState = WakeWordService.state
+        val details = buildString {
+            append("Wake Word service: ").append(wakeState).append("\\n")
+            append("Battery optimization exemption: ").append(if (exempt) "Allowed" else "Not allowed").append("\\n\\n")
+            append("For more reliable listening while the screen is off, allow Nexula to run without battery optimization. Samsung phones may also have Sleeping apps / Deep sleeping apps restrictions in Device Care. Keep Wake Word ON and its persistent notification visible.\\n\\n")
+            append("Android may still restrict microphone recognition while the app is in the background. When Nexula detects its wake word while locked, open the Nexula notification after unlocking to continue the conversation.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Background Listening")
+            .setMessage(details)
+            .setNeutralButton(if (exempt) "Battery settings" else "Allow background")
+            { _, _ ->
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val action = if (exempt) Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                            else Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+                        val intent = if (exempt) Intent(action)
+                            else Intent(action, Uri.parse("package:$packageName"))
+                        startActivity(intent)
+                    }
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                }
+            }
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun showChatHistory() {
