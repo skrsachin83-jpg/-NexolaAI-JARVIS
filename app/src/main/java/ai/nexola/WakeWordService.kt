@@ -343,8 +343,9 @@ class WakeWordService : Service() {
             getSharedPreferences("nexolaai", Context.MODE_PRIVATE)
                 .edit().putBoolean("pending_wake_activation", true).apply()
             // Keep CPU awake briefly so the wake event can be persisted and surfaced to the app.
+            releaseWakeLock()
             acquireWakeLock(10_000L)
-            setState(STATE_PAUSED, "Nexula heard you")
+            setState(STATE_PAUSED, "Nexula heard you — unlock and tap notification to talk")
             val i = Intent(BROADCAST_WAKE)
             i.setPackage(packageName)
             i.putExtra(EXTRA_PROB, wakeProb)
@@ -496,6 +497,7 @@ class WakeWordService : Service() {
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Nexula")
             .setContentText(text)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
