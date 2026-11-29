@@ -215,11 +215,6 @@ class WakeTestActivity : Activity() {
         refresh()
     }
 
-    override fun onDestroy() {
-        WakeWordService.autoResumeMs = 0L
-        super.onDestroy()
-    }
-
     override fun onStop() {
         WakeWordService.probListener = null
         if (receiverRegistered) {
