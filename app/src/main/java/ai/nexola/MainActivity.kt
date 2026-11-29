@@ -986,6 +986,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "AI_CHAT" -> showScreen("CHAT")
             "WAKE_WORD" -> showScreen("HOME")
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
+            "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "VOICE_SETTINGS" -> showScreen("MORE")
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }
@@ -1037,7 +1038,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val body = if (history.isEmpty()) {
             "अभी कोई saved conversation नहीं है।"
         } else {
-            history.takeLast(30).joinToString("\\n\\n") { (role, content) ->
+            history.takeLast(30).joinToString("\n\n") { (role, content) ->
                 (if (role == "user") "Sir" else "Nexula") + ": " + content
             }
         }
@@ -1066,7 +1067,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val body = if (memories.isEmpty()) {
             "अभी कोई saved memory नहीं है। Chat में 'याद रखना कि ...' कहकर कोई बात सेव करें।"
         } else {
-            memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\\n")
+            memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\n")
         }
         AlertDialog.Builder(this)
             .setTitle("Nexula Local Memory")
