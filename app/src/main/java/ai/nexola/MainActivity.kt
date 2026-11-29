@@ -71,7 +71,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var isSending = false
+    @Volatile private var isSending = false
     private var wakeEnabled = false
     private var voiceSession = false
     private var wakeConversation = false
@@ -365,7 +365,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     // CHAT
 
-    private fun sendMessage(raw: String) {
+    private fun sendMessage(raw: String, allowLocalCommands: Boolean = true) {
         val message = raw.trim()
 
         if (message.isEmpty() || isSending) return
@@ -373,25 +373,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatView?.addMessage("You", message, true)
         voiceView?.addTranscript("Sir", message, true)
 
-        val memoryReply = smartCore.captureMemoryCommand(message)
-            ?: smartCore.answerMemoryQuestion(message)
-        if (memoryReply != null) {
-            finishLocalReply(message, memoryReply)
-            return
-        }
-
-        val localReply = smartCore.answerLocalTime(message)
-
-        if (localReply != null) {
-            finishLocalReply(message, localReply)
-            return
-        }
-
-        val phoneReply = performPhoneAction(message)
-
-        if (phoneReply != null) {
-            finishLocalReply(message, phoneReply)
-            return
+        if (allowLocalCommands) {
+            val memoryReply = smartCore.captureMemoryCommand(message)
+                ?: smartCore.answerMemoryQuestion(message)
+            if (memoryReply != null) {
+                finishLocalReply(message, memoryReply)
+                return
+            }
+    
+            val localReply = smartCore.answerLocalTime(message)
+    
+            if (localReply != null) {
+                finishLocalReply(message, localReply)
+                return
+            }
+    
+            val phoneReply = performPhoneAction(message)
+    
+            if (phoneReply != null) {
+                finishLocalReply(message, phoneReply)
+                return
+            }
+    
+    
         }
 
         isSending = true
@@ -1236,7 +1240,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (bytes.size > 1_000_000) throw IllegalStateException("Text file 1 MB से बड़ी है। छोटी file चुनें।")
                     val content = String(bytes, Charsets.UTF_8).take(60000)
                     runOnUiThread {
-                        sendMessage("Sir, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content")
+                        sendMessage("Sir, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content", allowLocalCommands = false)
                     }
                 } else if (mime == "application/pdf" || extension == "pdf") {
                     if (bytes.size > 5_000_000) throw IllegalStateException("PDF 5 MB से बड़ी है। छोटी PDF चुनें।")
@@ -1251,6 +1255,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun uploadPdfForAnalysis(fileName: String, bytes: ByteArray) {
+        if (isSending) {
+            runOnUiThread { showToast("Nexula अभी एक request पूरी कर रही है।") }
+            return
+        }
+        isSending = true
         runOnUiThread {
             chatView?.addMessage("You", "Analyze attached PDF: $fileName", true)
             chatView?.showThinking(true)
@@ -1291,6 +1300,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "PDF analysis असफल: " + (error.message ?: "Unknown error")
         }
         runOnUiThread {
+            isSending = false
             chatView?.showThinking(false)
             chatView?.setInputEnabled(true)
             homeView?.setHudState(JarvisHUD.State.IDLE)
