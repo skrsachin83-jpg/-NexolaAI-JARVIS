@@ -42,8 +42,8 @@ object VoiceIntentRouter {
         val words = t.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
 
         for (a in Avatar.values()) {
-            if (a.triggers.any { t.contains(it) } || (a == Avatar.FRΙDAY && false)) {
-                if (words <= 4 || modeWords.containsMatchIn(t)) return VoiceIntent.SwitchAvatar(a)
+            if (a.triggers.any { t.contains(it) }) {
+                if (words <= 3 || modeWords.containsMatchIn(t)) return VoiceIntent.SwitchAvatar(a)
             }
         }
         if (words <= 4 && dismissWords.containsMatchIn(t)) return VoiceIntent.Dismiss
