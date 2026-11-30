@@ -113,6 +113,8 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
 
         addOption(list, "SHAKE SENSITIVITY",
             "Adjust how firmly the phone must be shaken", "SHAKE_SENSITIVITY")
+        addOption(list, "ASSISTANT PERSONALITY",
+            "Choose Nexula’s response style: JARVIS, professional, friendly, witty or concise", "PERSONALITY")
 
         addOption(list, "RECOGNITION START SOUND",
             "Understand the Android speech-recognition beep and voice options", "SOUND_SETTINGS")
