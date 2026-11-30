@@ -163,8 +163,7 @@ class WakeWordService : Service() {
     private var sensorManager: SensorManager? = null
     private var shakeSensor: Sensor? = null
     private var shakeSensorRegistered = false
-    private var firstShakeAtMs = 0L
-    private var lastShakePeakAtMs = 0L
+    private val shakeDetector = ShakeWakeDetector()
     private val wakeDispatching = AtomicBoolean(false)
 
     private val shakeListener = object : SensorEventListener {
@@ -180,16 +179,8 @@ class WakeWordService : Service() {
                 else abs(magnitude - SensorManager.GRAVITY_EARTH)
             val level = getSharedPreferences("nexolaai", Context.MODE_PRIVATE).getInt("shake_sensitivity", 3).coerceIn(1, 5)
             val threshold = 2.0f + (level - 1) * 0.8f
-            val now = SystemClock.elapsedRealtime()
-            if (firstShakeAtMs > 0L && now - firstShakeAtMs > 1200L) firstShakeAtMs = 0L
-            if (force >= threshold && now - lastShakePeakAtMs >= 450L) {
-                lastShakePeakAtMs = now
-                if (firstShakeAtMs > 0L && now - firstShakeAtMs <= 1200L) {
-                    firstShakeAtMs = 0L
-                    dispatchWake("shake", 1.0f)
-                } else {
-                    firstShakeAtMs = now
-                }
+            if (shakeDetector.addSample(force, threshold, SystemClock.elapsedRealtime())) {
+                dispatchWake("shake", 1.0f)
             }
         }
     }
@@ -273,7 +264,7 @@ class WakeWordService : Service() {
             return
         }
         wakeDispatching.set(false)
-        firstShakeAtMs = 0L
+        shakeDetector.reset()
         acquireWakeLock()
         startDetector()
         updateShakeSensorRegistration()
@@ -309,8 +300,7 @@ class WakeWordService : Service() {
     private fun unregisterShakeSensor() {
         try { if (shakeSensorRegistered) sensorManager?.unregisterListener(shakeListener) } catch (_: Exception) {}
         shakeSensorRegistered = false
-        firstShakeAtMs = 0L
-        lastShakePeakAtMs = 0L
+        shakeDetector.reset()
     }
 
     /** Shared dispatch path: both the acoustic wake word and double-shake hand off identically. */
