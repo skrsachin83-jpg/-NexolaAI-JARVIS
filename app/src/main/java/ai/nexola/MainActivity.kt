@@ -881,16 +881,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** Temporarily mute only Android's short system-listening tone, then restore it. */
+    /** Temporarily silence the system stream used by SpeechRecognizer start/stop beeps. */
     private fun muteRecognitionStartToneBriefly() {
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val stream = AudioManager.STREAM_SYSTEM
         try {
-            audio.setStreamMute(AudioManager.STREAM_SYSTEM, true)
+            // setStreamMute() is ignored on some recent Android/OEM builds. Save and
+            // restore the user's exact system volume instead; do not touch media volume.
+            val originalVolume = audio.getStreamVolume(stream)
+            if (originalVolume <= 0) return
+            audio.setStreamVolume(stream, 0, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE)
             speechHandler.postDelayed({
-                try { audio.setStreamMute(AudioManager.STREAM_SYSTEM, false) } catch (_: Exception) {}
-            }, 700L)
+                try {
+                    audio.setStreamVolume(
+                        stream,
+                        originalVolume.coerceAtMost(audio.getStreamMaxVolume(stream)),
+                        AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE
+                    )
+                } catch (_: Exception) {
+                    // Leave the user's other audio streams unchanged if OEM policy blocks restore.
+                }
+            }, 1800L)
         } catch (_: Exception) {
-            // Some OEM builds do not permit programmatic system-stream muting.
+            // Some OEM builds restrict system-stream volume control.
         }
     }
 
