@@ -808,7 +808,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun finishConversationCycle() {
-        // Keep an activated wake-word conversation alive until Sir explicitly ends it.
+        // Manual Live Voice remains active; a wake-word interaction is one command only.
         if (voiceSession || wakeConversation) {
             startSpeech()
             return
@@ -972,6 +972,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
+            voiceSession = false
+            wakeConversation = false
+            listenAfterSpeech = false
             finishConversationCycle()
             return
         }
@@ -1109,7 +1112,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             disposeSpeechRecognizer()
             voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
             setReactorState(JarvisHUD.State.IDLE)
-            if (voiceSession) voiceSession = false
+            voiceSession = false
+            wakeConversation = false
+            listenAfterSpeech = false
             finishConversationCycle()
         }
     }
@@ -1264,8 +1269,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         // JARVIS-style delivery: measured pace and a deeper default pitch.
         // Actual voice availability depends on the speech engine installed on the device.
-        tts?.setSpeechRate(prefs.getFloat("tts_rate", 0.90f).coerceIn(0.5f, 2f))
-        tts?.setPitch(prefs.getFloat("tts_pitch", 0.84f).coerceIn(0.5f, 2f))
+        tts?.setSpeechRate(prefs.getFloat("tts_rate", 0.92f).coerceIn(0.5f, 2f))
+        tts?.setPitch(prefs.getFloat("tts_pitch", 0.95f).coerceIn(0.5f, 2f))
 
         var result = tts?.setLanguage(language)
         if (
@@ -1353,8 +1358,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 result != TextToSpeech.LANG_MISSING_DATA &&
                 result != TextToSpeech.LANG_NOT_SUPPORTED
 
-            tts?.setSpeechRate(0.90f)
-            tts?.setPitch(0.84f)
+            tts?.setSpeechRate(0.92f)
+            tts?.setPitch(0.95f)
 
             configureTtsListener()
             if (startupGreetingPending) {
@@ -2079,16 +2084,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 grantResults[0] == PackageManager.PERMISSION_GRANTED
 
             if (granted) {
-                if (wakeEnabled) {
-                    setWakeWord(true)
-                } else {
+                if (voiceSession || wakeConversation) {
                     startSpeech()
+                } else if (wakeEnabled) {
+                    setWakeWord(true)
                 }
             } else {
+                voiceSession = false
+                wakeConversation = false
+                listenAfterSpeech = false
                 wakeEnabled = false
                 prefs.edit().putBoolean("wake_enabled", false).apply()
                 homeView?.setWakeWordEnabled(false)
                 showToast("Microphone permission जरूरी है।")
+                finishConversationCycle()
             }
         }
     }
