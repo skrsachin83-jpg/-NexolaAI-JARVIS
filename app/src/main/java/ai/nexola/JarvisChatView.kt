@@ -35,6 +35,8 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
     private val sendButton = Button(context)
     private val micButton = Button(context)
     private val thinkingText = TextView(context)
+    private val orbView = OrbView(context)
+    private lateinit var orbStatusText: TextView
     private lateinit var messageScroll: ScrollView
 
     init {
@@ -43,6 +45,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
         setPadding(dp(12), dp(10), dp(12), dp(10))
 
         createHeader()
+        createOrb()
         createMessages()
         createInputPanel()
     }
@@ -65,6 +68,62 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
                 LayoutParams.WRAP_CONTENT
             )
         )
+    }
+
+    private fun createOrb() {
+        val orbPanel = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(0), 0, dp(5))
+        }
+
+        orbView.apply {
+            setState(OrbView.OrbState.LISTENING)
+            contentDescription = "Nexula Arc Reactor. Live assistant status."
+        }
+        orbPanel.addView(
+            orbView,
+            LinearLayout.LayoutParams(dp(188), dp(188))
+        )
+
+        orbStatusText = TextView(context).apply {
+            text = "तैयार हूँ"
+            textSize = 12f
+            letterSpacing = 0.06f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(cyan)
+            setPadding(0, dp(1), 0, dp(7))
+        }
+        orbPanel.addView(
+            orbStatusText,
+            LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        addView(
+            orbPanel,
+            LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    fun setOrbState(state: OrbView.OrbState, ready: Boolean = false) {
+        orbView.setState(state)
+        orbStatusText.text = when {
+            ready -> "तैयार हूँ"
+            state == OrbView.OrbState.LISTENING -> "सुन रहा हूँ"
+            state == OrbView.OrbState.THINKING -> "सोच रहा हूँ"
+            else -> "बोल रहा हूँ"
+        }
+    }
+
+    fun setOrbLevel(level: Float) {
+        orbView.setLevel(level)
     }
 
     private fun createMessages() {
