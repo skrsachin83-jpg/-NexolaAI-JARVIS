@@ -301,7 +301,7 @@ class WakeWordService : Service() {
             shakeSensor = sensor
             if (sensor == null) { Log.w(TAG, "No accelerometer available for shake wake"); return }
             if (!shakeSensorRegistered) {
-                shakeSensorRegistered = manager.registerListener(shakeListener, sensor, SensorManager.SENSOR_DELAY_GAME)
+                shakeSensorRegistered = manager.registerListener(shakeListener, sensor, SensorManager.SENSOR_DELAY_UI)
             }
         } catch (e: Exception) { Log.w(TAG, "Could not register shake sensor", e) }
     }
