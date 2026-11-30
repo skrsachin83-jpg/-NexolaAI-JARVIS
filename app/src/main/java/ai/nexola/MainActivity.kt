@@ -107,6 +107,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        if (wakeEnabled) orbOverlay.hide(0)
         if (prefs.getBoolean("device_profile_pending", false) && ai.nexola.jarvis.DeviceHabitProfile.hasAccess(this)) {
             prefs.edit().putBoolean("device_profile_pending", false).apply()
             showDeviceHabitSummary()
@@ -115,6 +116,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onPause() {
         activityResumed = false
+        if (wakeEnabled && WakeWordService.state == WakeWordService.STATE_LISTENING && orbOverlay.canShow()) {
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+            orbOverlay.showAmbient()
+        }
         super.onPause()
     }
 
@@ -339,6 +344,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             homeView?.setWakeWordEnabled(false)
             showToast("Wake Word service शुरू नहीं हो सकी।")
         } else {
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+            if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
             showToast("Nexula Wake Word चालू है।")
         }
     }
@@ -352,8 +359,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> "WAKE WORD OFF"
         }
 
+        if (state == WakeWordService.STATE_LISTENING && wakeEnabled && !activityResumed) {
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+            if (orbOverlay.canShow()) orbOverlay.showAmbient()
+        }
+
         if (state == WakeWordService.STATE_ERROR) {
             wakeEnabled = false
+            orbOverlay.hide(0)
             prefs.edit().putBoolean("wake_enabled", false).apply()
             homeView?.setWakeWordEnabled(false)
             WakeWordService.stop(this)
@@ -400,6 +413,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceView?.addTranscript("Sir", message, true)
 
         if (allowLocalCommands) {
+            when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message)) {
+                is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
+                    prefs.edit().putString("selected_avatar", intent.avatar.name).apply()
+                    ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar)
+                    ai.nexola.jarvis.OrbStateHolder.requestBoot()
+                    val confirmation = intent.avatar.bootLine
+                    chatView?.addMessage("Nexula", confirmation, false)
+                    voiceView?.addTranscript("Nexula", confirmation, false)
+                    speakText(confirmation)
+                    showToast("${intent.avatar.displayName} Avatar सक्रिय है।")
+                    return
+                }
+                else -> Unit
+            }
             val memoryReply = smartCore.captureMemoryCommand(message)
                 ?: smartCore.answerMemoryQuestion(message)
             if (memoryReply != null) {
@@ -476,15 +503,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun finishConversationCycle() {
         val endingWakeCycle = wakeConversation || resumeWakeAfterSpeech
         if (endingWakeCycle) {
-            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
             ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-            orbOverlay.hide(500)
             ai.nexola.jarvis.LockScreenLauncher.close(this)
         }
         if (wakeEnabled && endingWakeCycle) {
             wakeConversation = false
             resumeWakeAfterSpeech = false
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+            if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
             WakeWordService.resume(this)
+        } else if (endingWakeCycle) {
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+            orbOverlay.hide(500)
         }
 
         if (voiceSession) {
@@ -830,6 +860,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (wakeConversation) {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+            listenAfterSpeech = true
         }
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("NEXULA SPEAKING")
