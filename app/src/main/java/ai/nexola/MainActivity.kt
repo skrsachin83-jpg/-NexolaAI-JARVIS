@@ -89,7 +89,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var wakeConversation = false
     private var listenAfterSpeech = false
     private var receiverRegistered = false
-    private var startupGreetingPending = false
     private var resumeWakeAfterSpeech = false
     private var wakeSpeechStarted = false
     private var wakeGreetingRunnable: Runnable? = null
@@ -107,6 +106,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var activityResumed = false
     @Volatile private var pendingWakeActivation = false
     @Volatile private var stopResumePending = false
+    @Volatile private var ttsInterruptListening = false
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -133,7 +133,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NexulaTheme.applyTo(this)
-        startupGreetingPending = savedInstanceState == null
 
         smartCore = SmartCore(this)
         phoneControl = PhoneControl(this)
@@ -599,15 +598,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechRetryCount = 0
         showScreen("VOICE")
         voiceView?.setListening(false)
-        val greetings = listOf(
-            "जी सर, मैं आपकी क्या मदद कर सकता हूँ?",
-            "जी सर, बताइए।",
-            "Yes sir, I'm listening.",
-            "At your service, sir."
-        )
-        val previousGreeting = prefs.getString("last_wake_greeting", null)
-        val greeting = (greetings.filterNot { it == previousGreeting }.ifEmpty { greetings }).random()
-        prefs.edit().putString("last_wake_greeting", greeting).apply()
+        // Speak only after an explicit wake-word event; never greet on app launch.
+        val greeting = "Welcome Sir, Nexula is online."
 
         voiceView?.setVoiceStatus("SPEAKING")
         setReactorState(JarvisHUD.State.SPEAKING)
@@ -1133,8 +1125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             resumeListeningAfterStopCommand()
                             return@runOnUiThread
                         }
-                        if (tts?.isSpeaking == true) {
-                            if (isStopSpeechCommand(phrase)) {
+                        if (isStopSpeechCommand(phrase) && (tts?.isSpeaking == true || ttsInterruptListening)) {
                                 stopResumePending = true
                                 tts?.stop()
                                 voiceView?.setVoiceStatus("ठीक है सर, चुप हो गया।")
@@ -1142,14 +1133,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 wakeConversation = true
                                 resumeWakeAfterSpeech = true
                                 listenAfterSpeech = false
-                            } else {
-                                // Ignore recognition of Nexula's own voice and keep the interrupt listener alive.
-                                wakeConversation = true
-                                resumeWakeAfterSpeech = true
-                                startSpeech()
-                            }
+                                ttsInterruptListening = false
                             return@runOnUiThread
                         }
+                        if (tts?.isSpeaking == true) {
+                            // Ignore recognition of Nexula's own voice and keep the interrupt listener alive.
+                            wakeConversation = true
+                            resumeWakeAfterSpeech = true
+                            startSpeech()
+                            return@runOnUiThread
+                        }
+                        ttsInterruptListening = false
                         if (phrase.isNotBlank()) {
                             speechRetryCount = 0
                             // Wake-word mode accepts one command, then returns to local wake detection.
@@ -1175,7 +1169,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
-                    if (tts?.isSpeaking == true) {
+                    if (ttsInterruptListening || tts?.isSpeaking == true) {
                         val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             ?.firstOrNull().orEmpty()
                         if (isStopSpeechCommand(partial)) {
@@ -1236,12 +1230,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun isStopSpeechCommand(value: String): Boolean {
         val text = value.lowercase(Locale.ROOT).replace(",", "").replace(".", "").trim()
         if (text.isBlank()) return false
-        val commands = listOf(
-            "chup ho jao", "chup ho", "chup", "bas karo", "bas", "ruk jao",
-            "band karo", "bolna band karo", "stop", "stop talking", "be quiet",
-            "silence", "quiet", "enough", "चुप हो जाओ", "चुप हो", "चुप", "बस करो", "रुक जाओ"
+        val normalized = text
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (normalized.isBlank()) return false
+        val phrases = listOf(
+            "chup ho jao", "chup ho jaiye", "chup raho", "chup karo", "chup ho",
+            "bas karo", "bas ab", "ruk jao", "ruko", "bolna band karo", "bolna band",
+            "awaz band karo", "awaaz band karo", "band ho jao", "band karo", "band kar do",
+            "stop talking", "stop speaking", "stop it", "be quiet", "keep quiet", "shut up",
+            "silence", "quiet", "cancel speech", "stop",
+            "चुप हो जाओ", "चुप हो जाइए", "चुप रहो", "चुप करो", "चुप हो", "बस करो",
+            "बस अब", "रुक जाओ", "रुको", "बोलना बंद करो", "बोलना बंद", "आवाज बंद करो",
+            "आवाज़ बंद करो", "बंद हो जाओ", "बंद करो", "बंद कर दो", "शांत हो जाओ", "शांत रहो", "रोक दो"
         )
-        return commands.any { text == it || text.startsWith(it + " ") }
+        if (phrases.any { normalized == it || normalized.contains(it) }) return true
+        return normalized == "बस" || normalized == "bas"
     }
 
     private fun muteRecognitionCueBriefly(durationMs: Long) {
@@ -1480,15 +1485,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setReactorState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("NEXULA SPEAKING")
 
-        tts?.speak(
-            cleanText,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "nexula_reply"
-        )
-        // Keep recognition active during wake-word replies so Sir can interrupt speech.
+        // Start recognition before TTS playback; some Android engines miss speech if
+        // the recognizer is created only after the speaker has already started.
         if (wakeEnabled && resumeWakeAfterSpeech) {
+            ttsInterruptListening = true
             startSpeech()
+            speechHandler.postDelayed({
+                if (ttsInterruptListening && ttsReady) {
+                    tts?.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, "nexula_reply")
+                }
+            }, 650L)
+        } else {
+            tts?.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, "nexula_reply")
         }
     }
 
@@ -1511,7 +1519,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             resumeListeningAfterStopCommand()
                         } else if (listenAfterSpeech) {
                             listenAfterSpeech = false
-                            startSpeech()
+                            if (speechRecognizer == null) startSpeech()
                         } else {
                             finishConversationCycle()
                         }
@@ -1548,10 +1556,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts?.setPitch(0.95f)
 
             configureTtsListener()
-            if (startupGreetingPending) {
-                startupGreetingPending = false
-                speakText("Welcome Sir, Nexula is online.")
-            }
         }
     }
 
