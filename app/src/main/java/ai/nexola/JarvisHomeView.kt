@@ -89,7 +89,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
 
         container.addView(
             hud,
-            LinearLayout.LayoutParams(dp(230), dp(230))
+            LinearLayout.LayoutParams(dp(300), dp(300))
         )
 
         avatarLabel = TextView(context).apply {
