@@ -20,6 +20,16 @@ class VoiceIntentRouterTest {
     @Test fun spokenNamesActivateImmediately() {
         assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("Jarvis") as VoiceIntent.SwitchAvatar).avatar)
         assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("Ultron") as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("Friday") as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.NEXULA, (VoiceIntentRouter.route("नेक्सोला") as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("प्राइडो") as VoiceIntent.SwitchAvatar).avatar)
+    }
+
+    @Test fun bareNameAliasesDoNotNeedExtraCommandWords() {
+        assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("जार्विस") as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("अल्ट्रॉन") as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("प्राइडो") as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.NEXULA, (VoiceIntentRouter.route("Nexola") as VoiceIntent.SwitchAvatar).avatar)
     }
 
     @Test fun naturalHindiAndEnglishPhrasesActivateAvatars() {
