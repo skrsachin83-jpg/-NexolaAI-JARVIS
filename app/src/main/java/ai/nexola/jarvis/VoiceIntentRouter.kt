@@ -28,7 +28,7 @@ object VoiceIntentRouter {
         "(बातचीत बंद करो|बातचीत बंद|बात बंद करो|लाइव वॉइस बंद करो|लाइव वॉइस बंद|live voice बंद|voice बंद करो|बंद हो जाओ|बंद हो जाए|बंद कर दो|बंद करो|रुक जाओ|रुको|stop listening|stop voice|end session|end conversation|turn off live voice)", ci
     )
     private val dismissWords = Regex(
-        "^(बस|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|that's all|nothing|कुछ नहीं)$", ci
+        "^(बस|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|thats all|nothing|कुछ नहीं)$", ci
     )
     private val system = Regex(
         "(सिस्टम चेक|system check|डायग्नोस्टिक|diagnostic|बैटरी कितनी|स्टोरेज कितना|फ़ोन का हाल|फोन का हाल|फोन कैसा है|फ़ोन कैसा है)", ci
@@ -39,7 +39,7 @@ object VoiceIntentRouter {
 
     private fun normalize(value: String): String =
         value.lowercase(Locale.ROOT)
-            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .replace(Regex("[^\\p{L}\\p{M}\\p{N}\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
 
