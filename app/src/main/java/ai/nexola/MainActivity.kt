@@ -934,6 +934,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // VOICE
 
     private fun startVoiceSession() {
+        wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
+        wakeGreetingRunnable = null
         voiceSession = true
         wakeConversation = false
         speechRetryCount = 0
@@ -950,6 +952,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun stopVoiceSession() {
+        wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
+        wakeGreetingRunnable = null
         voiceSession = false
         wakeConversation = false
         listenAfterSpeech = false
@@ -1267,8 +1271,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "EN" -> Locale.US
             else -> localeForText(cleanText)
         }
-        // JARVIS-style delivery: measured pace and a deeper default pitch.
-        // Actual voice availability depends on the speech engine installed on the device.
+        // JARVIS-style delivery: measured pace with a restrained pitch adjustment.
+        // Voice quality and gender still depend on voices installed by Android.
         tts?.setSpeechRate(prefs.getFloat("tts_rate", 0.92f).coerceIn(0.5f, 2f))
         tts?.setPitch(prefs.getFloat("tts_pitch", 0.95f).coerceIn(0.5f, 2f))
 
@@ -2128,6 +2132,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
+        wakeGreetingRunnable = null
         voiceSession = false
         listenAfterSpeech = false
         disposeSpeechRecognizer()
