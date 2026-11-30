@@ -94,7 +94,7 @@ class NexulaSmartLifeTools(private val activity: Activity) {
             val wind = current.optDouble("wind_speed_10m")
             val rain = current.optDouble("precipitation")
             val code = current.optInt("weather_code")
-            return "$name\${if (country.isNotBlank()) ", $country" else ""} में अभी \${"%.1f".format(Locale.ROOT, temp)}°C है; महसूस \${"%.1f".format(Locale.ROOT, feels)}°C जैसा हो रहा है। \${weatherDescription(code)} नमी $humidity% और हवा \${"%.0f".format(Locale.ROOT, wind)} km/h है; वर्षा \${"%.1f".format(Locale.ROOT, rain)} mm।"
+            return name + (if (country.isNotBlank()) ", " + country else "") + " में अभी " + String.format(Locale.ROOT, "%.1f", temp) + "°C है; महसूस " + String.format(Locale.ROOT, "%.1f", feels) + "°C जैसा हो रहा है। " + weatherDescription(code) + " नमी " + humidity + "% और हवा " + String.format(Locale.ROOT, "%.0f", wind) + " km/h है; वर्षा " + String.format(Locale.ROOT, "%.1f", rain) + " mm।"
         } catch (e: Exception) {
             return "मौसम की जानकारी अभी नहीं मिल पाई: " + (e.message ?: "network error")
         }
