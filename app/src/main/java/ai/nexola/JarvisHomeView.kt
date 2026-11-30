@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
@@ -29,6 +30,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     private val panelColor = Color.rgb(15, 35, 58)
 
     private val hud = OrbView(context)
+    private lateinit var hologramPanel: HologramPanelView
     private lateinit var orbStatusText: TextView
     private val wakeSwitch = Switch(context)
     private lateinit var systemStatus: TextView
@@ -92,10 +94,25 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
         hud.contentDescription = "Nexula live voice reactor. Tap to start speaking."
         hud.setOnClickListener { listener?.onCoreTapped() }
 
-        container.addView(
+        val reactorStage = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        reactorStage.addView(
             hud,
-            LinearLayout.LayoutParams(dp(230), dp(230))
+            FrameLayout.LayoutParams(dp(230), dp(230), Gravity.CENTER)
         )
+        hologramPanel = HologramPanelView(context)
+        reactorStage.addView(
+            hologramPanel,
+            FrameLayout.LayoutParams(dp(148), dp(66), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(2)
+                marginEnd = dp(2)
+            }
+        )
+        container.addView(reactorStage, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(250)
+        ))
 
         orbStatusText = TextView(context).apply {
             text = "तैयार हूँ"
@@ -289,6 +306,22 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
 
     fun setAudioLevel(level: Float) {
         hud.setLevel(level)
+    }
+
+    fun setMood(mood: OrbMood) {
+        hud.setMood(mood)
+    }
+
+    fun startBootSequence(onComplete: (() -> Unit)? = null) {
+        hud.startBootSequence(onComplete)
+    }
+
+    fun cancelBootSequence() {
+        hud.cancelBootSequence()
+    }
+
+    fun showHologram(title: String, message: String) {
+        hologramPanel.showPanel(title, message)
     }
 
     fun setWakeWordEnabled(enabled: Boolean) {
