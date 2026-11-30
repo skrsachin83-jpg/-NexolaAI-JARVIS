@@ -27,7 +27,7 @@ class NexulaSmartLifeTools(private val activity: Activity) {
         if (requestCode != REQUEST_LOCATION) return false
         val callback = pendingLocationReply ?: return true
         pendingLocationReply = null
-        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) locate(callback)
+        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) locate(callback)
         else callback("लोकेशन अनुमति नहीं मिली। Android Settings में Nexula के लिए Location अनुमति दें।")
         return true
     }
