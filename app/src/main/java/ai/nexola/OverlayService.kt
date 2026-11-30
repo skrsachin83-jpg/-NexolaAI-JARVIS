@@ -132,16 +132,22 @@ class OverlayService : Service() {
                 size + (20f * density).toInt(),
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 y = (72f * density).toInt()
             }
+            container.setOnClickListener {
+                val launch = Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                try { startActivity(launch) } catch (_: Exception) {}
+            }
             try {
                 windowManager?.addView(container, params)
                 overlay = container
+                handler.postDelayed(hideRunnable, 12_000L)
                 container.animate().alpha(1f).setDuration(220L).start()
             } catch (_: Exception) {
                 overlay = null
