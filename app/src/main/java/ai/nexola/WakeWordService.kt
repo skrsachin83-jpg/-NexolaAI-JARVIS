@@ -136,7 +136,7 @@ class WakeWordService : Service() {
         fun resume(ctx: Context) = sendAction(ctx, ACTION_RESUME)
 
         /** Apply the user's shake-wake preference without restarting the microphone service. */
-        fun configureShakeWake(ctx: Context, enabled: Boolean) {
+        fun configureShakeWake(ctx: Context) {
             if (!isActive()) return
             try { ctx.startService(Intent(ctx, WakeWordService::class.java).setAction(ACTION_SHAKE_CONFIG)) }
             catch (e: Exception) { Log.w(TAG, "shake config failed", e) }
