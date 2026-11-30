@@ -629,6 +629,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun onWakeDetected() {
         if (!wakeEnabled) return
+        if (deskModeActive) exitChargingDesk(userDismissed = false)
         if (activityResumed) {
             OverlayService.hide(this)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
