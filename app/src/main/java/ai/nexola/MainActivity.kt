@@ -528,8 +528,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {
                 showToast("Settings में NexolaAI के लिए Appear on top अनुमति चालू करें।")
             }
-        } else if (started) {
-            OverlayService.show(this)
+        } else if (started && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+            OverlayService.enable(this)
         }
         if (!started) {
             wakeEnabled = false
@@ -577,6 +577,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!wakeEnabled) return
         if (!activityResumed) {
             pendingWakeActivation = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+                try { OverlayService.show(this) } catch (_: Exception) {}
+            }
             prefs.edit().putBoolean("pending_wake_activation", true).apply()
             homeView?.setWakeWordEnabled(true)
             return
@@ -2381,7 +2384,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         updateWakeStatus(WakeWordService.state)
         if (wakeEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
-            try { startService(Intent(this, OverlayService::class.java)) } catch (_: Exception) {}
+            try { OverlayService.enable(this) } catch (_: Exception) {}
         }
         OverlayService.hide(this)
         if (wakeEnabled) requestBatteryExemptionIfNeeded()
