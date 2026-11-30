@@ -25,7 +25,7 @@ class OrbOverlay(private val ctx: Context) {
 
     fun canShow(): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
 
-    /** Centered 144dp ambient orb, low-opacity and slowed; original Arc Reactor artwork is untouched. */
+    /** Subtle ambient reactor; the overlay never captures touches or keyboard focus. */
     fun showAmbient() {
         main.post {
             hideTask?.let { main.removeCallbacks(it) }
@@ -33,14 +33,14 @@ class OrbOverlay(private val ctx: Context) {
             if (root != null || !canShow()) return@post
 
             val density = ctx.resources.displayMetrics.density
-            val side = (144f * density).toInt()
+            val side = (128f * density).toInt()
             val frame = FrameLayout(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
             }
             val orb = OrbView(ctx).apply {
-                alpha = 0.68f
-                maxFps = 24
-                animationSpeed = 0.42f
+                alpha = 0.40f
+                maxFps = 20
+                animationSpeed = 0.28f
             }
             frame.addView(orb, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
 

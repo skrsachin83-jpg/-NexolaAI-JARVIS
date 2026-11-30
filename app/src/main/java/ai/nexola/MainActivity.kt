@@ -506,7 +506,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceSession = false
         listenAfterSpeech = true
         val avatar = selectedAvatar()
-        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar, visualActive = false)
         homeView?.setAvatar(avatar)
         voiceView?.setAvatar(avatar)
         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
@@ -538,7 +538,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message)) {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
                     temporaryAvatar = intent.avatar
-                    ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar)
+                    ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar, visualActive = true)
                     homeView?.setAvatar(intent.avatar)
                     voiceView?.setAvatar(intent.avatar)
                     ai.nexola.jarvis.OrbStateHolder.requestBoot()
@@ -881,6 +881,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** Temporarily mute only Android's short system-listening tone, then restore it. */
+    private fun muteRecognitionStartToneBriefly() {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        try {
+            audio.setStreamMute(AudioManager.STREAM_SYSTEM, true)
+            speechHandler.postDelayed({
+                try { audio.setStreamMute(AudioManager.STREAM_SYSTEM, false) } catch (_: Exception) {}
+            }, 700L)
+        } catch (_: Exception) {
+            // Some OEM builds do not permit programmatic system-stream muting.
+        }
+    }
+
     private fun startSpeech() {
         // Never run Android SpeechRecognizer over our own TTS audio. This avoids echo,
         // false transcripts and the recognizer's repeated start/stop tones.
@@ -1018,6 +1031,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             speechRecognizer?.cancel()
             speechRecognizerActive = true
+            muteRecognitionStartToneBriefly()
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             speechRecognizerActive = false

@@ -8,6 +8,7 @@ data class OrbSnapshot(
     val state: OrbState = OrbState.IDLE,
     val mood: OrbMood = OrbMood.CALM,
     val avatar: Avatar = Avatar.JARVIS,
+    val avatarVisualActive: Boolean = false,
     val level: Float = 0f,
     val bootNonce: Int = 0,
     val idleSince: Long = System.currentTimeMillis()
@@ -52,7 +53,10 @@ object OrbStateHolder {
 
     fun setMood(m: OrbMood) = edit { it.copy(mood = m) }
 
-    fun setAvatar(a: Avatar) = edit { it.copy(avatar = a) }
+    /** Show a persona portrait only while a spoken character is explicitly active. */
+    fun setAvatar(a: Avatar, visualActive: Boolean = false) = edit {
+        it.copy(avatar = a, avatarVisualActive = visualActive)
+    }
 
     fun setLevel(l: Float) = edit { it.copy(level = l.coerceIn(0f, 1f)) }
 

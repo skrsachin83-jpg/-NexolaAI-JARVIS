@@ -295,10 +295,11 @@ class OrbRenderer {
         )
         c.drawCircle(0f, 0f, cr * 2.3f, paint)
 
-        // Distinct foreground character portrait inside the Arc Reactor.
-        // The Reactor remains the shared background identity; the selected persona
-        // gets its own face silhouette, eye treatment and animated glow.
-        drawCharacter(c, s.avatar, col(0.95f * gl * a8), steel(0x101D2A, a8), level, t)
+        // Keep the Arc Reactor as a clean Tony Stark-style technical mechanism.
+        // A persona hologram appears only after the user speaks that character's name.
+        if (s.avatarVisualActive) {
+            drawCharacter(c, s.avatar, col(0.82f * gl * a8), steel(0x101D2A, a8), level, t)
+        }
 
         // speaking ripples
         if (ripple > 0.02f) {
@@ -336,14 +337,6 @@ class OrbRenderer {
         fun line(x1: Float, y1: Float, x2: Float, y2: Float, color: Int, width: Float = 3f) {
             stroke(color, width); canvas.drawLine(x1, y1, x2, y2, p)
         }
-        // Bust silhouette
-        face.reset()
-        face.moveTo(-54f, 76f); face.cubicTo(-51f, 39f, -34f, 31f, -20f, 27f)
-        face.lineTo(-15f, 16f); face.lineTo(15f, 16f); face.lineTo(20f, 27f)
-        face.cubicTo(38f, 34f, 52f, 45f, 55f, 76f); face.close()
-        fill(shadow); canvas.drawPath(face, p)
-        stroke(accent, 3.2f); canvas.drawPath(face, p)
-
         when (avatar) {
             Avatar.ULTRON -> {
                 // Angular mechanical skull, crown ridges and segmented jaw.
