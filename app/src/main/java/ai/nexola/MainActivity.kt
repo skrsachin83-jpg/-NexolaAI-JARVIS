@@ -88,6 +88,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var receiverRegistered = false
     private var startupGreetingPending = false
     private var resumeWakeAfterSpeech = false
+    private var wakeSpeechStarted = false
+    private var wakeGreetingRunnable: Runnable? = null
     private var pendingScheduledCommand: String? = null
     private var generatedImageToSave: Uri? = null
     private val speechHandler = Handler(Looper.getMainLooper())
@@ -550,12 +552,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceView?.setVoiceStatus("NEXULA ACTIVATED — READY FOR YOU")
         setReactorState(JarvisHUD.State.SPEAKING)
         val wakeGreeting = "Welcome Sir, Nexula is online. बोलिए सर, मैं आपके लिए क्या कर सकता हूँ?"
-        voiceView?.addTranscript(
-            "Nexula",
-            wakeGreeting,
-            false
-        )
-        speakText(wakeGreeting)
+        wakeSpeechStarted = false
+        voiceView?.addTranscript("Nexula", wakeGreeting, false)
+
+        // Start recognition immediately so a command spoken in the same breath
+        // as "Nexula" is not lost while the greeting is playing.
+        startSpeech()
+        wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
+        val greetingFallback = Runnable {
+            wakeGreetingRunnable = null
+            if (wakeConversation && !wakeSpeechStarted && !isSending) {
+                disposeSpeechRecognizer()
+                listenAfterSpeech = true
+                speakText(wakeGreeting)
+            }
+        }
+        wakeGreetingRunnable = greetingFallback
+        speechHandler.postDelayed(greetingFallback, 1400L)
     }
 
     // CHAT
@@ -569,6 +582,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceView?.addTranscript("Sir", message, true)
 
         if (allowLocalCommands) {
+            val imagePrompt = extractVoiceImagePrompt(message)
+            if (imagePrompt != null) {
+                if (imagePrompt.isBlank()) {
+                    finishLocalReply(message, "Sir, किस तरह की image बनानी है? कृपया उसका वर्णन बताइए।")
+                } else {
+                    showScreen("VISION")
+                    generateImage(imagePrompt, speakResult = true)
+                }
+                return
+            }
+
             val scheduledReply = tryHandleScheduledCommand(message)
             if (scheduledReply != null) {
                 finishLocalReply(message, scheduledReply)
@@ -637,6 +661,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun extractVoiceImagePrompt(message: String): String? {
+        val normalized = message.trim()
+        val lower = normalized.lowercase(Locale.ROOT)
+        val markers = listOf(
+            "generate an image of", "generate image of", "create an image of",
+            "make an image of", "draw ", "image banao", "image bana do",
+            "image bana", "tasveer banao", "tasveer bana do", "tasveer bana",
+            "photo banao", "photo bana do", "चित्र बनाओ", "तस्वीर बनाओ",
+            "इमेज बनाओ", "इमेज बना दो", "चित्र बना दो"
+        )
+        val match = markers.mapNotNull { marker ->
+            val index = lower.indexOf(marker)
+            if (index >= 0) index to marker else null
+        }.minByOrNull { it.first } ?: return null
+        return normalized.substring(match.first + match.second.length)
+            .trim().trimStart(':', '-', ',', ' ')
     }
 
     private fun tryHandleScheduledCommand(message: String): String? {
@@ -954,7 +996,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onBeginningOfSpeech() {
-                    runOnUiThread { voiceView?.setVoiceStatus("HEARING YOUR VOICE") }
+                    runOnUiThread {
+                        if (wakeConversation && !voiceSession) {
+                            wakeSpeechStarted = true
+                            wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
+                            wakeGreetingRunnable = null
+                        }
+                        voiceView?.setVoiceStatus("HEARING YOUR VOICE")
+                    }
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {
@@ -978,6 +1027,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onError(error: Int) {
                     runOnUiThread {
                         disposeSpeechRecognizer()
+                        wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
+                        wakeGreetingRunnable = null
                         val keepListening = voiceSession || wakeConversation
                         val recoverable = error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
                         if (keepListening && recoverable && speechRetryCount < 5) {
@@ -1008,6 +1059,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     runOnUiThread {
                         disposeSpeechRecognizer()
+                        wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
+                        wakeGreetingRunnable = null
                         voiceView?.setListening(false)
                         val phrase = words?.firstOrNull()?.trim().orEmpty()
                         if (phrase.isNotBlank()) {
@@ -1902,7 +1955,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun generateImage(prompt: String) {
+    private fun generateImage(prompt: String, speakResult: Boolean = false) {
         if (prompt.isBlank()) return
         visionView?.setGenerationEnabled(false)
         visionView?.setAnalysisResult("Sir, image generate हो रही है। इसमें कुछ समय लग सकता है...")
@@ -1949,6 +2002,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 generatedUri?.let { visionView?.setGeneratedImageUri(it) }
                 visionView?.setAnalysisResult(resultText)
                 visionView?.setGenerationEnabled(true)
+                if (speakResult) {
+                    chatView?.addMessage("Nexula", resultText, false)
+                    voiceView?.addTranscript("Nexula", resultText, false)
+                    speakText(resultText)
+                }
             }
         }
     }
