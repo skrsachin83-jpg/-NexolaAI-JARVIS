@@ -929,6 +929,153 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun registerPowerStateReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(powerStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else { @Suppress("DEPRECATION") registerReceiver(powerStateReceiver, filter) }
+            powerReceiverRegistered = true
+        } catch (_: Exception) { powerReceiverRegistered = false }
+    }
+
+    private fun isChargingAndInteractive(): Boolean {
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        if (!power.isInteractive) return false
+        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        return plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+    }
+
+    private fun maybeEnterChargingDesk() {
+        if (!activityResumed || deskModeActive || deskDismissedForChargeSession) return
+        if (!prefs.getBoolean("charging_desk_enabled", true) || !isChargingAndInteractive()) return
+        enterChargingDesk()
+    }
+
+    private fun enterChargingDesk() {
+        if (deskModeActive || !activityResumed || !isChargingAndInteractive()) return
+        previousDeskScreen = currentScreen
+        deskModeActive = true
+        originalDeskBrightness = window.attributes.screenBrightness
+        originalDeskSystemUi = window.decorView.systemUiVisibility
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        window.attributes = window.attributes.apply { screenBrightness = if (hour >= 23 || hour < 5) 0.08f else -1f }
+        chargingDeskView = ChargingDeskView(this).apply {
+            setMood(OrbMood.NIGHT)
+            setOnExit { exitChargingDesk(true) }
+        }
+        root.removeAllViews()
+        root.addView(chargingDeskView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        updateDeskBattery(registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
+        loadDeskWeather()
+    }
+
+    private fun exitChargingDesk(userDismissed: Boolean) {
+        if (!deskModeActive) return
+        deskModeActive = false
+        chargingDeskView?.stopClock()
+        chargingDeskView = null
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.decorView.systemUiVisibility = originalDeskSystemUi
+        window.attributes = window.attributes.apply { screenBrightness = originalDeskBrightness }
+        if (userDismissed && isChargingAndInteractive()) {
+            deskDismissedForChargeSession = true
+            prefs.edit().putBoolean("desk_dismissed_this_charge", true).apply()
+        }
+        showScreen(previousDeskScreen)
+    }
+
+    private fun updateDeskBattery(intent: Intent?) {
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val percent = if (level >= 0 && scale > 0) level * 100 / scale else -1
+        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        chargingDeskView?.updateBattery(percent, charging)
+    }
+
+    private fun loadDeskWeather() {
+        val city = prefs.getString("weather_city", null)
+        if (city.isNullOrBlank()) {
+            chargingDeskView?.updateWeather("WEATHER", "More → Weather Location में शहर सेट करें")
+            return
+        }
+        chargingDeskView?.updateWeather("WEATHER • $city", "मौसम प्राप्त हो रहा है…")
+        thread {
+            val result = try {
+                val encoded = URLEncoder.encode(city, "UTF-8")
+                val geo = JSONObject(readWebText("https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=1&language=hi&format=json"))
+                val places = geo.optJSONArray("results") ?: throw IllegalStateException("City not found")
+                if (places.length() == 0) throw IllegalStateException("City not found")
+                val place = places.getJSONObject(0)
+                val lat = place.getDouble("latitude")
+                val lon = place.getDouble("longitude")
+                val name = place.optString("name", city)
+                val current = JSONObject(readWebText("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,weather_code&timezone=auto")).getJSONObject("current")
+                val temp = current.optDouble("temperature_2m")
+                val humidity = current.optInt("relative_humidity_2m")
+                val condition = weatherDescription(current.optInt("weather_code"))
+                "$name • ${"%.1f".format(Locale.US, temp)}°C\n$condition • Humidity $humidity%"
+            } catch (error: Exception) { "मौसम उपलब्ध नहीं: ${error.message ?: "Network error"}" }
+            runOnUiThread { chargingDeskView?.updateWeather("WEATHER • $city", result) }
+        }
+    }
+
+    private fun toggleChargingDesk() {
+        val enabled = !prefs.getBoolean("charging_desk_enabled", true)
+        prefs.edit().putBoolean("charging_desk_enabled", enabled).apply()
+        if (enabled) {
+            deskDismissedForChargeSession = false
+            prefs.edit().putBoolean("desk_dismissed_this_charge", false).apply()
+            maybeEnterChargingDesk()
+            showToast("Charging Desk Mode चालू है। फोन चार्ज और स्क्रीन ON होने पर खुलेगा।")
+        } else {
+            exitChargingDesk(false)
+            showToast("Charging Desk Mode बंद है।")
+        }
+    }
+
+    private fun toggleShakeWake() {
+        val enabled = !prefs.getBoolean("shake_wake_enabled", false)
+        if (enabled && !wakeEnabled) {
+            AlertDialog.Builder(this).setTitle("Wake Word पहले चालू करें")
+                .setMessage("Shake-to-Wake, Nexula की मौजूदा foreground Wake Word service के साथ चलता है। पहले Wake Word ON करें; इससे background mic permission और persistent notification बनी रहती है।")
+                .setPositiveButton("Wake Word Settings") { _, _ -> showScreen("HOME") }
+                .setNegativeButton("Cancel", null).show()
+            return
+        }
+        prefs.edit().putBoolean("shake_wake_enabled", enabled).apply()
+        WakeWordService.configureShakeWake(this, enabled)
+        showToast(if (enabled) "Shake-to-Wake चालू है: 1.2 सेकंड में दो firm shakes।" else "Shake-to-Wake बंद है।")
+    }
+
+    private fun showShakeSensitivity() {
+        val slider = SeekBar(this).apply { max = 4; progress = prefs.getInt("shake_sensitivity", 3).coerceIn(1, 5) - 1 }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 8, 28, 4)
+            addView(TextView(this@MainActivity).apply { text = "कम = हल्का shake detect होगा • ज्यादा = जोर से shake करें"; setTextColor(NexulaTheme.TEXT_PRIMARY); textSize = 13f })
+            addView(slider)
+        }
+        AlertDialog.Builder(this).setTitle("Shake sensitivity")
+            .setView(content).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val value = slider.progress + 1
+                prefs.edit().putInt("shake_sensitivity", value).apply()
+                WakeWordService.configureShakeWake(this, prefs.getBoolean("shake_wake_enabled", false))
+                showToast("Shake sensitivity $value/5 सेव हो गई।")
+            }.show()
+    }
     private fun registerBatteryReceiver() {
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         try {
