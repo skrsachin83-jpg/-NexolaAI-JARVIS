@@ -18,6 +18,10 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.AlarmClock
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.widget.LinearLayout
@@ -84,6 +88,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var visionView: JarvisVisionView? = null
     private var toolsView: JarvisToolsView? = null
     private var moreView: JarvisMoreView? = null
+    private var chargingDeskView: ChargingDeskView? = null
+    private var deskModeActive = false
+    private var deskDismissedForChargeSession = false
+    private var previousDeskScreen = "HOME"
+    private var originalDeskBrightness = -1f
+    private var originalDeskSystemUi = 0
+    private var powerReceiverRegistered = false
 
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
@@ -110,6 +121,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             updateAmbientMood()
+            updateDeskBattery(intent)
+        }
+    }
+
+    private val powerStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_POWER_CONNECTED -> {
+                    deskDismissedForChargeSession = false
+                    prefs.edit().putBoolean("desk_dismissed_this_charge", false).apply()
+                    maybeEnterChargingDesk()
+                }
+                Intent.ACTION_POWER_DISCONNECTED -> {
+                    deskDismissedForChargeSession = false
+                    prefs.edit().putBoolean("desk_dismissed_this_charge", false).apply()
+                    exitChargingDesk(false)
+                }
+                Intent.ACTION_SCREEN_OFF -> exitChargingDesk(false)
+                Intent.ACTION_SCREEN_ON -> maybeEnterChargingDesk()
+            }
         }
     }
     private val recognitionCueStreams = intArrayOf(
