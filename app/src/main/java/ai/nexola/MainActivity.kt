@@ -79,6 +79,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var receiverRegistered = false
     private var startupGreetingPending = false
     private var resumeWakeAfterSpeech = false
+    private var activityResumed = false
+    private val orbOverlay by lazy { ai.nexola.jarvis.OrbOverlay(this) }
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -100,6 +102,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activityResumed = true
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -291,6 +303,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             wakeConversation = false
             prefs.edit().putBoolean("wake_enabled", false).apply()
             WakeWordService.stop(this)
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+            orbOverlay.hide(0)
             showToast("Wake Word बंद है।")
             return
         }
@@ -351,6 +365,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = true
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(ai.nexola.jarvis.Avatar.JARVIS)
+        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (keyguard.isKeyguardLocked) {
+            ai.nexola.jarvis.LockScreenLauncher.launch(this)
+        } else if (!activityResumed && orbOverlay.canShow()) {
+            orbOverlay.show()
+        }
 
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("NEXULA ACTIVATED")
@@ -448,7 +470,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun finishConversationCycle() {
-        if (wakeEnabled && (wakeConversation || resumeWakeAfterSpeech)) {
+        val endingWakeCycle = wakeConversation || resumeWakeAfterSpeech
+        if (endingWakeCycle) {
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+            ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+            orbOverlay.hide(500)
+            ai.nexola.jarvis.LockScreenLauncher.close(this)
+        }
+        if (wakeEnabled && endingWakeCycle) {
             wakeConversation = false
             resumeWakeAfterSpeech = false
             WakeWordService.resume(this)
@@ -787,6 +816,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             resumeWakeAfterSpeech = true
         }
 
+        if (wakeConversation) {
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+        }
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("NEXULA SPEAKING")
 
