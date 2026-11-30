@@ -1,6 +1,13 @@
 package ai.nexola
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.Looper
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
@@ -13,9 +20,80 @@ import kotlin.concurrent.thread
 
 /** Permission-light weather, calendar and driving-navigation bridge. */
 class NexulaSmartLifeTools(private val activity: Activity) {
+    companion object { private const val REQUEST_LOCATION = 706 }
+    private var pendingLocationReply: ((String) -> Unit)? = null
+
+    fun onPermissionResult(requestCode: Int, grantResults: IntArray): Boolean {
+        if (requestCode != REQUEST_LOCATION) return false
+        val callback = pendingLocationReply ?: return true
+        pendingLocationReply = null
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) locate(callback)
+        else callback("लोकेशन अनुमति नहीं मिली। Android Settings में Nexula के लिए Location अनुमति दें।")
+        return true
+    }
+
+    private fun requestLocation(reply: (String) -> Unit) {
+        if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            locate(reply)
+        } else {
+            pendingLocationReply = reply
+            activity.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST_LOCATION)
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun locate(reply: (String) -> Unit) {
+        val manager = activity.getSystemService(Activity.LOCATION_SERVICE) as LocationManager
+        val provider = when {
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            else -> null
+        }
+        if (provider == null) { reply("फोन की Location बंद है। कृपया Location चालू करके फिर पूछिए।"); return }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            manager.getCurrentLocation(provider, CancellationSignal(), activity.mainExecutor) { location ->
+                if (location == null) reply("अभी लोकेशन नहीं मिल पाई। GPS चालू करके खुले स्थान पर दोबारा कोशिश करें।")
+                else reply(formatLocation(location))
+            }
+        } else {
+            val last = manager.getLastKnownLocation(provider)
+            if (last != null) reply(formatLocation(last))
+            else {
+                val listener = object : android.location.LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        try { manager.removeUpdates(this) } catch (_: Exception) {}
+                        reply(formatLocation(location))
+                    }
+                    @Deprecated("Deprecated by Android")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                    override fun onProviderEnabled(provider: String) {}
+                    override fun onProviderDisabled(provider: String) {}
+                }
+                try { manager.requestSingleUpdate(provider, listener, Looper.getMainLooper()) }
+                catch (_: Exception) { reply("फोन से लोकेशन प्राप्त नहीं हो सकी।") }
+            }
+        }
+    }
+
+    private fun formatLocation(location: Location): String {
+        val place = try {
+            @Suppress("DEPRECATION")
+            val found = android.location.Geocoder(activity, Locale.getDefault()).getFromLocation(location.latitude, location.longitude, 1)
+            found?.firstOrNull()?.let { listOfNotNull(it.subLocality, it.locality, it.subAdminArea, it.adminArea, it.countryName).distinct().joinToString(", ") }
+        } catch (_: Exception) { null }
+        return "आपकी वर्तमान लोकेशन" + (if (!place.isNullOrBlank()) " $place" else "") +
+            " है। Latitude: %.5f, Longitude: %.5f".format(Locale.ROOT, location.latitude, location.longitude)
+    }
+
     fun handle(command: String, reply: (String) -> Unit): Boolean {
         val raw = command.trim()
         val c = raw.lowercase(Locale.ROOT)
+
+        if (listOf("where am i", "my location", "current location", "मेरी लोकेशन", "मेरा लोकेशन", "मैं कहाँ हूँ", "मैं कहां हूं", "अभी कहाँ हूँ", "अभी कहां हूं", "लोकेशन बताओ", "लोकेशन क्या है").any { c.contains(it) }) {
+            requestLocation(reply)
+            return true
+        }
 
         if (listOf("weather", "मौसम", "तापमान", "बारिश होगी", "बारिश का").any { c.contains(it) }) {
             val city = Regex("""(?:weather|मौसम|तापमान)(?:\s+(?:in|at|for|का|की|में))?\s+(.+)$""", RegexOption.IGNORE_CASE)
