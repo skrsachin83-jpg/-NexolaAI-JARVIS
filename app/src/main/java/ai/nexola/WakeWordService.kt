@@ -62,6 +62,7 @@ class WakeWordService : Service() {
 
         const val PREFS = "nexola_wake"
         const val PREF_THRESHOLD = "threshold"
+        private const val PREF_SERVICE_WAKE_ENABLED = "service_wake_enabled"
 
         private const val CHANNEL_ID = "nexola_wake_channel"
         private const val NOTIF_ID = 4101
@@ -105,6 +106,8 @@ class WakeWordService : Service() {
                 message = "Microphone permission is not granted"
                 return false
             }
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(PREF_SERVICE_WAKE_ENABLED, false).apply()
             return try {
                 ctx.startForegroundService(Intent(ctx, WakeWordService::class.java).setAction(ACTION_START_PAUSED))
                 true
@@ -121,6 +124,8 @@ class WakeWordService : Service() {
                 message = "Microphone permission is not granted"
                 return false
             }
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(PREF_SERVICE_WAKE_ENABLED, true).apply()
             return try {
                 ctx.startForegroundService(Intent(ctx, WakeWordService::class.java).setAction(ACTION_START))
                 true
@@ -133,6 +138,8 @@ class WakeWordService : Service() {
 
         /** Turn listening OFF: microphone, model, notification and service are all released. */
         fun stop(ctx: Context) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(PREF_SERVICE_WAKE_ENABLED, false).apply()
             try {
                 ctx.stopService(Intent(ctx, WakeWordService::class.java))
             } catch (e: Exception) {
@@ -176,6 +183,12 @@ class WakeWordService : Service() {
             ACTION_START_PAUSED -> handleStartPaused()
             ACTION_PAUSE -> pauseDetector("Paused")
             ACTION_RESUME -> resumeDetector()
+            ACTION_START -> handleStart()
+            // START_STICKY restarts with a null intent. Restore the last explicitly
+            // requested mode; never turn a Live Voice-only host into a wake listener.
+            null -> if (getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+            ) handleStart() else handleStartPaused()
             else -> handleStart()
         }
         // Keep the explicitly enabled foreground wake service alive if Android reclaims
@@ -268,6 +281,8 @@ class WakeWordService : Service() {
     }
 
     private fun shutdown() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(PREF_SERVICE_WAKE_ENABLED, false).apply()
         stopDetector()
         releaseWakeLock()
         foregroundActive = false
