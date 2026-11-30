@@ -437,6 +437,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     showToast("${intent.avatar.displayName} Avatar सक्रिय है।")
                     return
                 }
+                ai.nexola.jarvis.VoiceIntent.Dismiss -> {
+                    if (wakeConversation || voiceSession) {
+                        voiceSession = false
+                        listenAfterSpeech = false
+                        wakeConversation = false
+                        resumeWakeAfterSpeech = wakeEnabled
+                        val confirmation = "ठीक है। बातचीत समाप्त।"
+                        chatView?.addMessage("Nexula", confirmation, false)
+                        voiceView?.addTranscript("Nexula", confirmation, false)
+                        speakText(confirmation)
+                        return
+                    }
+                }
                 else -> Unit
             }
             val memoryReply = smartCore.captureMemoryCommand(message)
