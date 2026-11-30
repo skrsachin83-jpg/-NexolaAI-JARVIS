@@ -54,7 +54,7 @@ enum class Avatar(
         address = "सर",
         bootLine = "मैं Nexula हूँ, सर। Welcome Sir, Nexula is online.",
         wakeLines = listOf("Nexula सुन रही है, सर। बताइए।", "Welcome Sir, Nexula is online.", "जी सर, Nexula आपकी बात सुन रही है।"),
-        triggers = listOf("nexula", "नेक्सुला", "नेक्सोला", "नेक्सुला ai", "नेक्सोला ai"),
+        triggers = listOf("nexula", "nexola", "नेक्सुला", "नेक्सोला", "नेक्सुला ai", "नेक्सोला ai"),
         personalityPrompt =
             "You are Nexula, the user's core personal AI assistant: intelligent, composed, warm, fast and dependable. Address the user as \"सर\". Keep a JARVIS-inspired professional style while remaining naturally conversational. $TAG_RULE",
         speechRate = 1.0f,
