@@ -159,6 +159,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             override fun isAppInForeground(): Boolean = activityInForeground
+
+            override fun onSessionEnded() {
+                runOnUiThread {
+                    if (wakeEnabled && wakeConversation) {
+                        wakeConversation = false
+                        if (WakeWordService.isActive()) {
+                            WakeWordService.resume(this@MainActivity)
+                        } else {
+                            WakeWordService.start(this@MainActivity)
+                        }
+                    }
+                }
+            }
         })
 
         wakeEnabled = prefs.getBoolean("wake_enabled", false)
