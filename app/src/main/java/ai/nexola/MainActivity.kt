@@ -497,6 +497,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             wakeConversation = false
             prefs.edit().putBoolean("wake_enabled", false).apply()
             WakeWordService.stop(this)
+            OverlayService.stop(this)
             showToast("Wake Word बंद है।")
             return
         }
