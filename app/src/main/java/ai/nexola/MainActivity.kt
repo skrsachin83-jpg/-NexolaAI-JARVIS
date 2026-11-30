@@ -64,6 +64,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var phoneControl: PhoneControl
     private lateinit var appDiscovery: AppDiscovery
     private lateinit var deviceActions: NexulaDeviceActions
+    private lateinit var smartLifeTools: NexulaSmartLifeTools
     private lateinit var root: FrameLayout
 
     private var homeView: JarvisHomeView? = null
@@ -154,6 +155,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         phoneControl = PhoneControl(this)
         appDiscovery = AppDiscovery(this)
         deviceActions = NexulaDeviceActions(this, appDiscovery, phoneControl)
+        smartLifeTools = NexulaSmartLifeTools(this)
 
         tts = TextToSpeech(this, this)
 
@@ -586,6 +588,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 else -> Unit
             }
+            if (smartLifeTools.handle(message) { reply ->
+                finishLocalReply(message, reply)
+            }) return
+
             val memoryReply = smartCore.captureMemoryCommand(message)
                 ?: smartCore.answerMemoryQuestion(message)
             if (memoryReply != null) {
