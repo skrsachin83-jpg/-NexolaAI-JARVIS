@@ -13,11 +13,13 @@ object PersonalityAvatarStore {
 
     fun current(context: Context): String {
         val app = context.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
-        val saved = app.getString(KEY_PERSONA, null) ?: app.getString(KEY_LEGACY_PERSONALITY, null)
-        if (!saved.isNullOrBlank() && saved.uppercase() in supported) return saved.uppercase()
+        val canonical = app.getString(KEY_PERSONA, null)
+        if (!canonical.isNullOrBlank() && canonical.uppercase() in supported) return canonical.uppercase()
         val legacyAvatar = context.getSharedPreferences(JARVIS_PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_LEGACY_AVATAR, "JARVIS") ?: "JARVIS"
-        return legacyAvatar.uppercase().takeIf { it in supported } ?: "JARVIS"
+            .getString(KEY_LEGACY_AVATAR, null)?.uppercase()
+        if (!legacyAvatar.isNullOrBlank() && legacyAvatar in setOf("ULTRON", "FRIDAY")) return legacyAvatar
+        val legacyPersonality = app.getString(KEY_LEGACY_PERSONALITY, "JARVIS") ?: "JARVIS"
+        return legacyPersonality.uppercase().takeIf { it in supported } ?: "JARVIS"
     }
 
     fun set(context: Context, persona: String) {
