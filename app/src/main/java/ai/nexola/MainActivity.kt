@@ -721,6 +721,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (!orbOverlay.canShow() && !prefs.getBoolean("ambient_orb_prompted", false)) {
+            prefs.edit().putBoolean("ambient_orb_prompted", true).apply()
+            AlertDialog.Builder(this)
+                .setTitle("Floating Arc Reactor")
+                .setMessage("Background Live Voice में छोटा centered Arc Reactor दिखाने के लिए Display over other apps अनुमति दें। Orb taps या swipes block नहीं करेगा।")
+                .setNegativeButton("अभी नहीं", null)
+                .setPositiveButton("अनुमति दें") { _, _ ->
+                    try { startActivity(ai.nexola.jarvis.OrbOverlay.permissionIntent(this)) }
+                    catch (_: Exception) { showToast("Overlay Settings नहीं खुल सकीं।") }
+                }
+                .show()
+        }
+
         voiceView?.setVoiceStatus("VOICE SESSION ACTIVE")
         voiceView?.setListening(true)
         homeView?.setHudState(JarvisHUD.State.LISTENING)
