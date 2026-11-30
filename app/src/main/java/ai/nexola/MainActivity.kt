@@ -130,6 +130,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
 
         wakeEnabled = prefs.getBoolean("wake_enabled", false)
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(selectedAvatar())
 
         buildInterface()
         registerWakeReceiver()
