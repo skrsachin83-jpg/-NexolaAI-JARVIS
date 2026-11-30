@@ -61,8 +61,8 @@ class VoiceLockActivity : Activity() {
             setBackgroundColor(Color.argb(125, 5, 10, 18))
         }
         val avatar = OrbStateHolder.snap.avatar
-        val side = (220f * resources.displayMetrics.density).toInt()
-        root.addView(OrbView(this).apply { animationSpeed = 0.24f; maxFps = 24 }, LinearLayout.LayoutParams(side, side))
+        val side = (300f * resources.displayMetrics.density).toInt()
+        root.addView(OrbView(this).apply { animationSpeed = 1.15f; maxFps = 30 }, LinearLayout.LayoutParams(side, side))
         avatarLabel = TextView(this).apply {
             text = avatar.displayName.uppercase()
             textSize = 11f
