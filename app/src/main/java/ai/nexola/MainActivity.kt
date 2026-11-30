@@ -1220,6 +1220,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun resumeListeningAfterStopCommand() {
         if (!stopResumePending) return
         stopResumePending = false
+        ttsInterruptListening = false
         voiceSession = false
         wakeConversation = true
         resumeWakeAfterSpeech = true
@@ -1236,17 +1237,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .trim()
         if (normalized.isBlank()) return false
         val phrases = listOf(
-            "chup ho jao", "chup ho jaiye", "chup raho", "chup karo", "chup ho",
-            "bas karo", "bas ab", "ruk jao", "ruko", "bolna band karo", "bolna band",
+            "chup ho jao", "chup ho jaiye", "chup raho", "chup karo", "chup ho", "chup",
+            "bas karo", "bas ab", "bas ho gaya", "ruk jao", "ruko", "bolna band karo", "bolna band",
             "awaz band karo", "awaaz band karo", "band ho jao", "band karo", "band kar do",
             "stop talking", "stop speaking", "stop it", "be quiet", "keep quiet", "shut up",
-            "silence", "quiet", "cancel speech", "stop",
-            "चुप हो जाओ", "चुप हो जाइए", "चुप रहो", "चुप करो", "चुप हो", "बस करो",
-            "बस अब", "रुक जाओ", "रुको", "बोलना बंद करो", "बोलना बंद", "आवाज बंद करो",
+            "silence", "quiet", "cancel speech", "cancel", "mute", "enough", "stop",
+            "चुप हो जाओ", "चुप हो जाइए", "चुप रहो", "चुप करो", "चुप हो", "चुप", "बस करो",
+            "बस अब", "बस हो गया", "रुक जाओ", "रुको", "बंद हो", "अब बंद", "बोलना बंद करो", "बोलना बंद", "आवाज बंद करो",
             "आवाज़ बंद करो", "बंद हो जाओ", "बंद करो", "बंद कर दो", "शांत हो जाओ", "शांत रहो", "रोक दो"
         )
         if (phrases.any { normalized == it || normalized.contains(it) }) return true
-        return normalized == "बस" || normalized == "bas"
+        return normalized in setOf("बस", "bas", "चुप", "chup", "stop", "रुक", "रोक")
     }
 
     private fun muteRecognitionCueBriefly(durationMs: Long) {
