@@ -106,7 +106,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var recognitionVolumeRestore: Runnable? = null
     @Volatile private var activityResumed = false
     @Volatile private var pendingWakeActivation = false
-    @Volatile private var stopCommandHandled = false
+    @Volatile private var stopResumePending = false
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -1096,7 +1096,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             voiceView?.setVoiceStatus("RECONNECTING MICROPHONE…")
                             setReactorState(JarvisHUD.State.LISTENING)
                             speechHandler.postDelayed({
-                                if (voiceSession || wakeConversation) startSpeech()
+                                if (voiceSession || wakeConversation || (resumeWakeAfterSpeech && tts?.isSpeaking == true)) startSpeech()
                             }, 650L)
                         } else if (keepListening) {
                             voiceView?.setListening(false)
@@ -1124,18 +1124,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         wakeGreetingRunnable = null
                         voiceView?.setListening(false)
                         val phrase = words?.firstOrNull()?.trim().orEmpty()
-                        if (stopCommandHandled) {
-                            stopCommandHandled = false
+                        if (stopResumePending) {
+                            stopResumePending = false
                             voiceSession = false
                             wakeConversation = true
                             resumeWakeAfterSpeech = true
-                            listenAfterSpeech = true
+                            listenAfterSpeech = false
                             startSpeech()
                             return@runOnUiThread
                         }
                         if (tts?.isSpeaking == true) {
                             if (isStopSpeechCommand(phrase)) {
-                                stopCommandHandled = true
+                                stopResumePending = true
                                 tts?.stop()
                                 voiceView?.setVoiceStatus("ठीक है सर, चुप हो गया।")
                                 setReactorState(JarvisHUD.State.LISTENING)
@@ -1181,10 +1181,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             ?.firstOrNull().orEmpty()
                         if (isStopSpeechCommand(partial)) {
                             runOnUiThread {
-                                stopCommandHandled = true
+                                stopResumePending = true
                                 wakeConversation = true
                                 resumeWakeAfterSpeech = true
-                                listenAfterSpeech = true
+                                listenAfterSpeech = false
                                 tts?.stop()
                                 voiceView?.setVoiceStatus("ठीक है सर, चुप हो गया।")
                                 setReactorState(JarvisHUD.State.LISTENING)
@@ -1478,7 +1478,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         // Keep recognition active during wake-word replies so Sir can interrupt speech.
         if (wakeEnabled && resumeWakeAfterSpeech) {
-            stopCommandHandled = false
             startSpeech()
         }
     }
@@ -1498,7 +1497,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setReactorState(JarvisHUD.State.IDLE)
 
                         OverlayService.hide(this@MainActivity)
-                        if (listenAfterSpeech) {
+                        if (stopResumePending) {
+                            stopResumePending = false
+                            wakeConversation = true
+                            resumeWakeAfterSpeech = true
+                            listenAfterSpeech = false
+                            startSpeech()
+                        } else if (listenAfterSpeech) {
                             listenAfterSpeech = false
                             startSpeech()
                         } else {
