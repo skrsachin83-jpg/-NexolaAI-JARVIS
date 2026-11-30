@@ -730,6 +730,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceSession = false
+            listenAfterSpeech = false
             voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
             finishConversationCycle()
             return
@@ -796,6 +798,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             speechRecognizerActive = false
+            voiceSession = false
+            listenAfterSpeech = false
             voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
             finishConversationCycle()
         }
