@@ -1090,6 +1090,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         } else {
                             voiceView?.setListening(false)
                             voiceView?.setVoiceStatus("VOICE INPUT ERROR ($error)")
+                            setReactorState(JarvisHUD.State.IDLE)
                             finishConversationCycle()
                         }
                     }
@@ -1121,6 +1122,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 listenAfterSpeech = true
                                 startSpeech()
                             } else {
+                                setReactorState(JarvisHUD.State.IDLE)
                                 finishConversationCycle()
                             }
                         }
@@ -1429,11 +1431,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onError(utteranceId: String?) {
                     runOnUiThread {
                         if (utteranceId == "nexula_voice_preview") return@runOnUiThread
-                        setReactorState(JarvisHUD.State.LISTENING)
                         if (listenAfterSpeech || voiceSession || wakeConversation) {
+                            setReactorState(JarvisHUD.State.LISTENING)
                             listenAfterSpeech = false
                             startSpeech()
                         } else {
+                            setReactorState(JarvisHUD.State.IDLE)
                             finishConversationCycle()
                         }
                     }
