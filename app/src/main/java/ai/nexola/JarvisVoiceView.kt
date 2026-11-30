@@ -37,6 +37,8 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
     private var listening = false
     private lateinit var coreCaption: TextView
+    private lateinit var brandTitle: TextView
+    private lateinit var subtitleText: TextView
 
     init {
         orientation = VERTICAL
@@ -52,7 +54,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     }
 
     private fun createHeader() {
-        val brand = TextView(context).apply {
+        brandTitle = TextView(context).apply {
             text = NexulaTheme.BRAND_NAME
             textSize = 25f
             letterSpacing = 0.16f
@@ -61,8 +63,8 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER
         }
 
-        val subtitle = TextView(context).apply {
-            text = "J.A.R.V.I.S. LIVE VOICE INTERFACE"
+        subtitleText = TextView(context).apply {
+            text = "LIVE VOICE INTERFACE"
             textSize = 10f
             letterSpacing = 0.12f
             setTextColor(muted)
@@ -106,8 +108,15 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     fun setAvatar(avatar: ai.nexola.jarvis.Avatar) {
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
         if (::coreCaption.isInitialized) {
-            coreCaption.text = "${avatar.displayName.uppercase()} CORE"
+            coreCaption.text = "${avatar.displayName.uppercase()} ARC REACTOR"
             coreCaption.setTextColor(avatar.baseColor)
+        }
+        if (::brandTitle.isInitialized) {
+            brandTitle.text = avatar.displayName.uppercase()
+            brandTitle.setTextColor(avatar.baseColor)
+        }
+        if (::subtitleText.isInitialized) {
+            subtitleText.text = "${avatar.displayName.uppercase()} — LIVE VOICE"
         }
     }
 
@@ -179,11 +188,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             }
         )
 
-        addTranscript(
-            "NEXULA",
-            "Welcome Sir, Nexula is online.",
-            false
-        )
+        // Transcript starts empty; the selected avatar greets when Live Voice begins.
     }
 
     private fun createControls() {
