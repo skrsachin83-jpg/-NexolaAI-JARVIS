@@ -705,6 +705,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (wakeConversation || voiceSession) {
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+        }
+
         try {
             val intent = Intent(
                 RecognizerIntent.ACTION_RECOGNIZE_SPEECH
@@ -913,6 +917,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                         if (listenAfterSpeech) {
                             listenAfterSpeech = false
+                            if (wakeConversation || voiceSession) {
+                                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+                            }
                             startSpeech()
                         } else {
                             finishConversationCycle()
