@@ -22,6 +22,8 @@ import android.hardware.camera2.CameraManager
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -1294,13 +1296,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             result == TextToSpeech.LANG_MISSING_DATA ||
             result == TextToSpeech.LANG_NOT_SUPPORTED
         ) Locale.getDefault().language else language.language
+        val preferredVoiceName = prefs.getString("tts_voice_name", null)
+        val preferredVoice = tts?.voices?.firstOrNull {
+            it.name == preferredVoiceName && it.locale.language == desiredLanguage
+        }
         val maleVoice = tts?.voices
             ?.filter { it.locale.language == desiredLanguage }
             ?.firstOrNull {
                 val voiceName = it.name.lowercase(Locale.ROOT)
                 voiceName.contains("male") && !voiceName.contains("female")
             }
-        if (maleVoice != null) tts?.voice = maleVoice
+        when {
+            preferredVoice != null -> tts?.voice = preferredVoice
+            maleVoice != null -> tts?.voice = maleVoice
+        }
 
         if (wakeEnabled &&
             WakeWordService.state != WakeWordService.STATE_OFF &&
@@ -1699,12 +1708,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val rateLabel = TextView(this)
         val rate = SeekBar(this).apply {
             max = 15
-            progress = ((prefs.getFloat("tts_rate", 0.95f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
+            progress = ((prefs.getFloat("tts_rate", 0.92f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
         }
         val pitchLabel = TextView(this)
         val pitch = SeekBar(this).apply {
             max = 15
-            progress = ((prefs.getFloat("tts_pitch", 0.92f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
+            progress = ((prefs.getFloat("tts_pitch", 0.95f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
         }
         fun refreshLabels() {
             rateLabel.text = "Speech speed: " + String.format(Locale.US, "%.1f", 0.5f + rate.progress / 10f) + "x"
@@ -1738,6 +1747,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         panel.addView(TextView(this).apply { text = "Speech language"; textSize = 14f })
         panel.addView(group)
+
+        val installedVoices = (tts?.voices ?: emptySet()).sortedBy {
+            it.locale.displayName + " " + it.name
+        }
+        val voiceLabels = listOf("System default (automatic)") + installedVoices.map {
+            val network = if (it.isNetworkConnectionRequired) "Online" else "On-device"
+            "${it.locale.displayName} • ${it.name} • $network"
+        }
+        val voiceSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_item,
+                voiceLabels
+            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            val savedVoice = prefs.getString("tts_voice_name", null)
+            val savedIndex = installedVoices.indexOfFirst { it.name == savedVoice }
+            setSelection(if (savedIndex >= 0) savedIndex + 1 else 0)
+        }
+        panel.addView(TextView(this).apply {
+            text = "Installed voice (male/female labels depend on your Android TTS engine)"
+            textSize = 14f
+        })
+        panel.addView(voiceSpinner)
         AlertDialog.Builder(this)
             .setTitle("Voice Settings")
             .setView(panel)
@@ -1749,7 +1781,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .putFloat("tts_pitch", 0.5f + pitch.progress / 10f)
                     .putString("tts_language_mode", keys[selectedIndex])
                     .apply()
-                showToast("Voice preferences सेव कर दी गई हैं।")
+                val selectedVoiceIndex = voiceSpinner.selectedItemPosition
+                if (selectedVoiceIndex <= 0) {
+                    prefs.edit().remove("tts_voice_name").apply()
+                } else {
+                    val selectedVoice = installedVoices.getOrNull(selectedVoiceIndex - 1)
+                    if (selectedVoice != null) {
+                        prefs.edit().putString("tts_voice_name", selectedVoice.name).apply()
+                    }
+                }
+                showToast("Voice preferences सेव हो गई हैं। अगली speech में चुनी हुई voice इस्तेमाल होगी।")
             }
             .show()
     }
