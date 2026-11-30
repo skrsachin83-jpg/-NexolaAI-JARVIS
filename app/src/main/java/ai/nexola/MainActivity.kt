@@ -1058,7 +1058,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startupGreetingPending = false
             jarvis.onAppStart()
         }
-        }
     }
 
     // PHONE AND APP CONTROL
