@@ -21,6 +21,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.Button
 import android.widget.TextView
 import android.widget.Spinner
 import android.widget.ArrayAdapter
@@ -1341,6 +1342,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 override fun onDone(utteranceId: String?) {
                     runOnUiThread {
+                        if (utteranceId == "nexula_voice_preview") return@runOnUiThread
                         setReactorState(JarvisHUD.State.IDLE)
 
                         if (listenAfterSpeech) {
@@ -1355,6 +1357,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 @Deprecated("Deprecated by Android")
                 override fun onError(utteranceId: String?) {
                     runOnUiThread {
+                        if (utteranceId == "nexula_voice_preview") return@runOnUiThread
                         setReactorState(JarvisHUD.State.LISTENING)
                         if (listenAfterSpeech || voiceSession || wakeConversation) {
                             listenAfterSpeech = false
@@ -1777,6 +1780,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 14f
         })
         panel.addView(voiceSpinner)
+        panel.addView(Button(this).apply {
+            text = "PREVIEW SELECTED VOICE"
+            setOnClickListener {
+                val index = voiceSpinner.selectedItemPosition
+                val selectedVoice = installedVoices.getOrNull(index - 1)
+                if (selectedVoice != null) {
+                    tts?.setLanguage(selectedVoice.locale)
+                    tts?.voice = selectedVoice
+                }
+                val modeIndex = (group.checkedRadioButtonId - 2000).coerceIn(0, 2)
+                val sample = when (keys[modeIndex]) {
+                    "HI" -> "नमस्ते सर, मैं Nexula हूँ। मैं आपकी सहायता के लिए तैयार हूँ।"
+                    "EN" -> "Welcome Sir, Nexula is online. How may I assist you?"
+                    else -> "Welcome Sir, Nexula is online. नमस्ते सर, मैं आपकी सहायता के लिए तैयार हूँ।"
+                }
+                tts?.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "nexula_voice_preview")
+            }
+        })
         AlertDialog.Builder(this)
             .setTitle("Voice Settings")
             .setView(panel)
