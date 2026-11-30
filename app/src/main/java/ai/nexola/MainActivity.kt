@@ -347,6 +347,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
             if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
             showToast("Nexula Wake Word चालू है।")
+            if (!orbOverlay.canShow() && !prefs.getBoolean("ambient_orb_prompted", false)) {
+                prefs.edit().putBoolean("ambient_orb_prompted", true).apply()
+                AlertDialog.Builder(this)
+                    .setTitle("Floating Arc Reactor")
+                    .setMessage("दूसरी apps इस्तेमाल करते समय किनारे पर छोटा घूमता हुआ Orb दिखाने के लिए 'Display over other apps' अनुमति दें। यह Orb touch नहीं लेगा—आपके taps और swipes नीचे वाली app को ही मिलेंगे।")
+                    .setNegativeButton("अभी नहीं", null)
+                    .setPositiveButton("अनुमति दें") { _, _ ->
+                        try { startActivity(ai.nexola.jarvis.OrbOverlay.permissionIntent(this)) }
+                        catch (_: Exception) { showToast("Overlay Settings नहीं खुल सकीं।") }
+                    }
+                    .show()
+            }
         }
     }
 
