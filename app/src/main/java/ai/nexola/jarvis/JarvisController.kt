@@ -70,14 +70,9 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         }
 
     var avatar: Avatar
-        get() = try {
-            Avatar.valueOf(prefs.getString("avatar", Avatar.JARVIS.name) ?: Avatar.JARVIS.name)
-        } catch (e: Exception) {
-            Avatar.JARVIS
-        }
+        get() = PersonalityAvatarStore.avatar(app)
         set(v) {
-            prefs.edit().putString("avatar", v.name).apply()
-            OrbStateHolder.setAvatar(v)
+            PersonalityAvatarStore.setAvatar(app, v)
         }
 
     private val batteryRx = object : BroadcastReceiver() {
