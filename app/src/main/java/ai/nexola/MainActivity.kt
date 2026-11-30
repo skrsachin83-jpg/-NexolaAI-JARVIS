@@ -386,9 +386,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> "WAKE WORD OFF"
         }
 
-        if (state == WakeWordService.STATE_LISTENING && wakeEnabled && !activityResumed) {
+        if (state == WakeWordService.STATE_LISTENING && wakeEnabled) {
+            // The same selected avatar remains visible on Home/Live Voice and in the ambient overlay.
+            ai.nexola.jarvis.OrbStateHolder.setAvatar(selectedAvatar())
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-            if (orbOverlay.canShow()) orbOverlay.showAmbient()
+            if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
         }
 
         if (state == WakeWordService.STATE_OFF) {
@@ -410,7 +412,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showToast("Wake Word बंद कर दिया गया: " + WakeWordService.message)
         }
 
-        voiceView?.setVoiceStatus(message)
+        if (voiceSession && state == WakeWordService.STATE_PAUSED) {
+            voiceView?.setVoiceStatus("LIVE VOICE ACTIVE - BACKGROUND READY")
+        } else {
+            voiceView?.setVoiceStatus(message)
+        }
     }
 
     private fun onWakeDetected() {
