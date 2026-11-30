@@ -519,6 +519,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakeEnabled = true
         prefs.edit().putBoolean("wake_enabled", true).apply()
         val started = WakeWordService.start(this)
+        if (started && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            showToast("दूसरे ऐप के ऊपर Nexula Orb दिखाने के लिए Overlay अनुमति दें।")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                showToast("Settings में NexolaAI के लिए Appear on top अनुमति चालू करें।")
+            }
+        } else if (started) {
+            OverlayService.show(this)
+        }
         if (!started) {
             wakeEnabled = false
             prefs.edit().putBoolean("wake_enabled", false).apply()
@@ -1418,6 +1428,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (utteranceId == "nexula_voice_preview") return@runOnUiThread
                         setReactorState(JarvisHUD.State.IDLE)
 
+                        OverlayService.hide(this@MainActivity)
                         if (listenAfterSpeech) {
                             listenAfterSpeech = false
                             startSpeech()
@@ -2281,6 +2292,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             WakeWordService.start(this)
         }
         updateWakeStatus(WakeWordService.state)
+        if (wakeEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+            try { startService(Intent(this, OverlayService::class.java)) } catch (_: Exception) {}
+        }
+        OverlayService.hide(this)
         if ((pendingWakeActivation || prefs.getBoolean("pending_wake_activation", false)) && wakeEnabled) onWakeDetected()
     }
 
