@@ -25,7 +25,7 @@ class OrbOverlay(private val ctx: Context) {
 
     fun canShow(): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
 
-    /** Ambient mode: compact orb at the right edge, never a full-screen overlay. */
+    /** Ambient mode: compact orb at the screen center, never a full-screen overlay. */
     fun showAmbient() {
         main.post {
             hideTask?.let { main.removeCallbacks(it) }
@@ -33,7 +33,7 @@ class OrbOverlay(private val ctx: Context) {
             if (root != null || !canShow()) return@post
 
             val density = ctx.resources.displayMetrics.density
-            val side = (76f * density).toInt()
+            val side = (104f * density).toInt()
             val frame = FrameLayout(ctx)
             frame.setBackgroundColor(android.graphics.Color.TRANSPARENT)
             val orb = OrbView(ctx).apply { alpha = 0.78f; maxFps = 24 }
@@ -49,8 +49,8 @@ class OrbOverlay(private val ctx: Context) {
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-                x = (4f * density).toInt()
+                gravity = Gravity.CENTER
+                x = 0
                 y = 0
             }
             try {
