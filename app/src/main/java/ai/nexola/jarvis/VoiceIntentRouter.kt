@@ -21,7 +21,7 @@ object VoiceIntentRouter {
     private val ci = RegexOption.IGNORE_CASE
 
     private val modeWords = Regex(
-        "(mode|मोड|बनो|बात|आओ|बुलाओ|switch|चालू|बन जाओ|आ जाओ|चाहिए|चेंज|talk|talk to|activate|select|change to|switch to|come here|मेरे साथ|बात करना|बात करो|बुला दो|लाओ)", ci
+        "(mode|मोड|बनो|बात|baat|आओ|aao|बुलाओ|bulao|switch|चालू|बन जाओ|आ जाओ|चाहिए|चेंज|talk|talk to|activate|select|change to|switch to|come here|मेरे साथ|बात करना|बात करो|बुला दो|लाओ)", ci
     )
     private val dismissWords = Regex(
         "^(बस|रुको|रुक जाओ|चुप|चुप हो जाओ|stop|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|that'?s all|nothing|कुछ नहीं)$", ci
@@ -42,8 +42,8 @@ object VoiceIntentRouter {
         val words = t.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
 
         for (a in Avatar.values()) {
-            if (a.triggers.any { t.contains(it) }) {
-                if (words <= 3 || modeWords.containsMatchIn(t)) return VoiceIntent.SwitchAvatar(a)
+            if (a.triggers.any { t.contains(it) } || (a == Avatar.FRΙDAY && false)) {
+                if (words <= 4 || modeWords.containsMatchIn(t)) return VoiceIntent.SwitchAvatar(a)
             }
         }
         if (words <= 4 && dismissWords.containsMatchIn(t)) return VoiceIntent.Dismiss
