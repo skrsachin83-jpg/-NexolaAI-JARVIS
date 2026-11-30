@@ -496,8 +496,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     voiceView?.setAvatar(intent.avatar)
                     ai.nexola.jarvis.OrbStateHolder.requestBoot()
                     val confirmation = intent.avatar.bootLine
-                    chatView?.addMessage("Nexula", confirmation, false)
-                    voiceView?.addTranscript("Nexula", confirmation, false)
+                    chatView?.addMessage(intent.avatar.displayName, confirmation, false)
+                    voiceView?.addTranscript(intent.avatar.displayName, confirmation, false)
                     speakText(confirmation)
                     showToast("${intent.avatar.displayName} Avatar सक्रिय है।")
                     return
@@ -601,8 +601,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun finishLocalReply(message: String, reply: String) {
         smartCore.saveTurn(message, reply)
 
-        chatView?.addMessage("Nexula", reply, false)
-        voiceView?.addTranscript("Nexula", reply, false)
+        val speakerName = selectedAvatar().displayName
+        chatView?.addMessage(speakerName, reply, false)
+        voiceView?.addTranscript(speakerName, reply, false)
 
         speakText(reply)
     }
