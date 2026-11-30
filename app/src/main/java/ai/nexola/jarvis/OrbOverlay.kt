@@ -33,14 +33,14 @@ class OrbOverlay(private val ctx: Context) {
             if (root != null || !canShow()) return@post
 
             val density = ctx.resources.displayMetrics.density
-            val side = (116f * density).toInt()
+            val side = (108f * density).toInt()
             val frame = FrameLayout(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
             }
             val orb = OrbView(ctx).apply {
-                alpha = 0.54f
+                alpha = 0.50f
                 maxFps = 24
-                animationSpeed = 0.48f
+                animationSpeed = 0.42f
             }
             frame.addView(orb, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
 
