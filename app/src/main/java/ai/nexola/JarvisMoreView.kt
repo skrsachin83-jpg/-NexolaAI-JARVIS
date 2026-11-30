@@ -105,6 +105,15 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "WEATHER LOCATION",
             "Set the city used by the free Open-Meteo weather service", "WEATHER_LOCATION")
 
+        addOption(list, "CHARGING DESK MODE",
+            "Full-screen clock, NIGHT reactor, weather and battery while charging", "CHARGING_DESK")
+
+        addOption(list, "SHAKE TO WAKE",
+            "Two firm shakes within 1.2 seconds activate Nexula; requires Wake Word ON", "SHAKE_WAKE")
+
+        addOption(list, "SHAKE SENSITIVITY",
+            "Adjust how firmly the phone must be shaken", "SHAKE_SENSITIVITY")
+
         addOption(list, "RECOGNITION START SOUND",
             "Understand the Android speech-recognition beep and voice options", "SOUND_SETTINGS")
 
