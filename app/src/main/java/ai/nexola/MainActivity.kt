@@ -967,7 +967,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val a = reply.lowercase(Locale.ROOT)
         val actionIntent = listOf("open", "खोल", "बना", "save", "सेव", "set", "remind", "याद", "schedule", "भेज")
             .any { q.contains(it) }
-        val completed = listOf("कर दिया", "खोल दिया", "बना दिया", "सेव कर", "saved", "created", "completed", "scheduled", "done", "successfully", "हो गया")
+        val completed = listOf("कर दिया", "खोल दिया", "बना दिया", "सेव कर", "saved", "created", "completed", "scheduled", "done", "successfully", "opened", "started", "हो गया")
             .any { a.contains(it) }
         return actionIntent && completed
     }
