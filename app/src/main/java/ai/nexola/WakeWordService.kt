@@ -216,6 +216,9 @@ class WakeWordService : Service() {
     // ---------------------------------------------------------------- commands
 
     private fun handleStartPaused() {
+        // Live Voice owns the speech recognizer/TTS microphone path; make sure a
+        // previously running keyword AudioRecord is fully released first.
+        stopDetector()
         createChannel()
         if (!foregroundActive) {
             try {
