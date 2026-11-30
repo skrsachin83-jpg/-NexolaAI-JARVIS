@@ -14,6 +14,13 @@ import android.graphics.drawable.Icon
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.SystemClock
+import kotlin.math.abs
+import kotlin.math.sqrt
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -46,12 +53,14 @@ class WakeWordService : Service() {
         const val ACTION_STOP = "ai.nexola.action.WAKE_STOP"
         const val ACTION_PAUSE = "ai.nexola.action.WAKE_PAUSE"
         const val ACTION_RESUME = "ai.nexola.action.WAKE_RESUME"
+        const val ACTION_SHAKE_CONFIG = "ai.nexola.action.SHAKE_CONFIG"
 
         const val BROADCAST_STATE = "ai.nexola.broadcast.WAKE_STATE"
         const val BROADCAST_WAKE = "ai.nexola.broadcast.WAKE_DETECTED"
         const val EXTRA_STATE = "state"
         const val EXTRA_MESSAGE = "message"
         const val EXTRA_PROB = "prob"
+        const val EXTRA_TRIGGER = "trigger"
 
         const val STATE_OFF = "OFF"
         const val STATE_LOADING = "LOADING"
@@ -126,6 +135,13 @@ class WakeWordService : Service() {
         /** Start listening for the wake word again after a conversation. */
         fun resume(ctx: Context) = sendAction(ctx, ACTION_RESUME)
 
+        /** Apply the user's shake-wake preference without restarting the microphone service. */
+        fun configureShakeWake(ctx: Context, enabled: Boolean) {
+            if (!isActive()) return
+            try { ctx.startService(Intent(ctx, WakeWordService::class.java).setAction(ACTION_SHAKE_CONFIG)) }
+            catch (e: Exception) { Log.w(TAG, "shake config failed", e) }
+        }
+
         private fun sendAction(ctx: Context, action: String) {
             if (!isActive()) return
             try {
@@ -144,6 +160,39 @@ class WakeWordService : Service() {
     private var scorer: WakeScorer? = null
     private var config: WakeConfig? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var sensorManager: SensorManager? = null
+    private var shakeSensor: Sensor? = null
+    private var shakeSensorRegistered = false
+    private var firstShakeAtMs = 0L
+    private var lastShakePeakAtMs = 0L
+    private val wakeDispatching = AtomicBoolean(false)
+
+    private val shakeListener = object : SensorEventListener {
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        override fun onSensorChanged(event: SensorEvent) {
+            if (!getSharedPreferences("nexolaai", Context.MODE_PRIVATE).getBoolean("shake_wake_enabled", false)) return
+            if (state != STATE_LISTENING || event.values.size < 3) return
+            val x = event.values[0]
+            val y = event.values[1]
+            val z = event.values[2]
+            val magnitude = sqrt(x * x + y * y + z * z)
+            val force = if (event.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) magnitude
+                else abs(magnitude - SensorManager.GRAVITY_EARTH)
+            val level = getSharedPreferences("nexolaai", Context.MODE_PRIVATE).getInt("shake_sensitivity", 3).coerceIn(1, 5)
+            val threshold = 2.0f + (level - 1) * 0.8f
+            val now = SystemClock.elapsedRealtime()
+            if (firstShakeAtMs > 0L && now - firstShakeAtMs > 1200L) firstShakeAtMs = 0L
+            if (force >= threshold && now - lastShakePeakAtMs >= 450L) {
+                lastShakePeakAtMs = now
+                if (firstShakeAtMs > 0L && now - firstShakeAtMs <= 1200L) {
+                    firstShakeAtMs = 0L
+                    dispatchWake("shake", 1.0f)
+                } else {
+                    firstShakeAtMs = now
+                }
+            }
+        }
+    }
 
     @Volatile
     private var foregroundActive = false
@@ -158,6 +207,7 @@ class WakeWordService : Service() {
             }
             ACTION_PAUSE -> pauseDetector("Paused")
             ACTION_RESUME -> resumeDetector()
+            ACTION_SHAKE_CONFIG -> updateShakeSensorRegistration()
             else -> handleStart()
         }
         return START_STICKY
@@ -165,6 +215,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         stopDetector()
+        unregisterShakeSensor()
         releaseWakeLock()
         synchronized(modelLock) {
             try {
@@ -203,6 +254,7 @@ class WakeWordService : Service() {
         }
         acquireWakeLock()
         startDetector()
+        updateShakeSensorRegistration()
     }
 
     private fun pauseDetector(text: String) {
@@ -220,8 +272,11 @@ class WakeWordService : Service() {
             stopSelf()
             return
         }
+        wakeDispatching.set(false)
+        firstShakeAtMs = 0L
         acquireWakeLock()
         startDetector()
+        updateShakeSensorRegistration()
     }
 
     private fun shutdown() {
