@@ -1200,14 +1200,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts?.setSpeechRate((prefs.getFloat("tts_rate", 1f) * avatarVoice.speechRate).coerceIn(0.5f, 2f))
         tts?.setPitch((prefs.getFloat("tts_pitch", 1f) * avatarVoice.speechPitch).coerceIn(0.5f, 2f))
 
-        val result = tts?.setLanguage(language)
-
-        if (
-            result == TextToSpeech.LANG_MISSING_DATA ||
-            result == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-            tts?.setLanguage(Locale.getDefault())
+        val engine = tts ?: run {
+            finishConversationCycle()
+            return
         }
+
+        // Resolve the requested language first, then select the best installed voice for it.
+        // Reapply the avatar's rate and pitch AFTER voice selection: Android TTS engines can
+        // reset synthesis parameters when the language/voice changes between utterances.
+        val languageResult = engine.setLanguage(language)
+        val effectiveLanguage = if (
+            languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            val fallback = Locale.getDefault()
+            engine.setLanguage(fallback)
+            fallback
+        } else {
+            language
+        }
+
+        try {
+            val preferredVoice = engine.voices
+                ?.asSequence()
+                ?.filter { it.locale.language.equals(effectiveLanguage.language, ignoreCase = true) }
+                ?.filter { !it.isNetworkConnectionRequired }
+                ?.maxByOrNull { it.quality }
+            if (preferredVoice != null) engine.voice = preferredVoice
+        } catch (_: Exception) {
+            // Keep the Android engine's currently selected voice if voice enumeration fails.
+        }
+
+        engine.setSpeechRate(
+            (prefs.getFloat("tts_rate", 1f) * avatarVoice.speechRate).coerceIn(0.5f, 2f)
+        )
+        engine.setPitch(
+            (prefs.getFloat("tts_pitch", 1f) * avatarVoice.speechPitch).coerceIn(0.5f, 2f)
+        )
 
         if (wakeEnabled &&
             WakeWordService.state != WakeWordService.STATE_OFF &&
@@ -1224,12 +1253,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("${avatarVoice.displayName.uppercase()} SPEAKING")
 
-        tts?.speak(
+        val speakResult = engine.speak(
             cleanText,
             TextToSpeech.QUEUE_FLUSH,
             null,
             "nexula_reply"
         )
+        if (speakResult == TextToSpeech.ERROR) {
+            ttsSpeaking = false
+            listenAfterSpeech = false
+            voiceView?.setVoiceStatus("VOICE OUTPUT ERROR")
+            finishConversationCycle()
+        }
         // Start recognition only after TTS completes; simultaneous TTS/mic capture
         // caused echo, poor recognition and repeated system tones.
     }
