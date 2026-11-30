@@ -376,6 +376,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (orbOverlay.canShow()) orbOverlay.showAmbient()
         }
 
+        if (state == WakeWordService.STATE_OFF) {
+            wakeEnabled = false
+            wakeConversation = false
+            prefs.edit().putBoolean("wake_enabled", false).apply()
+            homeView?.setWakeWordEnabled(false)
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+            orbOverlay.hide(0)
+        }
+
         if (state == WakeWordService.STATE_ERROR) {
             wakeEnabled = false
             orbOverlay.hide(0)
