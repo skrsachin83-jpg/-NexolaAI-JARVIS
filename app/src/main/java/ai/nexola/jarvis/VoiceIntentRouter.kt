@@ -14,16 +14,12 @@ sealed class VoiceIntent {
     data class Chat(val text: String) : VoiceIntent()
 }
 
-/**
- * Turns what the user said (Hindi, Hinglish or English) into an action, with no buttons.
- * Anything that is not recognised goes to the AI as normal chat.
- */
+/** Routes Hindi, Hinglish and English commands. Avatar names are matched before generic chat. */
 object VoiceIntentRouter {
-
     private val ci = RegexOption.IGNORE_CASE
 
-    private val modeWords = Regex(
-        "(mode|मोड|बनो|बात|baat|आओ|aao|बुलाओ|bulao|switch|चालू|बन जाओ|आ जाओ|चाहिए|चेंज|talk|talk to|activate|select|change to|switch to|come here|मेरे साथ|बात करना|बात करो|बुला दो|लाओ|बोल रहा|बोल रही|मैं हूँ|मैं हूं|i am|this is)", ci
+    private val activationWords = Regex(
+        "(mode|मोड|बनो|बात|baat|आओ|aao|बुलाओ|bulao|switch|चालू|बन जाओ|आ जाओ|चाहिए|चेंज|talk|activate|select|change to|switch to|come here|मेरे साथ|बात करना|बात करो|बात करनी है|बात करना है|बुला दो|लाओ|बोल|बोलो|बोल रहा|बोल रही|मैं हूँ|मैं हूं|i am|this is|करनी है|करना है)", ci
     )
     private val silenceWords = Regex(
         "(चुप हो जाओ|चुप हो जाए|चुप रहो|चुप|खामोश|शांत हो जाओ|बोलना बंद करो|बोलना बंद|बोलना रोक दो|stop talking|be quiet|mute|quiet)", ci
@@ -32,28 +28,47 @@ object VoiceIntentRouter {
         "(बातचीत बंद करो|बातचीत बंद|बात बंद करो|लाइव वॉइस बंद करो|लाइव वॉइस बंद|live voice बंद|voice बंद करो|बंद हो जाओ|बंद हो जाए|बंद कर दो|बंद करो|रुक जाओ|रुको|stop listening|stop voice|end session|end conversation|turn off live voice)", ci
     )
     private val dismissWords = Regex(
-        "^(बस|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|that'?s all|nothing|कुछ नहीं)$", ci
+        "^(बस|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|that's all|nothing|कुछ नहीं)$", ci
     )
     private val system = Regex(
         "(सिस्टम चेक|system check|डायग्नोस्टिक|diagnostic|बैटरी कितनी|स्टोरेज कितना|फ़ोन का हाल|फोन का हाल|फोन कैसा है|फ़ोन कैसा है)", ci
     )
-    private val weather = Regex(
-        "(मौसम|weather|तापमान|temperature|बारिश होगी|कितनी गर्मी|कितनी ठंड)", ci
-    )
+    private val weather = Regex("(मौसम|weather|तापमान|temperature|बारिश होगी|कितनी गर्मी|कितनी ठंड)", ci)
     private val news = Regex("(खबर|खबरें|न्यूज़|न्यूज|news|समाचार|headlines)", ci)
-    private val time = Regex(
-        "(कितने बजे|टाइम क्या|समय क्या|समय बताओ|टाइम बताओ|what('?s| is) the time|what time|आज की तारीख|आज कौन सा दिन|date today)", ci
-    )
+    private val time = Regex("(कितने बजे|टाइम क्या|समय क्या|समय बताओ|टाइम बताओ|what('?s| is) the time|what time|आज की तारीख|आज कौन सा दिन|date today)", ci)
+
+    private fun normalize(value: String): String =
+        value.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    private fun containsAlias(text: String, alias: String): Boolean {
+        val key = normalize(alias)
+        if (key.isEmpty()) return false
+        if (key.all { it.code < 128 }) {
+            return Regex("(^|\\s)" + Regex.escape(key) + "($|\\s)", ci).containsMatchIn(text)
+        }
+        return text.contains(key)
+    }
 
     fun route(raw: String): VoiceIntent {
-        val t = raw.lowercase(Locale.ROOT).trim().trimEnd('.', '?', '!', '।')
-        val words = t.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
+        val t = normalize(raw)
+        if (t.isEmpty()) return VoiceIntent.Chat(raw.trim())
 
-        for (a in Avatar.values()) {
-            if (a.triggers.any { t.contains(it) }) {
-                if (words <= 3 || modeWords.containsMatchIn(t)) return VoiceIntent.SwitchAvatar(a)
-            }
+        val words = t.split(Regex("\\s+")).size
+        // Longest aliases first, then the exact spoken name / natural activation phrase.
+        val matches = Avatar.values().mapNotNull { avatar ->
+            val alias = avatar.triggers.sortedByDescending { normalize(it).length }
+                .firstOrNull { containsAlias(t, it) }
+            if (alias == null) null else avatar to alias
+        }.sortedByDescending { normalize(it.second).length }
+
+        val avatarMatch = matches.firstOrNull()
+        if (avatarMatch != null && (words <= 4 || activationWords.containsMatchIn(t))) {
+            return VoiceIntent.SwitchAvatar(avatarMatch.first)
         }
+
         if (silenceWords.containsMatchIn(t)) return VoiceIntent.Silence
         if (endSessionWords.containsMatchIn(t)) return VoiceIntent.EndSession
         if (words <= 4 && dismissWords.containsMatchIn(t)) return VoiceIntent.Dismiss

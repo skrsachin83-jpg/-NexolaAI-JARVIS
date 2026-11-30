@@ -73,6 +73,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var toolsView: JarvisToolsView? = null
     private var moreView: JarvisMoreView? = null
 
+    private var temporaryAvatar: ai.nexola.jarvis.Avatar? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
@@ -490,7 +491,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (allowLocalCommands) {
             when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message)) {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
-                    prefs.edit().putString("selected_avatar", intent.avatar.name).apply()
+                    temporaryAvatar = intent.avatar
                     ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar)
                     homeView?.setAvatar(intent.avatar)
                     voiceView?.setAvatar(intent.avatar)
@@ -614,6 +615,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun finishConversationCycle() {
+        restoreDefaultAvatarAfterTask()
         val endingWakeCycle = wakeConversation || resumeWakeAfterSpeech
         if (endingWakeCycle) {
             ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
@@ -641,8 +643,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // CLOUD WORKER
 
     private fun selectedAvatar(): ai.nexola.jarvis.Avatar {
+        temporaryAvatar?.let { return it }
         val saved = prefs.getString("selected_avatar", "JARVIS") ?: "JARVIS"
         return try { ai.nexola.jarvis.Avatar.valueOf(saved) } catch (_: Exception) { ai.nexola.jarvis.Avatar.JARVIS }
+    }
+
+    /** Spoken avatar selection is task-scoped; restore the user's default persona afterwards. */
+    private fun restoreDefaultAvatarAfterTask() {
+        if (temporaryAvatar == null) return
+        temporaryAvatar = null
+        val avatar = selectedAvatar()
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+        homeView?.setAvatar(avatar)
+        voiceView?.setAvatar(avatar)
     }
 
     private fun getPersonalityInstruction(): String {
@@ -796,6 +809,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun stopVoiceSession() {
+        restoreDefaultAvatarAfterTask()
         voiceSession = false
         wakeConversation = false
         resumeWakeAfterSpeech = false

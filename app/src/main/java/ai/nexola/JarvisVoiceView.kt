@@ -93,7 +93,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private fun createVoiceCore() {
         // Shared avatar-aware reactor, matching Home, ambient and lock-screen visuals.
         val reactor = ai.nexola.jarvis.OrbView(context).apply { maxFps = 30 }
-        addView(reactor, LinearLayout.LayoutParams(dp(204), dp(204)).apply { bottomMargin = dp(8) })
+        addView(reactor, LinearLayout.LayoutParams(dp(250), dp(250)).apply { bottomMargin = dp(8) })
         coreCaption = TextView(context).apply {
             text = "JARVIS CORE"
             textSize = 10f

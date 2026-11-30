@@ -69,7 +69,7 @@ enum class Avatar(
         address = "बॉस",
         bootLine = "मैं Friday हूँ, बॉस। आपकी मदद के लिए तैयार हूँ!",
         wakeLines = listOf("Friday सुन रही है, बॉस। बोलो!", "जी बॉस, Friday आपकी क्या मदद करे?", "Friday हाज़िर है, बॉस!"),
-        triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै", "फ्राइडेय", "प्राइड", "प्राइडे", "एडिट", "फ्राइ"),
+        triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै", "फ्राइडेय", "प्राइड", "प्राइडे", "फ्राइ"),
         personalityPrompt =
             "You are Friday, a friendly, playful, upbeat AI assistant. Call the user \"बॉस\". Warm tone, light teasing. $TAG_RULE",
         speechRate = 1.12f,
