@@ -452,6 +452,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun setReactorState(state: JarvisHUD.State) {
         homeView?.setHudState(state)
         voiceView?.setHudState(state)
+
+        val orbState = when (state) {
+            JarvisHUD.State.THINKING -> OrbView.OrbState.THINKING
+            JarvisHUD.State.SPEAKING -> OrbView.OrbState.SPEAKING
+            JarvisHUD.State.LISTENING,
+            JarvisHUD.State.IDLE -> OrbView.OrbState.LISTENING
+        }
+        val ready = state == JarvisHUD.State.IDLE &&
+            !(wakeEnabled && WakeWordService.state == WakeWordService.STATE_LISTENING)
+        chatView?.setOrbState(orbState, ready)
     }
 
     // WAKE WORD
@@ -539,6 +549,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         voiceView?.setVoiceStatus(message)
+
+        if (state == WakeWordService.STATE_LISTENING &&
+            !isSending && !voiceSession && !wakeConversation
+        ) {
+            setReactorState(JarvisHUD.State.LISTENING)
+        } else if (state == WakeWordService.STATE_OFF &&
+            !isSending && !voiceSession && !wakeConversation
+        ) {
+            chatView?.setOrbState(OrbView.OrbState.LISTENING, true)
+        }
     }
 
     private fun onWakeDetected() {
@@ -1027,6 +1047,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         homeView?.setAudioLevel(level)
                         voiceView?.setAudioLevel(level)
+                        chatView?.setOrbLevel(level)
                     }
                 }
                 override fun onBufferReceived(buffer: ByteArray?) {}
@@ -1036,6 +1057,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         homeView?.setAudioLevel(0f)
                         voiceView?.setAudioLevel(0f)
+                        chatView?.setOrbLevel(0f)
                         voiceView?.setVoiceStatus("PROCESSING VOICE")
                         setReactorState(JarvisHUD.State.THINKING)
                     }
