@@ -1125,12 +1125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         voiceView?.setListening(false)
                         val phrase = words?.firstOrNull()?.trim().orEmpty()
                         if (stopResumePending) {
-                            stopResumePending = false
-                            voiceSession = false
-                            wakeConversation = true
-                            resumeWakeAfterSpeech = true
-                            listenAfterSpeech = false
-                            startSpeech()
+                            resumeListeningAfterStopCommand()
                             return@runOnUiThread
                         }
                         if (tts?.isSpeaking == true) {
@@ -1141,8 +1136,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 setReactorState(JarvisHUD.State.LISTENING)
                                 wakeConversation = true
                                 resumeWakeAfterSpeech = true
-                                listenAfterSpeech = true
-                                startSpeech()
+                                listenAfterSpeech = false
                             } else {
                                 // Ignore recognition of Nexula's own voice and keep the interrupt listener alive.
                                 wakeConversation = true
@@ -1222,6 +1216,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+
+    private fun resumeListeningAfterStopCommand() {
+        if (!stopResumePending) return
+        stopResumePending = false
+        voiceSession = false
+        wakeConversation = true
+        resumeWakeAfterSpeech = true
+        listenAfterSpeech = false
+        startSpeech()
+    }
 
     private fun isStopSpeechCommand(value: String): Boolean {
         val text = value.lowercase(Locale.ROOT).replace(",", "").replace(".", "").trim()
@@ -1498,11 +1503,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                         OverlayService.hide(this@MainActivity)
                         if (stopResumePending) {
-                            stopResumePending = false
-                            wakeConversation = true
-                            resumeWakeAfterSpeech = true
-                            listenAfterSpeech = false
-                            startSpeech()
+                            resumeListeningAfterStopCommand()
                         } else if (listenAfterSpeech) {
                             listenAfterSpeech = false
                             startSpeech()
