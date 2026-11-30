@@ -25,7 +25,7 @@ class OrbOverlay(private val ctx: Context) {
 
     fun canShow(): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
 
-    /** Centered, low-opacity ambient orb; the original Arc Reactor artwork is untouched. */
+    /** Centered 108dp ambient orb, low-opacity and slowed; original Arc Reactor artwork is untouched. */
     fun showAmbient() {
         main.post {
             hideTask?.let { main.removeCallbacks(it) }
