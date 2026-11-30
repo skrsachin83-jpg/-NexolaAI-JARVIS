@@ -205,10 +205,13 @@ class OrbView @JvmOverloads constructor(
         )
     }
 
-    private fun moodColorWithAlpha(alpha: Int): Int = Color.argb(
-        (alpha * frameGlow).toInt().coerceIn(0, 255),
-        Color.red(frameMoodColor), Color.green(frameMoodColor), Color.blue(frameMoodColor)
-    )
+    private fun moodColorWithAlpha(alpha: Int): Int {
+        val voiceGlow = (frameGlow + smoothedLevel * 0.38f).coerceIn(0f, 1.5f)
+        return Color.argb(
+            (alpha * voiceGlow).toInt().coerceIn(0, 255),
+            Color.red(frameMoodColor), Color.green(frameMoodColor), Color.blue(frameMoodColor)
+        )
+    }
 
     private fun bootStageAlpha(progress: Float, start: Float, end: Float): Int {
         val amount = ((progress - start) / (end - start)).coerceIn(0f, 1f)
@@ -496,7 +499,12 @@ class OrbView @JvmOverloads constructor(
             .coerceIn(0f, 0.65f)
         val voiceScale = 1f + (0.018f + voiceAmount * 0.045f) *
             sin(animationSeconds * 5.3f)
-        val coreScale = calmScale + (voiceScale - calmScale) * speakingWeight
+        val voiceReactiveWeight = if (speakingWeight > 0.1f) {
+            speakingWeight
+        } else {
+            smoothedLevel.coerceIn(0f, 1f)
+        }
+        val coreScale = calmScale + (voiceScale - calmScale) * voiceReactiveWeight
 
         paint.style = Paint.Style.FILL
         paint.pathEffect = null
