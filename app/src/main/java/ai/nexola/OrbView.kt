@@ -416,7 +416,7 @@ class OrbView @JvmOverloads constructor(
         paint.strokeWidth = 1.5f
         paint.color = moodColorWithAlpha(220)
         canvas.drawCircle(0f, 0f, 81.5f, paint)
-        paint.color = Color.argb(190, 56, 214, 245)
+        paint.color = moodColorWithAlpha(190)
         canvas.drawCircle(0f, 0f, 111f, paint)
 
         paint.strokeWidth = 0.8f
