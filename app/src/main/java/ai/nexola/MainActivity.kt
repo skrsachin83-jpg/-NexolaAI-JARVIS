@@ -547,12 +547,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceView?.setListening(true)
         voiceView?.setVoiceStatus("NEXULA ACTIVATED — READY FOR YOU")
         setReactorState(JarvisHUD.State.SPEAKING)
+        val wakeGreeting = "Welcome Sir, Nexula is online. बोलिए सर, मैं आपके लिए क्या कर सकता हूँ?"
         voiceView?.addTranscript(
             "Nexula",
-            "Welcome Sir, Nexula is online.",
+            wakeGreeting,
             false
         )
-        speakText("Welcome Sir, Nexula is online.")
+        speakText(wakeGreeting)
     }
 
     // CHAT
@@ -1201,17 +1202,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "EN" -> Locale.US
             else -> localeForText(cleanText)
         }
-        tts?.setSpeechRate(prefs.getFloat("tts_rate", 0.95f).coerceIn(0.5f, 2f))
-        tts?.setPitch(prefs.getFloat("tts_pitch", 0.92f).coerceIn(0.5f, 2f))
+        // JARVIS-style delivery: measured pace and a deeper default pitch.
+        // Actual voice availability depends on the speech engine installed on the device.
+        tts?.setSpeechRate(prefs.getFloat("tts_rate", 0.90f).coerceIn(0.5f, 2f))
+        tts?.setPitch(prefs.getFloat("tts_pitch", 0.84f).coerceIn(0.5f, 2f))
 
-        val result = tts?.setLanguage(language)
-
+        var result = tts?.setLanguage(language)
         if (
             result == TextToSpeech.LANG_MISSING_DATA ||
             result == TextToSpeech.LANG_NOT_SUPPORTED
         ) {
-            tts?.setLanguage(Locale.getDefault())
+            result = tts?.setLanguage(Locale.getDefault())
         }
+
+        // Prefer an installed voice explicitly labelled male, if the engine exposes one.
+        val desiredLanguage = if (
+            result == TextToSpeech.LANG_MISSING_DATA ||
+            result == TextToSpeech.LANG_NOT_SUPPORTED
+        ) Locale.getDefault().language else language.language
+        val maleVoice = tts?.voices
+            ?.filter { it.locale.language == desiredLanguage }
+            ?.firstOrNull {
+                val voiceName = it.name.lowercase(Locale.ROOT)
+                voiceName.contains("male") && !voiceName.contains("female")
+            }
+        if (maleVoice != null) tts?.voice = maleVoice
 
         if (wakeEnabled &&
             WakeWordService.state != WakeWordService.STATE_OFF &&
@@ -1278,8 +1293,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 result != TextToSpeech.LANG_MISSING_DATA &&
                 result != TextToSpeech.LANG_NOT_SUPPORTED
 
-            tts?.setSpeechRate(0.95f)
-            tts?.setPitch(0.92f)
+            tts?.setSpeechRate(0.90f)
+            tts?.setPitch(0.84f)
 
             configureTtsListener()
             if (startupGreetingPending) {
