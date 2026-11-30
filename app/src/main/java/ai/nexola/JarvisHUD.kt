@@ -77,11 +77,12 @@ class JarvisHUD @JvmOverloads constructor(
 
         val pulse = (sin(elapsed * 2.2f) + 1f) / 2f
 
+        // A calm, premium holographic reactor: slow orbital motion, never a fast spinner.
         val rotationSpeed = when (currentState) {
-            State.IDLE -> 12f
-            State.LISTENING -> 38f
-            State.THINKING -> 75f
-            State.SPEAKING -> 28f
+            State.IDLE -> 2.5f
+            State.LISTENING -> 6f
+            State.THINKING -> 10f
+            State.SPEAKING -> 4f
         }
 
         val rotation = elapsed * rotationSpeed
@@ -211,9 +212,10 @@ class JarvisHUD @JvmOverloads constructor(
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(1.4f)
 
-        for (i in 0 until 72) {
+        // Fewer, cleaner calibration marks with only a subtle drift.
+        for (i in 0 until 48) {
             val angle = Math.toRadians(
-                (i * 5f + rotation * 0.35f).toDouble()
+                (i * 7.5f + rotation * 0.12f).toDouble()
             )
 
             val outer = radius * 0.98f
