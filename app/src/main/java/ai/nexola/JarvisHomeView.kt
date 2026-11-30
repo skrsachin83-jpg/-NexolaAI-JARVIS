@@ -28,7 +28,8 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     private val muted = Color.rgb(139, 177, 202)
     private val panelColor = Color.rgb(15, 35, 58)
 
-    private val hud = JarvisHUD(context)
+    private val hud = OrbView(context)
+    private lateinit var orbStatusText: TextView
     private val wakeSwitch = Switch(context)
     private lateinit var systemStatus: TextView
 
@@ -86,7 +87,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             setPadding(0, dp(12), 0, dp(8))
         }
 
-        hud.setState(JarvisHUD.State.IDLE)
+        hud.setState(OrbView.OrbState.LISTENING)
         hud.isClickable = true
         hud.contentDescription = "Nexula live voice reactor. Tap to start speaking."
         hud.setOnClickListener { listener?.onCoreTapped() }
@@ -95,6 +96,17 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             hud,
             LinearLayout.LayoutParams(dp(230), dp(230))
         )
+
+        orbStatusText = TextView(context).apply {
+            text = "तैयार हूँ"
+            textSize = 12f
+            letterSpacing = 0.06f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cyan)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(1), 0, dp(6))
+        }
+        container.addView(orbStatusText, match())
 
         val label = TextView(context).apply {
             text = "NEXULA CORE"
@@ -260,11 +272,23 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     }
 
     fun setHudState(state: JarvisHUD.State) {
-        hud.setState(state)
+        val orbState = when (state) {
+            JarvisHUD.State.THINKING -> OrbView.OrbState.THINKING
+            JarvisHUD.State.SPEAKING -> OrbView.OrbState.SPEAKING
+            JarvisHUD.State.LISTENING,
+            JarvisHUD.State.IDLE -> OrbView.OrbState.LISTENING
+        }
+        hud.setState(orbState)
+        orbStatusText.text = when (state) {
+            JarvisHUD.State.LISTENING -> "सुन रहा हूँ"
+            JarvisHUD.State.THINKING -> "सोच रहा हूँ"
+            JarvisHUD.State.SPEAKING -> "बोल रहा हूँ"
+            JarvisHUD.State.IDLE -> "तैयार हूँ"
+        }
     }
 
     fun setAudioLevel(level: Float) {
-        hud.setAudioLevel(level)
+        hud.setLevel(level)
     }
 
     fun setWakeWordEnabled(enabled: Boolean) {
@@ -281,6 +305,11 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             else -> "● SYSTEM READY"
         }
         systemStatus.setTextColor(if (state == WakeWordService.STATE_ERROR) Color.RED else cyan)
+        if (state == WakeWordService.STATE_LISTENING) {
+            setHudState(JarvisHUD.State.LISTENING)
+        } else if (state == WakeWordService.STATE_OFF || state == WakeWordService.STATE_ERROR) {
+            setHudState(JarvisHUD.State.IDLE)
+        }
     }
 
     private fun sectionTitle(value: String): TextView {
