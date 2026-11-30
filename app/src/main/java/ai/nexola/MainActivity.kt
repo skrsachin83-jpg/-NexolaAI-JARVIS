@@ -365,7 +365,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = true
-        ai.nexola.jarvis.OrbStateHolder.setAvatar(ai.nexola.jarvis.Avatar.JARVIS)
         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         if (keyguard.isKeyguardLocked) {
@@ -490,7 +489,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     // CLOUD WORKER
 
+    private fun selectedAvatar(): ai.nexola.jarvis.Avatar {
+        val saved = prefs.getString("selected_avatar", "JARVIS") ?: "JARVIS"
+        return try { ai.nexola.jarvis.Avatar.valueOf(saved) } catch (_: Exception) { ai.nexola.jarvis.Avatar.JARVIS }
+    }
+
     private fun getPersonalityInstruction(): String {
+        val avatar = selectedAvatar()
+        val deviceContext = if (avatar == ai.nexola.jarvis.Avatar.DEVICE) {
+            "\\n\\nDEVICE USAGE CONTEXT (LOCAL, OPT-IN):\\n" + ai.nexola.jarvis.DeviceHabitProfile.buildLocalPrompt(this)
+        } else ""
         return """
             You are Nexula, Sir's personal AI assistant.
 
@@ -498,10 +506,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             - Respond in the language used by the user.
             - Understand Hindi, English, Hinglish and other languages.
             - Use natural, easy-to-understand language.
-            - Address the user respectfully as Sir.
+            - Respect the selected avatar address style.
 
             PERSONALITY:
-            JARVIS-style: intelligent, professional and confident.
+            ${avatar.personalityPrompt}
+            Selected avatar: ${avatar.displayName}. Follow its address, tone and style.
 
             RULES:
             - Your name is Nexula.
@@ -511,6 +520,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             - Never invent live information or claim an action succeeded if it did not.
             - If you do not know something, say so honestly.
             - Do not repeatedly introduce yourself.
+            $deviceContext
         """.trimIndent()
     }
 
@@ -796,8 +806,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "EN" -> Locale.US
             else -> localeForText(cleanText)
         }
-        tts?.setSpeechRate(prefs.getFloat("tts_rate", 1f).coerceIn(0.5f, 2f))
-        tts?.setPitch(prefs.getFloat("tts_pitch", 1f).coerceIn(0.5f, 2f))
+        val avatarVoice = selectedAvatar()
+        tts?.setSpeechRate((prefs.getFloat("tts_rate", 1f) * avatarVoice.speechRate).coerceIn(0.5f, 2f))
+        tts?.setPitch((prefs.getFloat("tts_pitch", 1f) * avatarVoice.speechPitch).coerceIn(0.5f, 2f))
 
         val result = tts?.setLanguage(language)
 
@@ -1060,6 +1071,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "WAKE_WORD" -> showScreen("HOME")
 
             "VOICE_SETTINGS" -> showVoiceSettings()
+            "AVATAR_SETTINGS" -> showAvatarSettings()
             "SOUND_SETTINGS" -> {
                 val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
@@ -1146,6 +1158,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
             .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun showAvatarSettings() {
+        val avatars = ai.nexola.jarvis.Avatar.values()
+        val labels = avatars.map { avatar ->
+            when (avatar) {
+                ai.nexola.jarvis.Avatar.JARVIS -> "JARVIS — शांत, प्रोफेशनल, नीला"
+                ai.nexola.jarvis.Avatar.FRIDAY -> "FRIDAY — खुशमिज़ाज, तेज़, नारंगी"
+                ai.nexola.jarvis.Avatar.ULTRON -> "ULTRON — गंभीर, व्यंग्यात्मक, लाल"
+                ai.nexola.jarvis.Avatar.DEVICE -> "DEVICE — फोन की आदतों के अनुसार सीखने वाला"
+            }
+        }.toTypedArray()
+        val current = avatars.indexOf(selectedAvatar()).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("अपना Avatar चुनें")
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                val selected = avatars[which]
+                prefs.edit().putString("selected_avatar", selected.name).apply()
+                ai.nexola.jarvis.OrbStateHolder.setAvatar(selected)
+                dialog.dismiss()
+                if (selected == ai.nexola.jarvis.Avatar.DEVICE &&
+                    !ai.nexola.jarvis.DeviceHabitProfile.hasAccess(this)
+                ) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Device Avatar — Usage Access")
+                        .setMessage("फोन के पिछले 7 दिनों के केवल app-usage समय को स्थानीय रूप से पढ़ने की अनुमति दें? Messages, calls, typing और screen content नहीं पढ़े जाएंगे। अनुमति वैकल्पिक है।")
+                        .setNegativeButton("अभी नहीं", null)
+                        .setPositiveButton("Settings खोलें") { _, _ ->
+                            try { startActivity(ai.nexola.jarvis.DeviceHabitProfile.accessSettingsIntent()) }
+                            catch (_: Exception) { showToast("Usage Access settings नहीं खुल सकीं।") }
+                        }
+                        .show()
+                } else {
+                    showToast("${selected.displayName} Avatar सक्रिय है।")
+                }
+            }
+            .setNegativeButton("बंद करें", null)
             .show()
     }
 
