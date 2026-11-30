@@ -36,7 +36,7 @@ object DeviceHabitProfile {
             val startTime = end - TimeUnit.DAYS.toMillis(7)
             val usage = manager.queryAndAggregateUsageStats(startTime, end)
                 .values
-                .filter { it.totalTimeInForeground > 60_000L }
+                .filter { it.packageName != context.packageName && it.totalTimeInForeground > 60_000L }
                 .sortedByDescending { it.totalTimeInForeground }
                 .take(5)
             if (usage.isEmpty()) {
