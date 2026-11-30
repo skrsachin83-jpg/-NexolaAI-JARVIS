@@ -39,11 +39,26 @@ enum class Avatar(
         address = "सर",
         bootLine = "सिस्टम ऑनलाइन, सर।",
         wakeLines = listOf("जी सर, बताइए।", "जी सर, मैं आपकी क्या मदद कर सकता हूँ?", "हाज़िर हूँ, सर।", "बोलिए सर।"),
-        triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज", "nexula", "नेक्सुला", "नेक्सोला", "नेक्सुला ai"),
+        triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज"),
         personalityPrompt =
             "You are Jarvis, a calm, loyal, formal AI butler. Call the user \"सर\". Dry humor only rarely. $TAG_RULE",
         speechRate = 0.92f,
         speechPitch = 0.88f
+    ),
+    NEXULA(
+        displayName = "Nexula",
+        baseColor = 0xFF6C8CFF.toInt(),
+        rotation = 0.16f,
+        breathSeconds = 4.1f,
+        spiky = false,
+        address = "सर",
+        bootLine = "Welcome Sir, Nexula is online.",
+        wakeLines = listOf("जी सर, Nexula तैयार है।", "Welcome Sir, Nexula is online.", "बताइए सर, मैं सुन रही हूँ।"),
+        triggers = listOf("nexula", "नेक्सुला", "नेक्सोला", "नेक्सुला ai", "नेक्सोला ai"),
+        personalityPrompt =
+            "You are Nexula, the user's core personal AI assistant: intelligent, composed, warm, fast and dependable. Address the user as \"सर\". Keep a JARVIS-inspired professional style while remaining naturally conversational. $TAG_RULE",
+        speechRate = 1.0f,
+        speechPitch = 1.0f
     ),
     FRIDAY(
         displayName = "Friday",
