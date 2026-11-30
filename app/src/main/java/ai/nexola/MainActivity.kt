@@ -956,7 +956,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 when (action) {
                     "SILENT" -> {
                         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                        if (Build.VERSION.SDK_INT >= 23 && !nm.isNotificationPolicyAccessGranted) {
+                        if (Build.VERSION.SDK_INT < 23) {
+                            pending += "इस Android version पर DND protocol उपलब्ध नहीं है"
+                        } else if (!nm.isNotificationPolicyAccessGranted) {
                             startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                             pending += "Silent mode के लिए Do Not Disturb access चाहिए"
                         } else {
@@ -973,7 +975,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         startActivity(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_MESSAGE, "Nexula wake-up alarm"))
                         completed += "Alarm setup"
                     }
-                    "SUMMARY" -> { showChatHistory(); completed += "कल के लिए chat summary view" }
+                    "SUMMARY" -> { showTomorrowSummary(); completed += "कल की तैयारी का सारांश" }
                     "DIM" -> {
                         val attrs = window.attributes
                         attrs.screenBrightness = 0.08f
@@ -1013,7 +1015,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun createCustomProtocol() {
         val input = android.widget.EditText(this).apply {
             hint = "उदाहरण: Study"
-            singleLine = true
+            setSingleLine(true)
         }
         AlertDialog.Builder(this)
             .setTitle("नया प्रोटोकॉल बनाओ")
@@ -1026,7 +1028,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     showToast("पहले प्रोटोकॉल का नाम लिखें।")
                     return@setPositiveButton
                 }
-                val labels = arrayOf("Silent / DND", "काम की सूची", "Music", "Alarm setup", "कल का सारांश", "Screen dim", "Maps", "Hands-free voice", "Messages पढ़ने की अनुमति")
+                val labels = arrayOf("Silent / DND", "काम की सूची", "Music", "Alarm setup", "कल की तैयारी का सारांश", "Screen dim", "Maps", "Hands-free voice", "Messages पढ़ने की अनुमति")
                 val codes = arrayOf("SILENT", "TASKS", "MUSIC", "ALARM", "SUMMARY", "DIM", "MAPS", "HANDSFREE", "READ_MESSAGES")
                 val checked = BooleanArray(labels.size)
                 AlertDialog.Builder(this)
@@ -1073,6 +1075,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("NEXULA · SYSTEM CHECK")
             .setMessage(details)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun showTomorrowSummary() {
+        val history = smartCore.getHistory().takeLast(12)
+        val tasks = ScheduledTaskManager.all(this)
+        val notes = if (history.isEmpty()) {
+            "हाल की बातचीत उपलब्ध नहीं है।"
+        } else {
+            history.joinToString("\n\n") { (role, content) ->
+                (if (role == "user") "Sir" else "Nexula") + ": " + content.take(280)
+            }
+        }
+        val pending = if (tasks.isEmpty()) "कोई pending reminder नहीं है।" else tasks.joinToString("\n") {
+            "• " + it.title + " — " + ScheduledTaskManager.formatTime(it.triggerAt)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("कल की तैयारी · Summary")
+            .setMessage("हाल की बातचीत:\n$notes\n\nPending reminders:\n$pending")
             .setPositiveButton("OK", null)
             .show()
     }
