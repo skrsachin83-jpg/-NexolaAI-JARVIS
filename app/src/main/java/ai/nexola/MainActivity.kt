@@ -680,6 +680,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (allowLocalCommands) {
             if (handleHologramCommand(message)) return
 
+            if (isSystemCheckCommand(message)) {
+                showSystemCheck()
+                val report = ai.nexola.jarvis.SystemCheck.read(this)
+                val temperature = if (report.tempC > 0) "${report.tempC}°C (बैटरी सेंसर)" else "उपलब्ध नहीं"
+                val reply = "सिस्टम चेक पूरा। बैटरी ${report.battery} प्रतिशत, RAM उपयोग ${report.ramPct} प्रतिशत, स्टोरेज उपयोग ${report.storagePct} प्रतिशत, तापमान ${temperature}। " +
+                    if (report.hot) "फोन गर्म है; कुछ देर भारी उपयोग रोकें।" else if (report.healthy) "मुख्य संकेतक सामान्य हैं।" else "कुछ संकेतकों पर ध्यान देने की जरूरत है।"
+                finishLocalReply(message, reply)
+                return
+            }
+
             val imagePrompt = extractVoiceImagePrompt(message)
             if (imagePrompt != null) {
                 if (imagePrompt.isBlank()) {
@@ -900,6 +910,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
             .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun isSystemCheckCommand(message: String): Boolean {
+        val q = message.lowercase(Locale.ROOT)
+        return listOf("सिस्टम चेक", "system check", "डायग्नोस्टिक", "diagnostic", "फोन का हाल", "फ़ोन का हाल")
+            .any { q.contains(it) }
+    }
+
+    private fun showSystemCheck() {
+        val report = ai.nexola.jarvis.SystemCheck.read(this)
+        val temperature = if (report.tempC > 0) "${report.tempC}°C (बैटरी सेंसर)" else "उपलब्ध नहीं"
+        val charging = if (report.charging) "चार्जिंग" else "चार्जिंग नहीं"
+        val status = when {
+            report.hot -> "चेतावनी: फोन का बैटरी तापमान अधिक है।"
+            report.lowBattery -> "चेतावनी: बैटरी कम है।"
+            report.healthy -> "मुख्य सिस्टम संकेतक सामान्य हैं।"
+            else -> "कुछ सिस्टम संकेतकों पर ध्यान दें।"
+        }
+        val details = "बैटरी: ${report.battery}% · ${charging}\n" +
+            "RAM उपयोग: ${report.ramPct}%\n" +
+            "स्टोरेज उपयोग: ${report.storagePct}%\n" +
+            "तापमान: ${temperature}\n\n${status}\n\nनोट: तापमान Android के battery sensor से लिया गया है; CPU तापमान हर फोन पर उपलब्ध नहीं होता।"
+        AlertDialog.Builder(this)
+            .setTitle("NEXULA · SYSTEM CHECK")
+            .setMessage(details)
+            .setPositiveButton("OK", null)
             .show()
     }
 
