@@ -99,8 +99,8 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "VOICE & SPEECH",
             "Speech language and voice preferences", "VOICE_SETTINGS")
 
-        addOption(list, "SOUND EFFECTS",
-            "Manage interface interaction sounds", "SOUND_SETTINGS")
+        addOption(list, "RECOGNITION START SOUND",
+            "Understand the Android speech-recognition beep and voice options", "SOUND_SETTINGS")
 
         addSection(list, "AI & MEMORY")
 
