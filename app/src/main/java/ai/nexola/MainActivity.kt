@@ -541,6 +541,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prefs.edit().putBoolean("pending_wake_activation", false).apply()
         wakeConversation = true
         voiceSession = false
+        // A wake-word interaction is one command: after the reply, return to local wake detection.
+        resumeWakeAfterSpeech = true
         listenAfterSpeech = true
         speechRetryCount = 0
         showScreen("VOICE")
@@ -1009,10 +1011,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         voiceView?.setListening(false)
                         val phrase = words?.firstOrNull()?.trim().orEmpty()
                         if (phrase.isNotBlank()) {
-                            // Keep the hands-free conversation open after each user turn.
-                            // The next listening cycle starts when Nexula finishes speaking.
                             speechRetryCount = 0
-                            listenAfterSpeech = voiceSession || wakeConversation
+                            // Wake-word mode accepts one command, then returns to local wake detection.
+                            // Manual Live Voice remains continuous until Sir ends that session.
+                            if (wakeConversation && !voiceSession) {
+                                wakeConversation = false
+                                listenAfterSpeech = false
+                            } else {
+                                listenAfterSpeech = voiceSession
+                            }
                             sendMessage(phrase)
                         } else {
                             voiceView?.setVoiceStatus("Sir, आपकी आवाज़ साफ़ नहीं आई। फिर से बोलिए।")
