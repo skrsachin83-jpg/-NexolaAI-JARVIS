@@ -1919,6 +1919,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (smartLifeTools.onPermissionResult(requestCode, grantResults)) return
+
         if (requestCode == 703) {
             deviceActions.onCameraPermissionResult(
                 grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
