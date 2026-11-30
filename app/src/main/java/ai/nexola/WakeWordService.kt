@@ -178,7 +178,9 @@ class WakeWordService : Service() {
             ACTION_RESUME -> resumeDetector()
             else -> handleStart()
         }
-        return START_NOT_STICKY
+        // Keep the explicitly enabled foreground wake service alive if Android reclaims
+        // the process. A null restart intent follows the default branch and reloads detector.
+        return START_STICKY
     }
 
     override fun onDestroy() {
