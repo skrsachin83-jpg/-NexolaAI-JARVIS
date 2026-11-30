@@ -25,11 +25,21 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.FrameLayout
+import android.view.Gravity
 import android.widget.Toast
+import ai.nexola.jarvis.Avatar
+import ai.nexola.jarvis.HoloCardLayer
+import ai.nexola.jarvis.JarvisController
+import ai.nexola.jarvis.JarvisHost
+import ai.nexola.jarvis.OrbOverlay
+import ai.nexola.jarvis.OrbView
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -61,6 +71,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var appDiscovery: AppDiscovery
     private lateinit var deviceActions: NexulaDeviceActions
     private lateinit var root: FrameLayout
+    private lateinit var jarvis: JarvisController
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var activityInForeground = false
+    private var overlayPromptShown = false
+    private var jarvisListening = false
+    private var jarvisListeningPending = false
+    private var jarvisUtteranceId: String? = null
+    private var jarvisSpeakOnStart: (() -> Unit)? = null
+    private var jarvisSpeakOnDone: (() -> Unit)? = null
 
     private var homeView: JarvisHomeView? = null
     private var chatView: JarvisChatView? = null
@@ -112,6 +131,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         deviceActions = NexulaDeviceActions(this, appDiscovery, phoneControl)
 
         tts = TextToSpeech(this, this)
+
+        jarvis = JarvisController(this, object : JarvisHost {
+            override fun speak(text: String, avatar: Avatar, onStart: () -> Unit, onDone: () -> Unit) {
+                speakForJarvis(text, avatar, onStart, onDone)
+            }
+
+            override fun askAi(userText: String, avatar: Avatar, onReply: (String) -> Unit, onError: (String) -> Unit) {
+                thread {
+                    val answer = try {
+                        askWorker(userText, avatar.personalityPrompt)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    runOnUiThread {
+                        if (answer == null || answer.startsWith("API Error:") || answer.startsWith("Connection Error:")) {
+                            onError(answer ?: "AI request failed")
+                        } else {
+                            onReply(answer)
+                        }
+                    }
+                }
+            }
+
+            override fun startListening() {
+                startJarvisSpeechRecognition()
+            }
+
+            override fun isAppInForeground(): Boolean = activityInForeground
+        })
 
         wakeEnabled = prefs.getBoolean("wake_enabled", false)
 
@@ -257,6 +305,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             )
         }
+
+        if (destination.equals("HOME", ignoreCase = true)) {
+            val jarvisLayer = FrameLayout(this)
+            val orb = OrbView(this)
+            jarvisLayer.addView(
+                orb,
+                FrameLayout.LayoutParams(jarvisDp(196), jarvisDp(196), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                    topMargin = jarvisDp(76)
+                }
+            )
+            jarvisLayer.addView(
+                HoloCardLayer(this),
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            root.addView(
+                jarvisLayer,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
     }
 
     // WAKE WORD
@@ -347,20 +420,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun onWakeDetected() {
         if (!wakeEnabled) return
-
         wakeConversation = true
         voiceSession = false
-        listenAfterSpeech = true
-
-        homeView?.setHudState(JarvisHUD.State.SPEAKING)
-        voiceView?.setVoiceStatus("NEXULA ACTIVATED")
-        voiceView?.addTranscript(
-            "Nexula",
-            "Welcome Sir, Nexula is online.",
-            false
-        )
-
-        speakText("Welcome Sir, Nexula is online.")
+        listenAfterSpeech = false
+        voiceView?.setVoiceStatus("JARVIS ACTIVATED")
+        jarvis.onWake()
     }
 
     // CHAT
@@ -485,7 +549,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         """.trimIndent()
     }
 
-    private fun askWorker(message: String): String {
+    private fun askWorker(
+        message: String,
+        systemPrompt: String = getPersonalityInstruction()
+    ): String {
         val userId = prefs.getString("userId", null)
             ?: (
                 "user_" + UUID.randomUUID()
@@ -504,7 +571,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
         val messages = smartCore.buildMessages(
-            getPersonalityInstruction(),
+            systemPrompt,
             message
         )
 
@@ -595,6 +662,86 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (wakeEnabled) {
             WakeWordService.resume(this)
+        }
+    }
+
+    /**
+     * In-app SpeechRecognizer keeps the user in Nexola and exposes RMS callbacks to the orb.
+     * Unlike the external RecognizerIntent activity, it does not launch a separate voice UI.
+     */
+    private fun startJarvisSpeechRecognition() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            jarvisListeningPending = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
+            jarvis.onTranscript("")
+            return
+        }
+        try {
+            if (speechRecognizer == null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+                    recognizer.setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            jarvisListening = true
+                            runOnUiThread { voiceView?.setVoiceStatus("LISTENING") }
+                        }
+                        override fun onBeginningOfSpeech() {
+                            runOnUiThread { voiceView?.setVoiceStatus("HEARING YOU") }
+                        }
+                        override fun onRmsChanged(rmsdB: Float) {
+                            jarvis.onMicLevel(rmsdB)
+                        }
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {
+                            runOnUiThread { voiceView?.setVoiceStatus("PROCESSING VOICE") }
+                        }
+                        override fun onError(error: Int) {
+                            jarvisListening = false
+                            runOnUiThread {
+                                voiceView?.setVoiceStatus("VOICE NOT RECOGNISED")
+                                jarvis.onTranscript("")
+                            }
+                        }
+                        override fun onResults(results: Bundle?) {
+                            jarvisListening = false
+                            val text = results
+                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull()
+                                .orEmpty()
+                            runOnUiThread {
+                                if (text.isNotBlank()) {
+                                    voiceView?.addTranscript("Sir", text, true)
+                                    chatView?.addMessage("You", text, true)
+                                }
+                                jarvis.onTranscript(text)
+                            }
+                        }
+                        override fun onPartialResults(partialResults: Bundle?) {}
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                }
+            }
+            val speechMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+            val speechTag = when (speechMode) {
+                "HI" -> "hi-IN"
+                "EN" -> "en-US"
+                else -> Locale.getDefault().toLanguageTag()
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            jarvisListeningPending = false
+            speechRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            jarvisListening = false
+            voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
+            jarvis.onTranscript("")
         }
     }
 
@@ -798,24 +945,79 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
     }
 
+    private fun speakForJarvis(
+        text: String,
+        avatar: Avatar,
+        onStart: () -> Unit,
+        onDone: () -> Unit
+    ) {
+        if (!ttsReady || text.isBlank()) {
+            onDone()
+            return
+        }
+        val cleanText = smartCore.cleanForSpeech(text)
+        if (cleanText.isBlank()) {
+            onDone()
+            return
+        }
+        val languageMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+        val language = when (languageMode) {
+            "HI" -> Locale("hi", "IN")
+            "EN" -> Locale.US
+            else -> localeForText(cleanText)
+        }
+        tts?.setSpeechRate(prefs.getFloat("tts_rate", 1f).coerceIn(0.5f, 2f))
+        tts?.setPitch(prefs.getFloat("tts_pitch", 1f).coerceIn(0.5f, 2f))
+        val result = tts?.setLanguage(language)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            tts?.setLanguage(Locale.getDefault())
+        }
+        if (wakeEnabled && WakeWordService.state != WakeWordService.STATE_OFF &&
+            WakeWordService.state != WakeWordService.STATE_PAUSED) {
+            WakeWordService.pause(this)
+        }
+        val id = "jarvis_" + UUID.randomUUID().toString()
+        jarvisUtteranceId = id
+        jarvisSpeakOnStart = onStart
+        jarvisSpeakOnDone = onDone
+        val queued = tts?.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, id)
+        if (queued == TextToSpeech.ERROR) {
+            jarvisUtteranceId = null
+            jarvisSpeakOnStart = null
+            jarvisSpeakOnDone = null
+            onDone()
+        }
+    }
+
     private fun configureTtsListener() {
         tts?.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
                     runOnUiThread {
-                        homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                        if (utteranceId != null && utteranceId == jarvisUtteranceId) {
+                            jarvisSpeakOnStart?.invoke()
+                        } else {
+                            homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                        }
                     }
                 }
 
                 override fun onDone(utteranceId: String?) {
                     runOnUiThread {
-                        homeView?.setHudState(JarvisHUD.State.IDLE)
-
-                        if (listenAfterSpeech) {
-                            listenAfterSpeech = false
-                            startSpeech()
+                        if (utteranceId != null && utteranceId == jarvisUtteranceId) {
+                            val done = jarvisSpeakOnDone
+                            jarvisUtteranceId = null
+                            jarvisSpeakOnStart = null
+                            jarvisSpeakOnDone = null
+                            done?.invoke()
                         } else {
-                            finishConversationCycle()
+                            homeView?.setHudState(JarvisHUD.State.IDLE)
+                            if (listenAfterSpeech) {
+                                listenAfterSpeech = false
+                                startSpeech()
+                            } else {
+                                finishConversationCycle()
+                            }
                         }
                     }
                 }
@@ -823,8 +1025,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 @Deprecated("Deprecated by Android")
                 override fun onError(utteranceId: String?) {
                     runOnUiThread {
-                        listenAfterSpeech = false
-                        finishConversationCycle()
+                        if (utteranceId != null && utteranceId == jarvisUtteranceId) {
+                            val done = jarvisSpeakOnDone
+                            jarvisUtteranceId = null
+                            jarvisSpeakOnStart = null
+                            jarvisSpeakOnDone = null
+                            done?.invoke()
+                        } else {
+                            listenAfterSpeech = false
+                            finishConversationCycle()
+                        }
                     }
                 }
             }
@@ -843,10 +1053,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts?.setPitch(1.0f)
 
             configureTtsListener()
-            if (startupGreetingPending) {
-                startupGreetingPending = false
-                speakText("Welcome Sir, Nexula is online.")
-            }
+        }
+        if (startupGreetingPending) {
+            startupGreetingPending = false
+            jarvis.onAppStart()
+        }
         }
     }
 
@@ -1436,6 +1647,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (granted) {
                 if (wakeEnabled) {
                     setWakeWord(true)
+                } else if (jarvisListeningPending) {
+                    startJarvisSpeechRecognition()
                 } else {
                     startSpeech()
                 }
@@ -1454,7 +1667,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
+    private fun jarvisDp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun promptForOverlayPermission() {
+        if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this) || overlayPromptShown) return
+        overlayPromptShown = true
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS Orb की अनुमति")
+            .setMessage("Nexula का Orb दूसरी apps के ऊपर दिखाने के लिए “Display over other apps” की अनुमति चाहिए। क्या आप Settings खोलना चाहते हैं?")
+            .setPositiveButton("अनुमति दें") { _, _ ->
+                try {
+                    startActivity(OrbOverlay.permissionIntent(this))
+                } catch (_: Exception) {
+                    showToast("Overlay Settings नहीं खुल सकीं।")
+                }
+            }
+            .setNegativeButton("अभी नहीं", null)
+            .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activityInForeground = true
+        root.post { promptForOverlayPermission() }
+    }
+
+    override fun onPause() {
+        activityInForeground = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        activityInForeground = false
+        try {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+        }
+        speechRecognizer = null
+        jarvis.stop()
         voiceSession = false
         listenAfterSpeech = false
 
