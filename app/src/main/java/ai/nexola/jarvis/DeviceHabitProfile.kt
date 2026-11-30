@@ -28,35 +28,33 @@ object DeviceHabitProfile {
     fun accessSettingsIntent(): Intent =
         Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    fun buildLocalPrompt(context: Context): String {
-        if (!hasAccess(context)) {
-            return "Device usage adaptation is not enabled. Do not infer device habits; ask the user to enable Usage Access in Android settings if they want this feature."
-        }
+    fun buildLocalSummary(context: Context): String {
+        if (!hasAccess(context)) return "Usage Access अभी OFF है। Android Settings में इसे अनुमति देने के बाद Device Avatar स्थानीय app-usage summary बना सकेगा।"
         return try {
             val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val end = System.currentTimeMillis()
-            val start = end - TimeUnit.DAYS.toMillis(7)
-            val usage = manager.queryAndAggregateUsageStats(start, end)
+            val startTime = end - TimeUnit.DAYS.toMillis(7)
+            val usage = manager.queryAndAggregateUsageStats(startTime, end)
                 .values
                 .filter { it.totalTimeInForeground > 60_000L }
                 .sortedByDescending { it.totalTimeInForeground }
                 .take(5)
             if (usage.isEmpty()) {
-                "The opt-in seven-day app usage summary is empty. Do not invent habits."
+                "पिछले 7 दिनों का पर्याप्त app-usage data उपलब्ध नहीं है।"
             } else {
-                val summary = usage.mapNotNull { stat ->
+                val rows = usage.mapNotNull { stat ->
                     val label = try {
                         val app = context.packageManager.getApplicationInfo(stat.packageName, 0)
                         context.packageManager.getApplicationLabel(app).toString()
                     } catch (_: Exception) { null }
-                    label?.let { "$it: ${stat.totalTimeInForeground / 60_000L} minutes" }
+                    label?.let { "• $it — लगभग ${stat.totalTimeInForeground / 60_000L} मिनट" }
                 }
-                "User-approved local device usage summary for the last 7 days (top apps only): " +
-                    summary.joinToString("; ") +
-                    ". Use this only to tailor practical suggestions. These figures are approximate, do not assume intent or personality from them, and never send or store this summary remotely."
+                "फोन पर सबसे ज़्यादा इस्तेमाल हुए ऐप्स (लगभग समय):\\n\\n" +
+                    rows.joinToString("\\n") +
+                    "\\n\\nयह सारांश केवल इसी फोन पर तैयार होता है और NexolaAI server पर नहीं भेजा जाता। यह केवल ऐप-उपयोग का समय है, आपके निजी संदेश या कॉल नहीं।"
             }
         } catch (_: Exception) {
-            "Device usage summary is currently unavailable. Do not guess."
+            "इस समय Android से app-usage summary पढ़ी नहीं जा सकी।"
         }
     }
 }
