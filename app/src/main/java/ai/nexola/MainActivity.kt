@@ -1358,10 +1358,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             - Address the user respectfully as Sir.
 
             PERSONALITY:
-            JARVIS-style: intelligent, professional, confident, warm and naturally conversational. Avoid robotic menu-like replies.
+            ${when (prefs.getString("personality_mode", "JARVIS") ?: "JARVIS") {
+                "PROFESSIONAL" -> "Be formal, precise, analytical and businesslike. Prioritize structured, factual answers."
+                "FRIENDLY" -> "Be warm, approachable and encouraging while staying useful and respectful."
+                "WITTY" -> "Use subtle, intelligent humor when it fits. Never let jokes obscure accuracy or seriousness."
+                "CONCISE" -> "Prefer the shortest complete answer. Avoid extra context unless the user asks or safety requires it."
+                else -> "JARVIS-style: intelligent, professional, confident, warm and naturally conversational. Use restrained wit only when appropriate."
+            }}
             - Use concise natural acknowledgements such as “जी Sir” only when appropriate; do not repeat “Sir” in every sentence.
             - After answering, smoothly invite the next request only when it feels natural. Do not repeatedly say “What else can I do for you?” after every answer.
-            - In live voice, sound like a composed personal assistant: calm, attentive, witty only when appropriate, never overdramatic.
+            - In live voice, sound composed and attentive; never overdramatic.
 
             RULES:
             - Your name is Nexula.
@@ -1865,8 +1871,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         try {
                             val file = java.io.File(cacheDir, "nexula_capture_" + System.currentTimeMillis() + ".jpg")
                             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-                            visionView?.setImageUri(Uri.fromFile(file))
+                            val capturedUri = Uri.fromFile(file)
+                            visionView?.setImageUri(capturedUri)
                             visionView?.setAnalysisEnabled(true)
+                            analyzeImage(
+                                capturedUri,
+                                "Scan this camera image carefully. Read all clearly visible text (OCR), identify the main objects and scene, describe important details, and mention anything that is uncertain."
+                            )
                         } catch (_: Exception) {
                             showToast("Camera image सेव नहीं हो सकी।")
                         }
@@ -2262,6 +2273,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } else showToast("इस Android version में exact alarm access की जरूरत नहीं है।")
             }
             "MEMORY_SETTINGS" -> showMemorySettings()
+            "PERSONALITY" -> showPersonalitySettings()
 
             "APP_PERMISSIONS" -> {
                 phoneControl.openAppSettings()
@@ -2350,15 +2362,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showMemorySettings() {
         val memories = smartCore.getMemories()
-        val body = if (memories.isEmpty()) {
-            "अभी कोई saved memory नहीं है। Chat में 'याद रखना कि ...' कहकर कोई बात सेव करें।"
-        } else {
-            memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\n")
-        }
-        AlertDialog.Builder(this)
+        val builder = AlertDialog.Builder(this)
             .setTitle("Nexula Local Memory")
-            .setMessage(body)
-            .setNeutralButton("Clear memory") { _, _ ->
+            .setNeutralButton("Clear all") { _, _ ->
                 AlertDialog.Builder(this)
                     .setMessage("क्या आप इस डिवाइस की सभी saved memories मिटाना चाहते हैं?")
                     .setNegativeButton("Cancel", null)
@@ -2369,9 +2375,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
             .setPositiveButton("Close", null)
-            .show()
+
+        if (memories.isEmpty()) {
+            builder.setMessage("अभी कोई saved memory नहीं है। Chat में 'याद रखना कि ...' कहकर कोई बात सेव करें।")
+        } else {
+            builder.setItems(memories.mapIndexed { index, value ->
+                "${index + 1}. $value"
+            }.toTypedArray()) { _, which ->
+                AlertDialog.Builder(this)
+                    .setTitle("Saved memory")
+                    .setMessage(memories[which])
+                    .setNegativeButton("Back") { _, _ -> showMemorySettings() }
+                    .setNeutralButton("Delete") { _, _ ->
+                        smartCore.removeMemory(which)
+                        showToast("यह memory हटा दी गई।")
+                        showMemorySettings()
+                    }
+                    .setPositiveButton("Close", null)
+                    .show()
+            }
+        }
+        builder.show()
     }
 
+    private fun showPersonalitySettings() {
+        val modes = arrayOf(
+            "JARVIS — balanced, intelligent and composed",
+            "Professional — formal and analytical",
+            "Friendly — warm and approachable",
+            "Witty — subtle intelligent humor",
+            "Concise — short, direct answers"
+        )
+        val keys = arrayOf("JARVIS", "PROFESSIONAL", "FRIENDLY", "WITTY", "CONCISE")
+        val current = prefs.getString("personality_mode", "JARVIS") ?: "JARVIS"
+        val selected = keys.indexOf(current).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Nexula Personality")
+            .setSingleChoiceItems(modes, selected) { dialog, which ->
+                prefs.edit().putString("personality_mode", keys[which]).apply()
+                dialog.dismiss()
+                showToast("Personality: ${keys[which]}")
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
     private fun showVoiceSettings() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
