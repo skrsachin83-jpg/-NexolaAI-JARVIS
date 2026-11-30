@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.app.AlertDialog
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.BatteryManager
 import android.provider.AlarmClock
 import android.hardware.camera2.CameraCharacteristics
@@ -75,6 +76,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private val listeningTone by lazy { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60) }
     private var speechRecognizer: SpeechRecognizer? = null
     private var speechRecognizerActive = false
     private val speechHandler = Handler(Looper.getMainLooper())
@@ -114,7 +116,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         activityResumed = true
-        if (wakeEnabled) orbOverlay.hide(0)
+        if (wakeEnabled || voiceSession || wakeConversation) orbOverlay.hide(0)
         if (prefs.getBoolean("device_profile_pending", false) && ai.nexola.jarvis.DeviceHabitProfile.hasAccess(this)) {
             prefs.edit().putBoolean("device_profile_pending", false).apply()
             showDeviceHabitSummary()
@@ -123,7 +125,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onPause() {
         activityResumed = false
-        if (wakeEnabled && WakeWordService.state == WakeWordService.STATE_LISTENING && orbOverlay.canShow()) {
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        val conversationActive = voiceSession || wakeConversation
+        val wakeListening = wakeEnabled && WakeWordService.state == WakeWordService.STATE_LISTENING
+        if (keyguard.isKeyguardLocked && voiceSession && !wakeConversation) {
+            ai.nexola.jarvis.LockScreenLauncher.launch(this)
+        } else if (!keyguard.isKeyguardLocked && (conversationActive || wakeListening) && orbOverlay.canShow()) {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
             orbOverlay.showAmbient()
         }
@@ -209,6 +216,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         voiceView = JarvisVoiceView(this).apply {
+            setAvatar(selectedAvatar())
             listener = object : JarvisVoiceView.Listener {
                 override fun onVoiceToggle() {
                     if (voiceSession) {
@@ -411,23 +419,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = true
+        val avatar = selectedAvatar()
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+        voiceView?.setAvatar(avatar)
         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         if (keyguard.isKeyguardLocked) {
             ai.nexola.jarvis.LockScreenLauncher.launch(this)
         } else if (!activityResumed && orbOverlay.canShow()) {
-            orbOverlay.show()
+            orbOverlay.showAmbient()
         }
 
+        val greeting = avatar.wakeLines.firstOrNull() ?: avatar.bootLine
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
-        voiceView?.setVoiceStatus("NEXULA ACTIVATED")
-        voiceView?.addTranscript(
-            "Nexula",
-            "Welcome Sir, Nexula is online.",
-            false
-        )
-
-        speakText("Welcome Sir, Nexula is online.")
+        voiceView?.setVoiceStatus("${avatar.displayName.uppercase()} ACTIVATED")
+        voiceView?.addTranscript(avatar.displayName, greeting, false)
+        speakText(greeting)
     }
 
     // CHAT
@@ -445,6 +452,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
                     prefs.edit().putString("selected_avatar", intent.avatar.name).apply()
                     ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar)
+                    voiceView?.setAvatar(intent.avatar)
                     ai.nexola.jarvis.OrbStateHolder.requestBoot()
                     val confirmation = intent.avatar.bootLine
                     chatView?.addMessage("Nexula", confirmation, false)
@@ -684,6 +692,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startVoiceSession() {
         voiceSession = true
         wakeConversation = false
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(selectedAvatar())
+        voiceView?.setAvatar(selectedAvatar())
+        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
 
         if (wakeEnabled) {
             WakeWordService.pause(this)
@@ -744,6 +755,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         override fun onReadyForSpeech(params: Bundle?) {
                             speechRecognizerActive = true
                             voiceView?.setVoiceStatus("LISTENING")
+                            try { listeningTone.startTone(ToneGenerator.TONE_PROP_ACK, 115) } catch (_: Exception) {}
                             if (wakeConversation || voiceSession) {
                                 ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
                             }
@@ -927,6 +939,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> localeForText(cleanText)
         }
         val avatarVoice = selectedAvatar()
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatarVoice)
+        voiceView?.setAvatar(avatarVoice)
         tts?.setSpeechRate((prefs.getFloat("tts_rate", 1f) * avatarVoice.speechRate).coerceIn(0.5f, 2f))
         tts?.setPitch((prefs.getFloat("tts_pitch", 1f) * avatarVoice.speechPitch).coerceIn(0.5f, 2f))
 
@@ -947,12 +961,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             resumeWakeAfterSpeech = true
         }
 
-        if (wakeConversation) {
+        if (wakeConversation || voiceSession) {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
             listenAfterSpeech = true
         }
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
-        voiceView?.setVoiceStatus("NEXULA SPEAKING")
+        voiceView?.setVoiceStatus("${avatarVoice.displayName.uppercase()} SPEAKING")
 
         tts?.speak(
             cleanText,
@@ -1691,6 +1705,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try { speechRecognizer?.cancel(); speechRecognizer?.destroy() } catch (_: Exception) {}
         speechRecognizer = null
         speechRecognizerActive = false
+        try { listeningTone.release() } catch (_: Exception) {}
 
         if (wakeEnabled) {
             wakeConversation = false
