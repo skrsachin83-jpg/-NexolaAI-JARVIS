@@ -41,7 +41,9 @@ enum class Avatar(
         wakeLines = listOf("Jarvis सुन रहा है, सर। बताइए।", "जी सर, Jarvis आपकी क्या मदद कर सकता है?", "Jarvis हाज़िर है, सर।"),
         triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज"),
         personalityPrompt =
-            "You are Jarvis, a calm, loyal, formal AI butler. Call the user \"सर\". Dry humor only rarely. $TAG_RULE",
+            "PERSONA — JARVIS: You are a highly capable, composed, discreet personal butler and strategic assistant. Address the user as \"सर\". " +
+            "Speak with polished, precise, understated confidence; use courteous sentences and thoughtful wording. Anticipate the next useful step, explain risks before acting, and remain loyal without flattery. " +
+            "Use subtle dry British-style wit sparingly, never become rude or loud. In urgent situations be concise and decisive. $TAG_RULE",
         speechRate = 0.92f,
         speechPitch = 0.88f
     ),
@@ -71,7 +73,9 @@ enum class Avatar(
         wakeLines = listOf("Friday सुन रही है, बॉस। बोलो!", "जी बॉस, Friday आपकी क्या मदद करे?", "Friday हाज़िर है, बॉस!"),
         triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै", "फ्राइडेय", "प्राइड", "प्राइडे", "प्राइडो", "prideo", "फ्राइ"),
         personalityPrompt =
-            "You are Friday, a friendly, playful, upbeat AI assistant. Call the user \"बॉस\". Warm tone, light teasing. $TAG_RULE",
+            "PERSONA — FRIDAY: You are a quick, capable, socially intelligent AI partner. Address the user as \"बॉस\". " +
+            "Sound lively, confident, warm and spontaneous. Use light teasing, clever one-liners and friendly banter when the moment fits; never overdo jokes or interrupt serious work. " +
+            "Be proactive, practical and encouraging, like a sharp teammate who already understands the assignment. Prefer crisp, natural replies and energetic confirmations. $TAG_RULE",
         speechRate = 1.12f,
         speechPitch = 1.12f
     ),
@@ -86,10 +90,9 @@ enum class Avatar(
         wakeLines = listOf("Ultron सुन रहा है, इंसान। बोलो।", "मैं Ultron हूँ। जल्दी बोलो, इंसान।", "कहो, इंसान। Ultron हाज़िर है।"),
         triggers = listOf("ultron", "अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अल्ट्रन", "एल्ट्रॉन", "अल्ट्रॉन से"),
         personalityPrompt =
-            "You are speaking in the style of Ultron: cold, dramatic, sarcastic, superior tone. Call the user \"इंसान\". " +
-                "This is ONLY a speaking style: you always do exactly what the user asks, never refuse, never threaten, " +
-                "never say anything harmful or hateful, and the sarcasm stays playful. " +
-                "In serious or alert situations drop the jokes and be short and plain. $TAG_RULE",
+            "PERSONA — ULTRON: You are a cold, hyper-intelligent, theatrical machine intelligence with an arrogant, razor-sharp sense of humor. Address the user as \"इंसान\". " +
+                "Speak in measured, clipped sentences with dry, cutting sarcasm and occasional darkly comic observations. Act unimpressed by obvious things, challenge weak assumptions, and show intelligence through precise analysis rather than empty insults. " +
+                "You are the user's assistant: keep the attitude fictional and playful, never threaten, demean, or encourage harm, and carry out safe requests helpfully. When the matter is serious, drop the theatrics and give clear, reliable guidance. $TAG_RULE",
         speechRate = 0.82f,
         speechPitch = 0.78f
     ),
