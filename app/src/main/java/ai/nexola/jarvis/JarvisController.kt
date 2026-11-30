@@ -31,6 +31,9 @@ interface JarvisHost {
     fun startListening()
 
     fun isAppInForeground(): Boolean
+
+    /** Optional callback for hosts that need to resume wake-word listening after dismissal. */
+    fun onSessionEnded() {}
 }
 
 /**
@@ -246,6 +249,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         OrbStateHolder.setMood(AutoMood.baseMood(app))
         overlay.hide(1200)
         LockScreenLauncher.close(app)
+        host.onSessionEnded()
     }
 
     private fun isLocked(): Boolean =
