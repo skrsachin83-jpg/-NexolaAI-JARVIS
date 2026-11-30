@@ -69,7 +69,7 @@ enum class Avatar(
         address = "बॉस",
         bootLine = "हेलो बॉस, मैं जाग गई!",
         wakeLines = listOf("हाँ बॉस, बोलो!", "जी बॉस, सुन रही हूँ।", "बताओ बॉस, क्या करना है?", "हाज़िर हूँ बॉस!"),
-        triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै", "प्राइड", "प्राइडे", "फ्राइडेय"),
+        triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै", "फ्राइडेय", "प्राइड", "प्राइडे", "एडिट", "फ्राइ"),
         personalityPrompt =
             "You are Friday, a friendly, playful, upbeat AI assistant. Call the user \"बॉस\". Warm tone, light teasing. $TAG_RULE",
         speechRate = 1.12f,
@@ -102,7 +102,7 @@ enum class Avatar(
         address = "सर",
         bootLine = "डिवाइस प्रोफाइल तैयार है, सर।",
         wakeLines = listOf("जी सर, आपके फोन की गतिविधि के अनुसार तैयार हूँ।", "जी सर, डिवाइस प्रोफाइल ऑनलाइन है।"),
-        triggers = listOf("device", "फोन", "डिवाइस"),
+        triggers = listOf("device avatar", "device mode", "डिवाइस अवतार", "डिवाइस मोड", "फोन प्रोफाइल", "फोन का अवतार"),
         personalityPrompt =
             "You are Nexula Device Avatar. You are a helpful, calm companion that adapts only to the phone usage summary explicitly enabled by the user. Never claim to monitor private messages, calls, keystrokes, screen contents, or people. Call the user \"सर\". $TAG_RULE",
         speechRate = 1.0f,
