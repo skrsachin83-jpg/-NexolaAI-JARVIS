@@ -23,9 +23,13 @@ import android.widget.TextView
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.FrameLayout
@@ -71,6 +75,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var speechRecognizerActive = false
+    private val speechHandler = Handler(Looper.getMainLooper())
     @Volatile private var isSending = false
     private var wakeEnabled = false
     private var voiceSession = false
@@ -692,6 +699,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun stopVoiceSession() {
         voiceSession = false
         listenAfterSpeech = false
+        if (speechRecognizerActive) {
+            try { speechRecognizer?.cancel() } catch (_: Exception) {}
+            speechRecognizerActive = false
+        }
 
         voiceView?.setListening(false)
         voiceView?.setVoiceStatus("VOICE SESSION STOPPED")
@@ -718,38 +729,74 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
         }
 
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
+            finishConversationCycle()
+            return
+        }
+
         try {
-            val intent = Intent(
-                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
-            ).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                )
+            if (speechRecognizer == null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                    setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            speechRecognizerActive = true
+                            voiceView?.setVoiceStatus("LISTENING")
+                            if (wakeConversation || voiceSession) {
+                                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+                            }
+                        }
+                        override fun onBeginningOfSpeech() {
+                            voiceView?.setVoiceStatus("HEARING YOU")
+                        }
+                        override fun onRmsChanged(rmsdB: Float) {
+                            ai.nexola.jarvis.OrbStateHolder.setLevel(((rmsdB + 2f) / 14f).coerceIn(0f, 1f))
+                        }
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {
+                            voiceView?.setVoiceStatus("PROCESSING VOICE")
+                        }
+                        override fun onError(error: Int) {
+                            speechRecognizerActive = false
+                            ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+                            voiceView?.setVoiceStatus("VOICE INPUT ENDED")
+                            finishConversationCycle()
+                        }
+                        override fun onResults(results: Bundle?) {
+                            speechRecognizerActive = false
+                            ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+                            val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            if (!words.isNullOrEmpty() && words[0].isNotBlank()) {
+                                sendMessage(words[0])
+                            } else {
+                                finishConversationCycle()
+                            }
+                        }
+                        override fun onPartialResults(partialResults: Bundle?) {}
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                }
+            }
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 val speechMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
                 val speechTag = when (speechMode) {
                     "HI" -> "hi-IN"
                     "EN" -> "en-US"
                     else -> Locale.getDefault().toLanguageTag()
                 }
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE,
-                    speechTag
-                )
-                putExtra(
-                    RecognizerIntent.EXTRA_PARTIAL_RESULTS,
-                    false
-                )
-                putExtra(
-                    RecognizerIntent.EXTRA_PROMPT,
-                    "Speak to Nexula"
-                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
-
-            startActivityForResult(intent, REQUEST_SPEECH)
+            speechRecognizer?.cancel()
+            speechRecognizerActive = true
+            speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
+            speechRecognizerActive = false
             voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
-            homeView?.setHudState(JarvisHUD.State.IDLE)
             finishConversationCycle()
         }
     }
@@ -1635,6 +1682,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts?.stop()
         tts?.shutdown()
         tts = null
+        speechHandler.removeCallbacksAndMessages(null)
+        try { speechRecognizer?.cancel(); speechRecognizer?.destroy() } catch (_: Exception) {}
+        speechRecognizer = null
+        speechRecognizerActive = false
 
         if (wakeEnabled) {
             wakeConversation = false
