@@ -21,7 +21,7 @@ object VoiceIntentRouter {
     private val ci = RegexOption.IGNORE_CASE
 
     private val modeWords = Regex(
-        "(mode|मोड|बनो|बात|baat|आओ|aao|बुलाओ|bulao|switch|चालू|बन जाओ|आ जाओ|चाहिए|चेंज|talk|talk to|activate|select|change to|switch to|come here|मेरे साथ|बात करना|बात करो|बुला दो|लाओ)", ci
+        "(mode|मोड|बनो|बात|baat|आओ|aao|बुलाओ|bulao|switch|चालू|बन जाओ|आ जाओ|चाहिए|चेंज|talk|talk to|activate|select|change to|switch to|come here|मेरे साथ|बात करना|बात करो|बुला दो|लाओ|बोल रहा|बोल रही|मैं हूँ|मैं हूं|i am|this is)", ci
     )
     private val dismissWords = Regex(
         "^(बस|रुको|रुक जाओ|चुप|चुप हो जाओ|stop|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|that'?s all|nothing|कुछ नहीं)$", ci
