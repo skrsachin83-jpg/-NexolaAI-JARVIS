@@ -1178,6 +1178,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (isStopSpeechCommand(partial)) {
                             runOnUiThread {
                                 stopCommandHandled = true
+                                wakeConversation = true
+                                resumeWakeAfterSpeech = true
+                                listenAfterSpeech = true
                                 tts?.stop()
                                 voiceView?.setVoiceStatus("ठीक है सर, चुप हो गया।")
                                 setReactorState(JarvisHUD.State.LISTENING)
@@ -1470,7 +1473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "nexula_reply"
         )
         // Keep recognition active during wake-word replies so Sir can interrupt speech.
-        if (wakeEnabled && resumeWakeAfterSpeech && (activityResumed || wakeConversation || voiceSession)) {
+        if (wakeEnabled && resumeWakeAfterSpeech) {
             stopCommandHandled = false
             startSpeech()
         }
@@ -2343,6 +2346,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
+    private fun requestBatteryExemptionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            prefs.getBoolean("battery_exemption_prompted", false)
+        ) return
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        if (power.isIgnoringBatteryOptimizations(packageName)) return
+        prefs.edit().putBoolean("battery_exemption_prompted", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Nexula background reliability")
+            .setMessage("Samsung की Battery Optimization बैकग्राउंड Wake Word सेवा को रोक सकती है। बेहतर reliability के लिए अगली Settings स्क्रीन में NexolaAI को Allow करें।")
+            .setNegativeButton("अभी नहीं", null)
+            .setPositiveButton("Settings खोलें") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {}
+                }
+            }
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
         activityResumed = true
@@ -2358,6 +2383,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try { startService(Intent(this, OverlayService::class.java)) } catch (_: Exception) {}
         }
         OverlayService.hide(this)
+        if (wakeEnabled) requestBatteryExemptionIfNeeded()
         if ((pendingWakeActivation || prefs.getBoolean("pending_wake_activation", false)) && wakeEnabled) onWakeDetected()
     }
 
