@@ -34,7 +34,8 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private lateinit var transcriptContainer: LinearLayout
     private lateinit var scrollView: ScrollView
     private lateinit var voiceButton: Button
-    private lateinit var voiceHud: JarvisHUD
+    private lateinit var voiceHud: OrbView
+    private lateinit var orbStatusText: TextView
 
     private var listening = false
 
@@ -89,9 +90,9 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     }
 
     private fun createVoiceCore() {
-        voiceHud = JarvisHUD(context).apply {
-            setState(JarvisHUD.State.IDLE)
-            contentDescription = "Nexula live voice reactor. Tap to toggle live voice."
+        voiceHud = OrbView(context).apply {
+            setState(OrbView.OrbState.LISTENING)
+            contentDescription = "Nexula Arc Reactor. Tap to toggle live voice."
             isClickable = true
             setOnClickListener { listener?.onVoiceToggle() }
         }
@@ -99,8 +100,25 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         addView(
             voiceHud,
             LinearLayout.LayoutParams(dp(230), dp(230)).apply {
-                bottomMargin = dp(10)
+                bottomMargin = dp(4)
             }
+        )
+
+        orbStatusText = TextView(context).apply {
+            text = "तैयार हूँ"
+            textSize = 12f
+            letterSpacing = 0.06f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cyan)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(1), 0, dp(6))
+        }
+        addView(
+            orbStatusText,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         )
 
         val coreCaption = TextView(context).apply {
@@ -279,11 +297,24 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     }
 
     fun setHudState(state: JarvisHUD.State) {
-        if (::voiceHud.isInitialized) voiceHud.setState(state)
+        if (!::voiceHud.isInitialized) return
+        val orbState = when (state) {
+            JarvisHUD.State.THINKING -> OrbView.OrbState.THINKING
+            JarvisHUD.State.SPEAKING -> OrbView.OrbState.SPEAKING
+            JarvisHUD.State.LISTENING,
+            JarvisHUD.State.IDLE -> OrbView.OrbState.LISTENING
+        }
+        voiceHud.setState(orbState)
+        orbStatusText.text = when (state) {
+            JarvisHUD.State.LISTENING -> "सुन रहा हूँ"
+            JarvisHUD.State.THINKING -> "सोच रहा हूँ"
+            JarvisHUD.State.SPEAKING -> "बोल रहा हूँ"
+            JarvisHUD.State.IDLE -> if (listening) "सुन रहा हूँ" else "तैयार हूँ"
+        }
     }
 
     fun setAudioLevel(level: Float) {
-        if (::voiceHud.isInitialized) voiceHud.setAudioLevel(level)
+        if (::voiceHud.isInitialized) voiceHud.setLevel(level)
     }
 
     fun setListening(active: Boolean) {
