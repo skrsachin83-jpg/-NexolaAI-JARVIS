@@ -290,6 +290,53 @@ class WakeWordService : Service() {
         stopSelf()
     }
 
+    private fun updateShakeSensorRegistration() {
+        val enabled = foregroundActive && getSharedPreferences("nexolaai", Context.MODE_PRIVATE)
+            .getBoolean("shake_wake_enabled", false)
+        if (!enabled) { unregisterShakeSensor(); return }
+        try {
+            val manager = sensorManager ?: (getSystemService(Context.SENSOR_SERVICE) as SensorManager).also { sensorManager = it }
+            val sensor = shakeSensor ?: manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+                ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            shakeSensor = sensor
+            if (sensor == null) { Log.w(TAG, "No accelerometer available for shake wake"); return }
+            if (!shakeSensorRegistered) {
+                shakeSensorRegistered = manager.registerListener(shakeListener, sensor, SensorManager.SENSOR_DELAY_GAME)
+            }
+        } catch (e: Exception) { Log.w(TAG, "Could not register shake sensor", e) }
+    }
+
+    private fun unregisterShakeSensor() {
+        try { if (shakeSensorRegistered) sensorManager?.unregisterListener(shakeListener) } catch (_: Exception) {}
+        shakeSensorRegistered = false
+        firstShakeAtMs = 0L
+        lastShakePeakAtMs = 0L
+    }
+
+    /** Shared dispatch path: both the acoustic wake word and double-shake hand off identically. */
+    private fun dispatchWake(trigger: String, probability: Float) {
+        if (!wakeDispatching.compareAndSet(false, true)) return
+        stopDetector()
+        releaseWakeLock()
+        getSharedPreferences("nexolaai", Context.MODE_PRIVATE).edit()
+            .putBoolean("pending_wake_activation", true).apply()
+        acquireWakeLock(10_000L)
+        val statusText = if (trigger == "shake") "Two shakes detected — open Nexula to talk"
+            else "Nexula heard you — unlock and tap notification to talk"
+        setState(STATE_PAUSED, statusText)
+        val intent = Intent(BROADCAST_WAKE).setPackage(packageName)
+            .putExtra(EXTRA_PROB, probability).putExtra(EXTRA_TRIGGER, trigger)
+        sendBroadcast(intent)
+        try {
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIF_ID, buildNotification(statusText))
+        } catch (_: Exception) {}
+        val delay = autoResumeMs
+        if (delay > 0L) Handler(Looper.getMainLooper()).postDelayed({
+            if (foregroundActive && state == STATE_PAUSED) resumeDetector()
+        }, delay)
+    }
+
     // ---------------------------------------------------------------- detector thread
 
     private fun startDetector() {
@@ -391,34 +438,7 @@ class WakeWordService : Service() {
             }
         }
 
-        if (woke) {
-            // Microphone is already released here, so SpeechRecognizer / TTS can use it.
-            wakeCount++
-            // Persist the wake event so the app can continue after Android recreates its Activity/process.
-            getSharedPreferences("nexolaai", Context.MODE_PRIVATE)
-                .edit().putBoolean("pending_wake_activation", true).apply()
-            // Keep CPU awake briefly so the wake event can be persisted and surfaced to the app.
-            releaseWakeLock()
-            acquireWakeLock(10_000L)
-            setState(STATE_PAUSED, "Nexula heard you — unlock and tap notification to talk")
-            val i = Intent(BROADCAST_WAKE)
-            i.setPackage(packageName)
-            i.putExtra(EXTRA_PROB, wakeProb)
-            sendBroadcast(i)
-            // Keep the foreground notification truthful while the wake detector has released the mic.
-            try {
-                getSystemService(NotificationManager::class.java)
-                    .notify(NOTIF_ID, buildNotification("Nexula heard you — open the app to continue"))
-            } catch (ignored: Exception) {
-            }
-
-            val delay = autoResumeMs
-            if (delay > 0L) {
-                Handler(Looper.getMainLooper()).postDelayed({
-                    if (foregroundActive && state == STATE_PAUSED) resumeDetector()
-                }, delay)
-            }
-        }
+        if (woke) dispatchWake("wake_word", wakeProb)
     }
 
     private fun openRecorder(): AudioRecord? {
