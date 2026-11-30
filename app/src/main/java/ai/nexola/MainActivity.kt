@@ -939,8 +939,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addAction(Intent.ACTION_SCREEN_OFF)
         }
         try {
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(powerStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            else { @Suppress("DEPRECATION") registerReceiver(powerStateReceiver, filter) }
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(powerStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(powerStateReceiver, filter)
+            }
             powerReceiverRegistered = true
         } catch (_: Exception) { powerReceiverRegistered = false }
     }
@@ -1057,7 +1061,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         prefs.edit().putBoolean("shake_wake_enabled", enabled).apply()
-        WakeWordService.configureShakeWake(this, enabled)
+        WakeWordService.configureShakeWake(this)
         showToast(if (enabled) "Shake-to-Wake चालू है: 1.2 सेकंड में दो firm shakes।" else "Shake-to-Wake बंद है।")
     }
 
@@ -1074,7 +1078,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Save") { _, _ ->
                 val value = slider.progress + 1
                 prefs.edit().putInt("shake_sensitivity", value).apply()
-                WakeWordService.configureShakeWake(this, prefs.getBoolean("shake_wake_enabled", false))
+                WakeWordService.configureShakeWake(this)
                 showToast("Shake sensitivity $value/5 सेव हो गई।")
             }.show()
     }
