@@ -72,7 +72,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         }
 
         addView(
-            brand,
+            brandTitle,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -80,7 +80,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         )
 
         addView(
-            subtitle,
+            subtitleText,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
