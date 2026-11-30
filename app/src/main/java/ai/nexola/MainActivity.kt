@@ -193,6 +193,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         buildInterface()
         registerWakeReceiver()
         registerBatteryReceiver()
+        registerPowerStateReceiver()
+        deskDismissedForChargeSession = prefs.getBoolean("desk_dismissed_this_charge", false)
         updateAmbientMood()
 
         if (prefs.getBoolean("boot_sequence_enabled", true)) {
@@ -2220,6 +2222,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             "VOICE_SETTINGS" -> showVoiceSettings()
             "BOOT_UP" -> toggleBootSequence()
+            "CHARGING_DESK" -> toggleChargingDesk()
+            "SHAKE_WAKE" -> toggleShakeWake()
+            "SHAKE_SENSITIVITY" -> showShakeSensitivity()
             "WEATHER_LOCATION" -> promptWeatherCity()
             "SOUND_SETTINGS" -> {
                 AlertDialog.Builder(this)
@@ -2887,6 +2892,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         OverlayService.hide(this)
         if (wakeEnabled) requestBatteryExemptionIfNeeded()
         updateAmbientMood()
+        maybeEnterChargingDesk()
         if ((pendingWakeActivation || prefs.getBoolean("pending_wake_activation", false)) && wakeEnabled) onWakeDetected()
     }
 
@@ -2915,6 +2921,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
             batteryReceiverRegistered = false
         }
+        if (powerReceiverRegistered) {
+            try { unregisterReceiver(powerStateReceiver) } catch (_: Exception) {}
+            powerReceiverRegistered = false
+        }
+        if (deskModeActive) exitChargingDesk(false)
         moodRestoreRunnable?.let { speechHandler.removeCallbacks(it) }
         moodRestoreRunnable = null
 
