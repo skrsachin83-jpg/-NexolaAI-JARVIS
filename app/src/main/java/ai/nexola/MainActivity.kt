@@ -835,8 +835,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startSpeech(whileSpeaking: Boolean = false) {
-        if (ttsSpeaking && !whileSpeaking) return
+    private fun startSpeech() {
+        // Never run Android SpeechRecognizer over our own TTS audio. This avoids echo,
+        // false transcripts and the recognizer's repeated start/stop tones.
+        if (ttsSpeaking) return
         bargeInCommandHandled = false
         if (
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
@@ -846,6 +848,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 arrayOf(Manifest.permission.RECORD_AUDIO),
                 REQUEST_AUDIO
             )
+            return
+        }
+
+        // The keyword detector and Android SpeechRecognizer must never own the microphone
+        // simultaneously. Wait for AudioRecord to release it before opening recognition.
+        if (wakeEnabled && WakeWordService.isActive() &&
+            WakeWordService.state != WakeWordService.STATE_PAUSED
+        ) {
+            resumeWakeAfterSpeech = true
+            WakeWordService.pause(this)
+            speechHandler.postDelayed({ startSpeech() }, 350L)
             return
         }
 
@@ -938,8 +951,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else -> Locale.getDefault().toLanguageTag()
                 }
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechTag)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
             speechRecognizer?.cancel()
@@ -1111,10 +1128,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             null,
             "nexula_reply"
         )
-        // Listen for interruption commands while the avatar is speaking.
-        if (wakeConversation || voiceSession) {
-            startSpeech(whileSpeaking = true)
-        }
+        // Start recognition only after TTS completes; simultaneous TTS/mic capture
+        // caused echo, poor recognition and repeated system tones.
     }
 
     private fun configureTtsListener() {
