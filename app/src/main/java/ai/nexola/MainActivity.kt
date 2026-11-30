@@ -1358,7 +1358,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             - Address the user respectfully as Sir.
 
             PERSONALITY:
-            ${when (prefs.getString("personality_mode", "JARVIS") ?: "JARVIS") {
+            ${when (ai.nexola.jarvis.PersonalityAvatarStore.current(this)) {
+                "ULTRON" -> "Use the ULTRON speaking style: cool, concise and dryly sarcastic, but always safe, respectful and helpful. Never threaten or demean the user; drop humor for serious issues."
+                "FRIDAY" -> "Use the FRIDAY speaking style: warm, quick, upbeat and lightly playful. Keep answers practical and respectful."
                 "PROFESSIONAL" -> "Be formal, precise, analytical and businesslike. Prioritize structured, factual answers."
                 "FRIENDLY" -> "Be warm, approachable and encouraging while staying useful and respectful."
                 "WITTY" -> "Use subtle, intelligent humor when it fits. Never let jokes obscure accuracy or seriousness."
@@ -2401,20 +2403,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showPersonalitySettings() {
         val modes = arrayOf(
             "JARVIS — balanced, intelligent and composed",
+            "ULTRON — cool, analytical and dryly witty",
+            "FRIDAY — warm, quick and upbeat",
             "Professional — formal and analytical",
             "Friendly — warm and approachable",
             "Witty — subtle intelligent humor",
             "Concise — short, direct answers"
         )
-        val keys = arrayOf("JARVIS", "PROFESSIONAL", "FRIENDLY", "WITTY", "CONCISE")
-        val current = prefs.getString("personality_mode", "JARVIS") ?: "JARVIS"
+        val keys = arrayOf("JARVIS", "ULTRON", "FRIDAY", "PROFESSIONAL", "FRIENDLY", "WITTY", "CONCISE")
+        val current = ai.nexola.jarvis.PersonalityAvatarStore.current(this)
         val selected = keys.indexOf(current).coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Nexula Personality")
+            .setTitle("Nexula Personality / Avatar")
             .setSingleChoiceItems(modes, selected) { dialog, which ->
-                prefs.edit().putString("personality_mode", keys[which]).apply()
+                ai.nexola.jarvis.PersonalityAvatarStore.set(this, keys[which])
                 dialog.dismiss()
-                showToast("Personality: ${keys[which]}")
+                showToast("Personality और Avatar: ${keys[which]}")
             }
             .setNegativeButton("Close", null)
             .show()
