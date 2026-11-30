@@ -26,10 +26,15 @@ import android.widget.TextView
 class OverlayService : Service() {
 
     companion object {
+        const val ACTION_ENABLE = "ai.nexola.overlay.ENABLE"
         const val ACTION_SHOW = "ai.nexola.overlay.SHOW"
         const val ACTION_HIDE = "ai.nexola.overlay.HIDE"
         const val ACTION_STOP = "ai.nexola.overlay.STOP"
         private const val HIDE_DELAY_MS = 2_000L
+
+        fun enable(context: Context) {
+            context.startService(Intent(context, OverlayService::class.java).setAction(ACTION_ENABLE))
+        }
 
         fun show(context: Context) {
             context.startService(Intent(context, OverlayService::class.java).setAction(ACTION_SHOW))
@@ -75,6 +80,7 @@ class OverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_ENABLE -> { /* Register for wake broadcasts without showing the orb yet. */ }
             ACTION_SHOW -> showOverlay()
             ACTION_HIDE -> {
                 handler.removeCallbacks(hideRunnable)
@@ -147,7 +153,6 @@ class OverlayService : Service() {
             try {
                 windowManager?.addView(container, params)
                 overlay = container
-                handler.postDelayed(hideRunnable, 12_000L)
                 container.animate().alpha(1f).setDuration(220L).start()
             } catch (_: Exception) {
                 overlay = null
