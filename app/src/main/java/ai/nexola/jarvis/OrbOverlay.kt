@@ -13,7 +13,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 
 /**
- * Small ambient Arc Reactor shown while the assistant is active in the background.
+ * Large cinematic Arc Reactor shown only while the assistant is actively responding in the background.
  * The translucent window is non-focusable and non-touchable, so every tap and swipe
  * is passed to the app underneath.
  */
@@ -25,7 +25,7 @@ class OrbOverlay(private val ctx: Context) {
 
     fun canShow(): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
 
-    /** Subtle ambient reactor; the overlay never captures touches or keyboard focus. */
+    /** Full-bright reactor; the overlay never captures touches or keyboard focus. */
     fun showAmbient() {
         main.post {
             hideTask?.let { main.removeCallbacks(it) }
@@ -33,14 +33,14 @@ class OrbOverlay(private val ctx: Context) {
             if (root != null || !canShow()) return@post
 
             val density = ctx.resources.displayMetrics.density
-            val side = (176f * density).toInt()
+            val side = (300f * density).toInt()
             val frame = FrameLayout(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
             }
             val orb = OrbView(ctx).apply {
-                alpha = 0.36f
-                maxFps = 20
-                animationSpeed = 0.22f
+                alpha = 1f
+                maxFps = 30
+                animationSpeed = 1.15f
             }
             frame.addView(orb, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
 
