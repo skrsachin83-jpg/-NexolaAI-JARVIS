@@ -79,6 +79,16 @@ class SmartCore(context: Context) {
         }
     }
 
+    fun removeMemory(index: Int) {
+        val memories = readMemories()
+        if (index !in 0 until memories.length()) return
+        val updated = JSONArray()
+        for (i in 0 until memories.length()) {
+            if (i != index) updated.put(memories.get(i))
+        }
+        prefs.edit().putString(memoryKey, updated.toString()).apply()
+    }
+
     fun clearMemories() {
         prefs.edit().remove(memoryKey).apply()
     }
