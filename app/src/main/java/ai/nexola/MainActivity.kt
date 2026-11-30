@@ -905,8 +905,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         override fun onError(error: Int) {
                             speechRecognizerActive = false
                             ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                            voiceView?.setVoiceStatus("VOICE INPUT ENDED")
-                            finishConversationCycle()
+                            if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                            ) {
+                                scheduleSpeechRetry()
+                            } else {
+                                voiceView?.setVoiceStatus("VOICE INPUT ERROR — $error")
+                                finishConversationCycle()
+                            }
                         }
                         override fun onResults(results: Bundle?) {
                             speechRecognizerActive = false
@@ -919,7 +925,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (!words.isNullOrEmpty() && words[0].isNotBlank()) {
                                 sendMessage(words[0])
                             } else {
-                                finishConversationCycle()
+                                scheduleSpeechRetry()
                             }
                         }
                         override fun onPartialResults(partialResults: Bundle?) {
@@ -954,12 +960,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val speechMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
                 val speechTag = when (speechMode) {
                     "HI" -> "hi-IN"
-                    "EN" -> "en-US"
-                    else -> Locale.getDefault().toLanguageTag()
+                    "EN" -> "en-IN"
+                    else -> if (Locale.getDefault().country.equals("IN", true)) "hi-IN"
+                            else Locale.getDefault().toLanguageTag()
                 }
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechTag)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                if (Build.VERSION.SDK_INT >= 34) {
+                    // Permit Hindi/English code-switching on recognizers that support it.
+                    putExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED", true)
+                    putExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED", true)
+                }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
@@ -976,6 +987,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
             finishConversationCycle()
         }
+    }
+
+    private fun scheduleSpeechRetry() {
+        if (!voiceSession && !wakeConversation) {
+            finishConversationCycle()
+            return
+        }
+        voiceView?.setVoiceStatus("आवाज़ साफ़ नहीं मिली — फिर से सुन रहा हूँ")
+        speechHandler.postDelayed({
+            if (voiceSession || wakeConversation) startSpeech()
+        }, 650L)
     }
 
     @Deprecated("Deprecated by Android; retained for compatibility")
