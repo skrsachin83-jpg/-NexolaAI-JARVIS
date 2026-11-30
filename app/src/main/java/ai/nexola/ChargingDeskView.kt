@@ -61,7 +61,6 @@ class ChargingDeskView(context: Context) : FrameLayout(context) {
         val reactorPanel = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
-            gravity = Gravity.CENTER
         }
         orb.setMood(OrbMood.NIGHT)
         reactorPanel.addView(orb, LayoutParams(dp(210), dp(210), Gravity.CENTER))
