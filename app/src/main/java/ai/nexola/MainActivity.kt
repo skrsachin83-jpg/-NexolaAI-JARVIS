@@ -680,6 +680,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (allowLocalCommands) {
             if (handleHologramCommand(message)) return
 
+            when (val voiceIntent = ai.nexola.jarvis.VoiceIntentRouter.route(message)) {
+                is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
+                    ai.nexola.jarvis.PersonalityAvatarStore.setAvatar(this, voiceIntent.avatar)
+                    updateAmbientMood()
+                    finishLocalReply(message, "${voiceIntent.avatar.displayName} मोड सक्रिय है, Sir। Personality और Avatar दोनों सेव कर दिए हैं।")
+                    return
+                }
+                else -> Unit
+            }
+
             if (isSystemCheckCommand(message)) {
                 showSystemCheck()
                 val report = ai.nexola.jarvis.SystemCheck.read(this)
