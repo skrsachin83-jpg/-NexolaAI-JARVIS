@@ -13,7 +13,6 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.app.AlertDialog
 import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.BatteryManager
 import android.provider.AlarmClock
 import android.hardware.camera2.CameraCharacteristics
@@ -76,9 +75,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private val listeningTone by lazy { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60) }
     private var speechRecognizer: SpeechRecognizer? = null
     private var speechRecognizerActive = false
+    private var ttsSpeaking = false
+    private var bargeInCommandHandled = false
     private val speechHandler = Handler(Looper.getMainLooper())
     @Volatile private var isSending = false
     private var wakeEnabled = false
@@ -503,9 +503,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return
                 }
                 ai.nexola.jarvis.VoiceIntent.Silence -> {
-                    // Stop speech immediately while keeping the live conversation available.
+                    // Interrupt the current reply and continue listening for the next command.
                     listenAfterSpeech = false
+                    ttsSpeaking = false
                     try { tts?.stop() } catch (_: Exception) {}
+                    if (speechRecognizerActive) {
+                        try { speechRecognizer?.cancel() } catch (_: Exception) {}
+                        speechRecognizerActive = false
+                    }
                     if (wakeConversation || voiceSession) {
                         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
                         voiceView?.setVoiceStatus("LISTENING - SPEECH MUTED")
@@ -816,7 +821,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startSpeech() {
+    private fun startSpeech(whileSpeaking: Boolean = false) {
+        if (ttsSpeaking && !whileSpeaking) return
+        bargeInCommandHandled = false
         if (
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
@@ -846,9 +853,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setRecognitionListener(object : RecognitionListener {
                         override fun onReadyForSpeech(params: Bundle?) {
                             speechRecognizerActive = true
-                            voiceView?.setVoiceStatus("LISTENING")
-                            try { listeningTone.startTone(ToneGenerator.TONE_PROP_ACK, 115) } catch (_: Exception) {}
-                            if (wakeConversation || voiceSession) {
+                            voiceView?.setVoiceStatus(if (ttsSpeaking) "SPEAKING — COMMAND LISTENING" else "LISTENING")
+                            if (!ttsSpeaking && (wakeConversation || voiceSession)) {
                                 ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
                             }
                         }
@@ -871,6 +877,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         override fun onResults(results: Bundle?) {
                             speechRecognizerActive = false
                             ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+                            if (bargeInCommandHandled) {
+                                bargeInCommandHandled = false
+                                return
+                            }
                             val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             if (!words.isNullOrEmpty() && words[0].isNotBlank()) {
                                 sendMessage(words[0])
@@ -878,7 +888,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 finishConversationCycle()
                             }
                         }
-                        override fun onPartialResults(partialResults: Bundle?) {}
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            if (!ttsSpeaking || bargeInCommandHandled) return
+                            val words = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            val partial = words?.firstOrNull()?.trim().orEmpty()
+                            if (partial.isBlank()) return
+                            val intent = ai.nexola.jarvis.VoiceIntentRouter.route(partial)
+                            if (intent is ai.nexola.jarvis.VoiceIntent.Silence ||
+                                intent is ai.nexola.jarvis.VoiceIntent.EndSession ||
+                                intent is ai.nexola.jarvis.VoiceIntent.Dismiss
+                            ) {
+                                runOnUiThread {
+                                    if (bargeInCommandHandled) return@runOnUiThread
+                                    bargeInCommandHandled = true
+                                    listenAfterSpeech = false
+                                    ttsSpeaking = false
+                                    try { tts?.stop() } catch (_: Exception) {}
+                                    try { speechRecognizer?.cancel() } catch (_: Exception) {}
+                                    speechRecognizerActive = false
+                                    sendMessage(partial)
+                                }
+                            }
+                        }
                         override fun onEvent(eventType: Int, params: Bundle?) {}
                     })
                 }
@@ -893,7 +924,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else -> Locale.getDefault().toLanguageTag()
                 }
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
@@ -1066,6 +1097,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             null,
             "nexula_reply"
         )
+        // Listen for interruption commands while the avatar is speaking.
+        if (wakeConversation || voiceSession) {
+            startSpeech(whileSpeaking = true)
+        }
     }
 
     private fun configureTtsListener() {
@@ -1073,12 +1108,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
                     runOnUiThread {
+                        ttsSpeaking = true
                         homeView?.setHudState(JarvisHUD.State.SPEAKING)
                     }
                 }
 
                 override fun onDone(utteranceId: String?) {
                     runOnUiThread {
+                        ttsSpeaking = false
+                        if (speechRecognizerActive) {
+                            try { speechRecognizer?.cancel() } catch (_: Exception) {}
+                            speechRecognizerActive = false
+                        }
                         homeView?.setHudState(JarvisHUD.State.IDLE)
 
                         if (listenAfterSpeech) {
@@ -1096,6 +1137,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 @Deprecated("Deprecated by Android")
                 override fun onError(utteranceId: String?) {
                     runOnUiThread {
+                        ttsSpeaking = false
                         listenAfterSpeech = false
                         finishConversationCycle()
                     }
@@ -1797,7 +1839,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try { speechRecognizer?.cancel(); speechRecognizer?.destroy() } catch (_: Exception) {}
         speechRecognizer = null
         speechRecognizerActive = false
-        try { listeningTone.release() } catch (_: Exception) {}
 
         if (wakeEnabled) {
             wakeConversation = false
