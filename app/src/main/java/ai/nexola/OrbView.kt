@@ -63,6 +63,21 @@ class OrbView @JvmOverloads constructor(
     private var targetLevel = 0f
     private var smoothedLevel = 0f
 
+    private data class MoodVisual(
+        val color: Int, val glow: Float, val rotationSpeed: Float, val breathingPeriod: Float
+    )
+    private var targetMood = OrbMood.CALM
+    private var fromMoodVisual = moodVisual(OrbMood.CALM)
+    private var moodTransitionStartedAt = 0L
+    private val moodTransitionDurationMs = 950f
+    private var frameMoodColor = OrbMood.CALM.color
+    private var frameLightMoodColor = Color.rgb(214, 248, 255)
+    private var frameGlow = OrbMood.CALM.glow
+    private var frameBreathingPeriod = OrbMood.CALM.breathingPeriod
+    private var bootStartedAt = 0L
+    private var bootCompletion: (() -> Unit)? = null
+    private val bootDurationMs = 4500L
+
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             frameScheduled = false
@@ -75,13 +90,20 @@ class OrbView @JvmOverloads constructor(
                 val delta = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f)
                     .coerceIn(0f, 0.05f)
                 animationSeconds += delta
-                val mode = modeAt(SystemClock.uptimeMillis())
-                coilRotation += delta * coilSpeed(mode)
-                tickRotation -= delta * 0.014f
+                val now = SystemClock.uptimeMillis()
+                val mood = moodAt(now)
+                coilRotation += delta * mood.rotationSpeed
+                tickRotation -= delta * mood.rotationSpeed * 0.16f
                 val blend = (1f - exp(-delta * 7f)).coerceIn(0f, 1f)
                 smoothedLevel += (targetLevel - smoothedLevel) * blend
             }
             lastFrameNanos = frameTimeNanos
+            if (bootStartedAt != 0L && SystemClock.uptimeMillis() - bootStartedAt >= bootDurationMs) {
+                bootStartedAt = 0L
+                val completed = bootCompletion
+                bootCompletion = null
+                completed?.invoke()
+            }
             invalidate()
             scheduleFrame()
         }
@@ -111,11 +133,93 @@ class OrbView @JvmOverloads constructor(
         updateFrameLoop()
     }
 
+    /** Smoothly change the orb's color, glow, rotation speed and breathing rhythm. */
+    fun setMood(mood: OrbMood) {
+        if (targetMood == mood && moodTransitionStartedAt == 0L) return
+        val now = SystemClock.uptimeMillis()
+        fromMoodVisual = moodAt(now)
+        targetMood = mood
+        moodTransitionStartedAt = if (ValueAnimator.areAnimatorsEnabled()) now else 0L
+        if (moodTransitionStartedAt == 0L) fromMoodVisual = moodVisual(mood)
+        updateFrameLoop()
+        invalidate()
+    }
+
+    /** Play the 4.5-second staged reactor boot sequence. */
+    fun startBootSequence(onComplete: (() -> Unit)? = null) {
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            bootStartedAt = 0L
+            bootCompletion = null
+            invalidate()
+            onComplete?.invoke()
+            return
+        }
+        bootStartedAt = SystemClock.uptimeMillis()
+        bootCompletion = onComplete
+        updateFrameLoop()
+        invalidate()
+    }
+
+    fun cancelBootSequence() {
+        bootStartedAt = 0L
+        bootCompletion = null
+        invalidate()
+    }
+
     /** Optional voice/microphone level, clamped to 0..1. */
     fun setLevel(level: Float) {
         targetLevel = level.coerceIn(0f, 1f)
         updateFrameLoop()
         invalidate()
+    }
+
+    private fun moodVisual(mood: OrbMood) = MoodVisual(
+        mood.color, mood.glow, mood.rotationSpeed, mood.breathingPeriod
+    )
+
+    private fun moodAt(now: Long): MoodVisual {
+        if (moodTransitionStartedAt == 0L) return moodVisual(targetMood)
+        val progress = ((now - moodTransitionStartedAt) / moodTransitionDurationMs).coerceIn(0f, 1f)
+        val eased = progress * progress * (3f - 2f * progress)
+        val target = moodVisual(targetMood)
+        val value = MoodVisual(
+            blendColor(fromMoodVisual.color, target.color, eased),
+            fromMoodVisual.glow + (target.glow - fromMoodVisual.glow) * eased,
+            fromMoodVisual.rotationSpeed + (target.rotationSpeed - fromMoodVisual.rotationSpeed) * eased,
+            fromMoodVisual.breathingPeriod + (target.breathingPeriod - fromMoodVisual.breathingPeriod) * eased
+        )
+        if (progress >= 1f) {
+            fromMoodVisual = target
+            moodTransitionStartedAt = 0L
+        }
+        return value
+    }
+
+    private fun blendColor(from: Int, to: Int, amount: Float): Int {
+        val t = amount.coerceIn(0f, 1f)
+        return Color.argb(
+            (Color.alpha(from) + (Color.alpha(to) - Color.alpha(from)) * t).toInt(),
+            (Color.red(from) + (Color.red(to) - Color.red(from)) * t).toInt(),
+            (Color.green(from) + (Color.green(to) - Color.green(from)) * t).toInt(),
+            (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t).toInt()
+        )
+    }
+
+    private fun moodColorWithAlpha(alpha: Int): Int = Color.argb(
+        (alpha * frameGlow).toInt().coerceIn(0, 255),
+        Color.red(frameMoodColor), Color.green(frameMoodColor), Color.blue(frameMoodColor)
+    )
+
+    private fun bootStageAlpha(progress: Float, start: Float, end: Float): Int {
+        val amount = ((progress - start) / (end - start)).coerceIn(0f, 1f)
+        return ((amount * amount * (3f - 2f * amount)) * 255f).toInt()
+    }
+
+    private fun drawBootLayer(canvas: Canvas, alpha: Int, draw: () -> Unit) {
+        if (alpha <= 0) return
+        val save = canvas.saveLayerAlpha(-130f, -130f, 130f, 130f, alpha)
+        draw()
+        canvas.restoreToCount(save)
     }
 
     private fun modeFor(state: OrbState): Float = when (state) {
@@ -204,16 +308,36 @@ class OrbView @JvmOverloads constructor(
 
         val now = SystemClock.uptimeMillis()
         val mode = modeAt(now)
+        val mood = moodAt(now)
+        frameMoodColor = mood.color
+        frameLightMoodColor = blendColor(mood.color, Color.WHITE, 0.48f)
+        frameGlow = mood.glow
+        frameBreathingPeriod = mood.breathingPeriod
         val thinkingWeight = (1f - abs(mode - 1f)).coerceIn(0f, 1f)
         val speakingWeight = (mode - 1f).coerceIn(0f, 1f)
 
-        drawHousing(canvas)
-        drawTicks(canvas)
-        drawCoils(canvas)
-        drawInnerRings(canvas, thinkingWeight)
-        drawThinkingSweep(canvas, thinkingWeight)
-        drawSpeakingRipples(canvas, speakingWeight)
-        drawCore(canvas, mode, speakingWeight)
+        if (bootStartedAt == 0L) {
+            drawHousing(canvas)
+            drawTicks(canvas)
+            drawCoils(canvas)
+            drawInnerRings(canvas, thinkingWeight)
+            drawThinkingSweep(canvas, thinkingWeight)
+            drawSpeakingRipples(canvas, speakingWeight)
+            drawCore(canvas, mode, speakingWeight)
+        } else {
+            val progress = ((now - bootStartedAt).toFloat() / bootDurationMs).coerceIn(0f, 1f)
+            drawBootLayer(canvas, bootStageAlpha(progress, 0f, 0.22f)) { drawHousing(canvas) }
+            drawBootLayer(canvas, bootStageAlpha(progress, 0.14f, 0.40f)) { drawTicks(canvas) }
+            drawBootLayer(canvas, bootStageAlpha(progress, 0.32f, 0.62f)) { drawCoils(canvas) }
+            drawBootLayer(canvas, bootStageAlpha(progress, 0.55f, 0.82f)) {
+                drawInnerRings(canvas, thinkingWeight)
+                drawThinkingSweep(canvas, thinkingWeight)
+            }
+            drawBootLayer(canvas, bootStageAlpha(progress, 0.76f, 1f)) {
+                drawSpeakingRipples(canvas, speakingWeight)
+                drawCore(canvas, mode, speakingWeight)
+            }
+        }
 
         canvas.restoreToCount(save)
     }
@@ -231,11 +355,11 @@ class OrbView @JvmOverloads constructor(
         canvas.drawCircle(0f, 0f, 119f, paint)
 
         paint.strokeWidth = 1.1f
-        paint.color = Color.argb(190, 56, 214, 245)
+        paint.color = moodColorWithAlpha(190)
         canvas.drawCircle(0f, 0f, 114f, paint)
 
         paint.strokeWidth = 1.2f
-        paint.color = Color.argb(155, 56, 214, 245)
+        paint.color = moodColorWithAlpha(155)
         canvas.drawCircle(0f, 0f, 80f, paint)
     }
 
@@ -257,7 +381,7 @@ class OrbView @JvmOverloads constructor(
             val x2 = kotlin.math.cos(angle) * outer
             val y2 = kotlin.math.sin(angle) * outer
             paint.color = if (longTick) {
-                Color.argb(225, 56, 214, 245)
+                moodColorWithAlpha(225)
             } else {
                 Color.argb(125, 91, 113, 132)
             }
@@ -275,7 +399,7 @@ class OrbView @JvmOverloads constructor(
         paint.shader = SweepGradient(
             0f,
             0f,
-            intArrayOf(darkSteel, steel, lightCyan, steel, darkSteel),
+            intArrayOf(darkSteel, steel, frameLightMoodColor, steel, darkSteel),
             floatArrayOf(0f, 0.24f, 0.5f, 0.76f, 1f)
         )
 
@@ -290,7 +414,7 @@ class OrbView @JvmOverloads constructor(
         paint.strokeCap = Paint.Cap.ROUND
 
         paint.strokeWidth = 1.5f
-        paint.color = Color.argb(220, 56, 214, 245)
+        paint.color = moodColorWithAlpha(220)
         canvas.drawCircle(0f, 0f, 81.5f, paint)
         paint.color = Color.argb(190, 56, 214, 245)
         canvas.drawCircle(0f, 0f, 111f, paint)
@@ -310,11 +434,11 @@ class OrbView @JvmOverloads constructor(
         paint.pathEffect = null
 
         paint.strokeWidth = 2.2f
-        paint.color = Color.argb(170, 56, 214, 245)
+        paint.color = moodColorWithAlpha(170)
         canvas.drawCircle(0f, 0f, 51f, paint)
 
         paint.strokeWidth = 0.9f
-        paint.color = Color.argb(110, 214, 248, 255)
+        paint.color = Color.argb(110, Color.red(frameLightMoodColor), Color.green(frameLightMoodColor), Color.blue(frameLightMoodColor))
         canvas.drawCircle(0f, 0f, 44f, paint)
 
         if (thinkingWeight > 0f) {
@@ -334,7 +458,7 @@ class OrbView @JvmOverloads constructor(
         paint.shader = SweepGradient(
             0f,
             0f,
-            intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, lightCyan, cyan),
+            intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, frameLightMoodColor, frameMoodColor),
             floatArrayOf(0f, 0.62f, 0.88f, 1f)
         )
         val save = canvas.save()
@@ -357,22 +481,19 @@ class OrbView @JvmOverloads constructor(
             val phase = ((animationSeconds / 4.8f) + i / 3f) % 1f
             val radius = 34f + phase * 43f
             val fade = ((1f - phase) * 115f * weight).toInt().coerceIn(0, 115)
-            paint.color = Color.argb(fade, 56, 214, 245)
+            paint.color = moodColorWithAlpha(fade)
             canvas.drawCircle(0f, 0f, radius, paint)
         }
     }
 
     private fun drawCore(canvas: Canvas, mode: Float, speakingWeight: Float) {
-        val breathPeriod = if (mode <= 1f) {
-            4.6f + (2.4f - 4.6f) * mode
-        } else {
-            2.4f + (3.8f - 2.4f) * (mode - 1f)
-        }
+        val breathPeriod = frameBreathingPeriod
         val breath = sin((2f * PI.toFloat() * animationSeconds) / breathPeriod)
         val calmScale = 1f + 0.045f * breath
 
-        val pseudoVoice = 0.25f + 0.15f * (0.5f + 0.5f * sin(animationSeconds * 4.7f))
-        val voiceAmount = (pseudoVoice + smoothedLevel * 0.45f).coerceIn(0f, 0.65f)
+        val pseudoVoice = 0.22f + 0.18f * (0.5f + 0.5f * sin(animationSeconds * 4.7f))
+        val voiceAmount = (if (speakingWeight > 0.1f) pseudoVoice else smoothedLevel * 0.9f)
+            .coerceIn(0f, 0.65f)
         val voiceScale = 1f + (0.018f + voiceAmount * 0.045f) *
             sin(animationSeconds * 5.3f)
         val coreScale = calmScale + (voiceScale - calmScale) * speakingWeight
@@ -384,8 +505,8 @@ class OrbView @JvmOverloads constructor(
             0f,
             49f,
             intArrayOf(
-                Color.argb(85, 56, 214, 245),
-                Color.argb(42, 56, 214, 245),
+                moodColorWithAlpha(85),
+                moodColorWithAlpha(42),
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.56f, 1f),
@@ -397,7 +518,7 @@ class OrbView @JvmOverloads constructor(
             -5f,
             -7f,
             34f,
-            intArrayOf(white, lightCyan, cyan, Color.argb(0, 56, 214, 245)),
+            intArrayOf(white, frameLightMoodColor, frameMoodColor, Color.argb(0, Color.red(frameMoodColor), Color.green(frameMoodColor), Color.blue(frameMoodColor))),
             floatArrayOf(0f, 0.28f, 0.72f, 1f),
             Shader.TileMode.CLAMP
         )
