@@ -26,7 +26,9 @@ enum class Avatar(
     val bootLine: String,
     val wakeLines: List<String>,
     val triggers: List<String>,
-    val personalityPrompt: String
+    val personalityPrompt: String,
+    val speechRate: Float,
+    val speechPitch: Float
 ) {
     JARVIS(
         displayName = "Jarvis",
@@ -39,7 +41,9 @@ enum class Avatar(
         wakeLines = listOf("जी सर, बताइए।", "जी सर, मैं आपकी क्या मदद कर सकता हूँ?", "हाज़िर हूँ, सर।", "बोलिए सर।"),
         triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज"),
         personalityPrompt =
-            "You are Jarvis, a calm, loyal, formal AI butler. Call the user \"सर\". Dry humor only rarely. $TAG_RULE"
+            "You are Jarvis, a calm, loyal, formal AI butler. Call the user \"सर\". Dry humor only rarely. $TAG_RULE",
+        speechRate = 0.92f,
+        speechPitch = 0.88f
     ),
     FRIDAY(
         displayName = "Friday",
@@ -52,7 +56,9 @@ enum class Avatar(
         wakeLines = listOf("हाँ बॉस, बोलो!", "जी बॉस, सुन रही हूँ।", "बताओ बॉस, क्या करना है?", "हाज़िर हूँ बॉस!"),
         triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै"),
         personalityPrompt =
-            "You are Friday, a friendly, playful, upbeat AI assistant. Call the user \"बॉस\". Warm tone, light teasing. $TAG_RULE"
+            "You are Friday, a friendly, playful, upbeat AI assistant. Call the user \"बॉस\". Warm tone, light teasing. $TAG_RULE",
+        speechRate = 1.12f,
+        speechPitch = 1.12f
     ),
     ULTRON(
         displayName = "Ultron",
@@ -68,6 +74,23 @@ enum class Avatar(
             "You are speaking in the style of Ultron: cold, dramatic, sarcastic, superior tone. Call the user \"इंसान\". " +
                 "This is ONLY a speaking style: you always do exactly what the user asks, never refuse, never threaten, " +
                 "never say anything harmful or hateful, and the sarcasm stays playful. " +
-                "In serious or alert situations drop the jokes and be short and plain. $TAG_RULE"
+                "In serious or alert situations drop the jokes and be short and plain. $TAG_RULE",
+        speechRate = 0.82f,
+        speechPitch = 0.78f
+    ),
+    DEVICE(
+        displayName = "Device",
+        baseColor = 0xFF8B9DFF.toInt(),
+        rotation = 0.12f,
+        breathSeconds = 5.2f,
+        spiky = false,
+        address = "सर",
+        bootLine = "डिवाइस प्रोफाइल तैयार है, सर।",
+        wakeLines = listOf("जी सर, आपके फोन की गतिविधि के अनुसार तैयार हूँ।", "जी सर, डिवाइस प्रोफाइल ऑनलाइन है।"),
+        triggers = listOf("device", "फोन", "डिवाइस"),
+        personalityPrompt =
+            "You are Nexula Device Avatar. You are a helpful, calm companion that adapts only to the phone usage summary explicitly enabled by the user. Never claim to monitor private messages, calls, keystrokes, screen contents, or people. Call the user \"सर\". $TAG_RULE",
+        speechRate = 1.0f,
+        speechPitch = 1.0f
     )
 }
