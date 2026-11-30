@@ -28,6 +28,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     private val panelColor = Color.rgb(15, 35, 58)
 
     private val hud = ai.nexola.jarvis.OrbView(context)
+    private lateinit var avatarLabel: TextView
     private val wakeSwitch = Switch(context)
 
     init {
@@ -91,14 +92,14 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             LinearLayout.LayoutParams(dp(230), dp(230))
         )
 
-        val label = TextView(context).apply {
-            text = "NEXULA CORE"
+        avatarLabel = TextView(context).apply {
+            text = "JARVIS CORE"
             textSize = 12f
             letterSpacing = 0.2f
             setTextColor(cyan)
             gravity = Gravity.CENTER
         }
-        container.addView(label, match())
+        container.addView(avatarLabel, match())
 
         val sub = TextView(context).apply {
             text = "PERSONAL AI ASSISTANT"
@@ -252,6 +253,14 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
         }
 
         root.addView(row, match())
+    }
+
+    fun setAvatar(avatar: ai.nexola.jarvis.Avatar) {
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+        if (::avatarLabel.isInitialized) {
+            avatarLabel.text = "${avatar.displayName.uppercase()} CORE"
+            avatarLabel.setTextColor(avatar.baseColor)
+        }
     }
 
     fun setHudState(state: JarvisHUD.State) {
