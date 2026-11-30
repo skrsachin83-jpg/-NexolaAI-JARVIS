@@ -936,6 +936,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startVoiceSession() {
         wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
         wakeGreetingRunnable = null
+        resumeWakeAfterSpeech = wakeEnabled
         voiceSession = true
         wakeConversation = false
         speechRetryCount = 0
@@ -954,6 +955,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun stopVoiceSession() {
         wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
         wakeGreetingRunnable = null
+        resumeWakeAfterSpeech = false
         voiceSession = false
         wakeConversation = false
         listenAfterSpeech = false
