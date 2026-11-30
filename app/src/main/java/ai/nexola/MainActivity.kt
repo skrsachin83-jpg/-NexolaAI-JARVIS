@@ -2261,6 +2261,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onPause() {
         activityResumed = false
+        // Safety restore if Android backgrounds the Activity during recognition.
+        restoreRecognitionCueVolumes()
         super.onPause()
     }
 
