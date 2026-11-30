@@ -113,6 +113,9 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
         addOption(list, "AI CHAT",
             "Open the Nexula AI conversation", "AI_CHAT")
 
+        addOption(list, "SCHEDULED TASKS",
+            "View and cancel reminders and message tasks", "SCHEDULED_TASKS")
+
         addSection(list, "VOICE")
 
         addOption(list, "WAKE WORD",

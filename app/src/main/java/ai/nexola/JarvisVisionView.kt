@@ -21,6 +21,8 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
         fun onChooseImage()
         fun onCameraRequested()
         fun onAnalyzeImage(imageUri: Uri, question: String)
+        fun onGenerateImage(prompt: String)
+        fun onSaveGeneratedImage(uri: Uri)
     }
 
     var listener: Listener? = null
@@ -35,6 +37,9 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
     private lateinit var placeholder: TextView
     private lateinit var questionInput: EditText
     private lateinit var analyzeButton: Button
+    private lateinit var generateButton: Button
+    private lateinit var saveButton: Button
+    private var generatedImageUri: Uri? = null
     private lateinit var resultText: TextView
 
     private var selectedImageUri: Uri? = null
@@ -264,6 +269,26 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
             }
         )
 
+        generateButton = createButton("GENERATE NEW IMAGE") {
+            val prompt = questionInput.text.toString().trim()
+            if (prompt.isBlank()) {
+                setAnalysisResult("Sir, पहले बताइए कैसी image बनानी है।")
+            } else {
+                listener?.onGenerateImage(prompt)
+            }
+        }
+        addView(generateButton, LayoutParams(LayoutParams.MATCH_PARENT, dp(54)).apply {
+            topMargin = dp(10)
+        })
+
+        saveButton = createButton("SAVE GENERATED IMAGE") {
+            generatedImageUri?.let { listener?.onSaveGeneratedImage(it) }
+        }
+        saveButton.visibility = View.GONE
+        addView(saveButton, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)).apply {
+            topMargin = dp(8)
+        })
+
         resultText = TextView(context).apply {
             text = "NEXULA VISION RESULT WILL APPEAR HERE"
             textSize = 13f
@@ -294,6 +319,8 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
     }
 
     fun setImageUri(uri: Uri?) {
+        generatedImageUri = null
+        if (::saveButton.isInitialized) saveButton.visibility = View.GONE
         selectedImageUri = uri
 
         if (uri == null) {
@@ -318,6 +345,17 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
             analyzeButton.isEnabled = false
             analyzeButton.alpha = 0.45f
         }
+    }
+
+    fun setGeneratedImageUri(uri: Uri) {
+        setImageUri(uri)
+        generatedImageUri = uri
+        saveButton.visibility = View.VISIBLE
+    }
+
+    fun setGenerationEnabled(enabled: Boolean) {
+        generateButton.isEnabled = enabled
+        generateButton.alpha = if (enabled) 1f else 0.45f
     }
 
     fun setAnalysisEnabled(enabled: Boolean) {

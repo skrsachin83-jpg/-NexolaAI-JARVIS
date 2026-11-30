@@ -30,6 +30,7 @@ class JarvisHUD @JvmOverloads constructor(
 
     private var currentState = State.IDLE
     private var startTime = SystemClock.uptimeMillis()
+    @Volatile private var audioLevel = 0f
 
     private val cyan = Color.rgb(0, 217, 255)
     private val brightCyan = Color.rgb(130, 245, 255)
@@ -57,6 +58,11 @@ class JarvisHUD @JvmOverloads constructor(
 
     fun getState(): State = currentState
 
+    fun setAudioLevel(level: Float) {
+        audioLevel = level.coerceIn(0f, 1f)
+        if (currentState == State.LISTENING || currentState == State.SPEAKING) invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
@@ -71,11 +77,12 @@ class JarvisHUD @JvmOverloads constructor(
 
         val pulse = (sin(elapsed * 2.2f) + 1f) / 2f
 
+        // A calm, premium holographic reactor: slow orbital motion, never a fast spinner.
         val rotationSpeed = when (currentState) {
-            State.IDLE -> 12f
-            State.LISTENING -> 38f
-            State.THINKING -> 75f
-            State.SPEAKING -> 28f
+            State.IDLE -> 2.5f
+            State.LISTENING -> 6f
+            State.THINKING -> 10f
+            State.SPEAKING -> 4f
         }
 
         val rotation = elapsed * rotationSpeed
@@ -93,8 +100,8 @@ class JarvisHUD @JvmOverloads constructor(
         drawOrbitDots(canvas, cx, cy, radius, rotation)
         drawReactorCore(canvas, cx, cy, radius, pulse)
 
-        if (currentState == State.SPEAKING) {
-            drawSoundWaves(canvas, cx, cy, radius, elapsed)
+        if (currentState == State.SPEAKING || currentState == State.LISTENING) {
+            drawSoundWaves(canvas, cx, cy, radius, elapsed, currentState == State.LISTENING)
         }
 
         drawStatus(canvas, cx, elapsed)
@@ -205,9 +212,10 @@ class JarvisHUD @JvmOverloads constructor(
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(1.4f)
 
-        for (i in 0 until 72) {
+        // Fewer, cleaner calibration marks with only a subtle drift.
+        for (i in 0 until 48) {
             val angle = Math.toRadians(
-                (i * 5f + rotation * 0.35f).toDouble()
+                (i * 7.5f + rotation * 0.12f).toDouble()
             )
 
             val outer = radius * 0.98f
@@ -311,17 +319,18 @@ class JarvisHUD @JvmOverloads constructor(
         cx: Float,
         cy: Float,
         radius: Float,
-        elapsed: Float
+        elapsed: Float,
+        listening: Boolean
     ) {
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(2f)
-
+        paint.strokeWidth = dp(if (listening) 1.6f else 2f)
+        val level = if (listening) audioLevel else 0.55f + 0.45f * ((sin(elapsed * 7f) + 1f) / 2f)
         for (i in 0 until 3) {
-            val wave = (elapsed * 1.5f + i * 0.33f) % 1f
-            val waveRadius = radius * (0.28f + wave * 0.65f)
-            val alpha = ((1f - wave) * 150).toInt()
-
-            paint.color = Color.argb(alpha, 0, 220, 255)
+            val wave = (elapsed * (if (listening) 1.05f else 1.5f) + i * 0.33f) % 1f
+            val base = if (listening) 0.34f + level * 0.12f else 0.28f
+            val waveRadius = radius * (base + wave * (if (listening) 0.5f else 0.65f))
+            val alpha = ((1f - wave) * if (listening) (75 + level * 100).toInt() else 150).toInt()
+            paint.color = if (listening) Color.argb(alpha, 80, 170, 255) else Color.argb(alpha, 0, 220, 255)
             canvas.drawCircle(cx, cy, waveRadius, paint)
         }
     }

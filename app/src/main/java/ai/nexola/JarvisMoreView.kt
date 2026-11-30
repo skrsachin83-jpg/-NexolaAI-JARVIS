@@ -93,11 +93,14 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "WAKE WORD TEST",
             "Test microphone, wake detection and sensitivity on this phone", "WAKE_TEST")
 
+        addOption(list, "BACKGROUND RELIABILITY",
+            "Review Android battery restrictions that can stop wake listening when locked", "BACKGROUND_RELIABILITY")
+
         addOption(list, "VOICE & SPEECH",
             "Speech language and voice preferences", "VOICE_SETTINGS")
 
-        addOption(list, "SOUND EFFECTS",
-            "Manage interface interaction sounds", "SOUND_SETTINGS")
+        addOption(list, "RECOGNITION START SOUND",
+            "Understand the Android speech-recognition beep and voice options", "SOUND_SETTINGS")
 
         addSection(list, "AI & MEMORY")
 
@@ -106,6 +109,12 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
 
         addOption(list, "CHAT HISTORY",
             "View or clear saved conversations", "CHAT_HISTORY")
+
+        addOption(list, "SCHEDULED TASKS",
+            "View and cancel pending reminders and WhatsApp message tasks", "SCHEDULED_TASKS")
+
+        addOption(list, "PRECISE REMINDER TIMING",
+            "Allow exact alarms so reminders can fire at the selected time", "EXACT_ALARM_SETTINGS")
 
         addOption(list, "MEMORY SETTINGS",
             "Manage conversation memory", "MEMORY_SETTINGS")
