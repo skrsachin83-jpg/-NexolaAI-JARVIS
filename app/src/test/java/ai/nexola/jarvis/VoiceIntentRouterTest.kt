@@ -57,4 +57,19 @@ class VoiceIntentRouterTest {
         val result = VoiceIntentRouter.route("एडिट")
         assertEquals(Avatar.FRIDAY, (result as VoiceIntent.SwitchAvatar).avatar)
     }
+
+    @Test
+    fun silenceCommandStopsSpeechWithoutEndingSession() {
+        assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("चुप हो जाओ"))
+        assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("stop talking"))
+        assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("बोलना बंद करो"))
+    }
+
+    @Test
+    fun endSessionCommandStopsLiveVoice() {
+        assertEquals(VoiceIntent.EndSession, VoiceIntentRouter.route("Live Voice बंद करो"))
+        assertEquals(VoiceIntent.EndSession, VoiceIntentRouter.route("बंद हो जाओ"))
+        assertEquals(VoiceIntent.EndSession, VoiceIntentRouter.route("end session"))
+    }
+
 }
