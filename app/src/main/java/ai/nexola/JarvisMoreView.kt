@@ -99,6 +99,12 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "VOICE & SPEECH",
             "Speech language and voice preferences", "VOICE_SETTINGS")
 
+        addOption(list, "BOOT-UP SEQUENCE",
+            "Toggle the 4.5-second reactor startup animation and spoken system greeting", "BOOT_UP")
+
+        addOption(list, "WEATHER LOCATION",
+            "Set the city used by the free Open-Meteo weather service", "WEATHER_LOCATION")
+
         addOption(list, "RECOGNITION START SOUND",
             "Understand the Android speech-recognition beep and voice options", "SOUND_SETTINGS")
 

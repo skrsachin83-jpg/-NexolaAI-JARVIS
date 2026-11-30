@@ -126,6 +126,10 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
         orbView.setLevel(level)
     }
 
+    fun setOrbMood(mood: OrbMood) {
+        orbView.setMood(mood)
+    }
+
     private fun createMessages() {
         messageScroll = ScrollView(context).apply {
             overScrollMode = View.OVER_SCROLL_NEVER

@@ -8,8 +8,8 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -36,6 +36,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private lateinit var voiceButton: Button
     private lateinit var voiceHud: OrbView
     private lateinit var orbStatusText: TextView
+    private lateinit var hologramPanel: HologramPanelView
 
     private var listening = false
 
@@ -97,11 +98,27 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             setOnClickListener { listener?.onVoiceToggle() }
         }
 
-        addView(
+        val reactorStage = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        reactorStage.addView(
             voiceHud,
-            LinearLayout.LayoutParams(dp(230), dp(230)).apply {
-                bottomMargin = dp(4)
+            FrameLayout.LayoutParams(dp(230), dp(230), Gravity.CENTER)
+        )
+        hologramPanel = HologramPanelView(context)
+        reactorStage.addView(
+            hologramPanel,
+            FrameLayout.LayoutParams(dp(148), dp(66), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(2)
+                marginEnd = dp(2)
             }
+        )
+        addView(
+            reactorStage,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(250)
+            ).apply { bottomMargin = dp(4) }
         )
 
         orbStatusText = TextView(context).apply {
@@ -315,6 +332,14 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
     fun setAudioLevel(level: Float) {
         if (::voiceHud.isInitialized) voiceHud.setLevel(level)
+    }
+
+    fun setMood(mood: OrbMood) {
+        if (::voiceHud.isInitialized) voiceHud.setMood(mood)
+    }
+
+    fun showHologram(title: String, message: String) {
+        if (::hologramPanel.isInitialized) hologramPanel.showPanel(title, message)
     }
 
     fun setListening(active: Boolean) {

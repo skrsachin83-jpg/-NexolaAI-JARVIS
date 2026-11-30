@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.Xml
 import android.app.AlertDialog
 import android.media.AudioManager
 import android.os.BatteryManager
@@ -43,6 +44,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.Calendar
+import java.util.Date
+import java.text.SimpleDateFormat
+import java.net.URLEncoder
+import org.xmlpull.v1.XmlPullParser
 import java.util.UUID
 import kotlin.concurrent.thread
 import org.json.JSONObject
@@ -96,6 +101,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var generatedImageToSave: Uri? = null
     private val speechHandler = Handler(Looper.getMainLooper())
     private var speechRetryCount = 0
+    private var batteryReceiverRegistered = false
+    private var bootSequenceCompleted = false
+    private var pendingBootSpeech = false
+    private var moodOverrideUntil = 0L
+    private var moodRestoreRunnable: Runnable? = null
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            updateAmbientMood()
+        }
+    }
     private val recognitionCueStreams = intArrayOf(
         AudioManager.STREAM_SYSTEM,
         AudioManager.STREAM_NOTIFICATION,
@@ -145,6 +161,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         buildInterface()
         registerWakeReceiver()
+        registerBatteryReceiver()
+        updateAmbientMood()
+
+        if (prefs.getBoolean("boot_sequence_enabled", true)) {
+            startSystemBootSequence()
+        }
 
         homeView?.setWakeWordEnabled(wakeEnabled)
 
@@ -622,6 +644,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceView?.addTranscript("Sir", message, true)
 
         if (allowLocalCommands) {
+            if (handleHologramCommand(message)) return
+
             val imagePrompt = extractVoiceImagePrompt(message)
             if (imagePrompt != null) {
                 if (imagePrompt.isBlank()) {
@@ -689,6 +713,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 if (success) {
                     smartCore.saveTurn(message, answer)
+                    if (isWittyReply(answer)) setTemporaryMood(OrbMood.WITTY, 6000L)
+                    else updateAmbientMood()
+                } else {
+                    setTemporaryMood(OrbMood.SERIOUS, 6000L)
                 }
 
                 chatView?.addMessage("Nexula", answer, false)
@@ -844,6 +872,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun finishLocalReply(message: String, reply: String) {
         smartCore.saveTurn(message, reply)
 
+        if (isWittyReply(reply)) {
+            setTemporaryMood(OrbMood.WITTY, 6000L)
+        } else if (isTaskCompletionReply(message, reply)) {
+            setTemporaryMood(OrbMood.HAPPY, 6000L)
+        } else {
+            updateAmbientMood()
+        }
+
         chatView?.addMessage("Nexula", reply, false)
         voiceView?.addTranscript("Nexula", reply, false)
 
@@ -859,6 +895,268 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (wakeEnabled && resumeWakeAfterSpeech) {
             resumeWakeAfterSpeech = false
             WakeWordService.resume(this)
+        }
+    }
+
+    private fun registerBatteryReceiver() {
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(batteryReceiver, filter)
+            }
+            batteryReceiverRegistered = true
+        } catch (_: Exception) {
+            batteryReceiverRegistered = false
+        }
+    }
+
+    private fun ambientMood(): OrbMood {
+        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val percent = if (level >= 0 && scale > 0) (level * 100) / scale else 100
+        if (percent < 15) return OrbMood.ALERT
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return if (hour >= 23 || hour < 5) OrbMood.NIGHT else OrbMood.CALM
+    }
+
+    private fun applyOrbMood(mood: OrbMood) {
+        homeView?.setMood(mood)
+        voiceView?.setMood(mood)
+        chatView?.setOrbMood(mood)
+    }
+
+    private fun updateAmbientMood() {
+        val ambient = ambientMood()
+        if (ambient == OrbMood.ALERT) {
+            moodOverrideUntil = 0L
+            moodRestoreRunnable?.let { speechHandler.removeCallbacks(it) }
+            applyOrbMood(OrbMood.ALERT)
+            return
+        }
+        if (System.currentTimeMillis() < moodOverrideUntil) return
+        applyOrbMood(ambient)
+    }
+
+    private fun setTemporaryMood(mood: OrbMood, durationMs: Long) {
+        if (ambientMood() == OrbMood.ALERT) {
+            applyOrbMood(OrbMood.ALERT)
+            return
+        }
+        moodOverrideUntil = System.currentTimeMillis() + durationMs
+        moodRestoreRunnable?.let { speechHandler.removeCallbacks(it) }
+        applyOrbMood(mood)
+        moodRestoreRunnable = Runnable {
+            moodOverrideUntil = 0L
+            updateAmbientMood()
+        }
+        speechHandler.postDelayed(moodRestoreRunnable!!, durationMs)
+    }
+
+    private fun isWittyReply(reply: String): Boolean {
+        val value = reply.lowercase(Locale.ROOT)
+        return listOf("😂", "🤣", "हाहा", "मजाक", "joke", "funny", "haha", "humor")
+            .any { value.contains(it) }
+    }
+
+    private fun isTaskCompletionReply(message: String, reply: String): Boolean {
+        val q = message.lowercase(Locale.ROOT)
+        val a = reply.lowercase(Locale.ROOT)
+        val actionIntent = listOf("open", "खोल", "बना", "save", "सेव", "set", "remind", "याद", "schedule", "भेज")
+            .any { q.contains(it) }
+        val completed = listOf("कर दिया", "खोल दिया", "बना दिया", "सेव कर", "saved", "created", "completed", "scheduled", "done", "successfully", "opened", "started", "हो गया")
+            .any { a.contains(it) }
+        return actionIntent && completed
+    }
+
+    private fun startSystemBootSequence() {
+        bootSequenceCompleted = false
+        pendingBootSpeech = false
+        homeView?.startBootSequence {
+            bootSequenceCompleted = true
+            if (prefs.getBoolean("boot_sequence_enabled", true)) {
+                if (ttsReady) speakBootGreeting() else pendingBootSpeech = true
+            }
+        }
+    }
+
+    private fun speakBootGreeting() {
+        if (!prefs.getBoolean("boot_sequence_enabled", true) || !bootSequenceCompleted) return
+        pendingBootSpeech = false
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val timeGreeting = when {
+            hour < 12 -> "गुड मॉर्निंग सर।"
+            hour < 17 -> "नमस्कार सर।"
+            hour < 21 -> "शुभ संध्या सर।"
+            else -> "देर हो गई है सर, बताइए।"
+        }
+        speakText("सिस्टम ऑनलाइन, सर। $timeGreeting")
+    }
+
+    private fun toggleBootSequence() {
+        val enabled = !prefs.getBoolean("boot_sequence_enabled", true)
+        prefs.edit().putBoolean("boot_sequence_enabled", enabled).apply()
+        if (enabled) {
+            startSystemBootSequence()
+            showToast("Boot-up animation और system greeting चालू हैं।")
+        } else {
+            homeView?.cancelBootSequence()
+            bootSequenceCompleted = false
+            pendingBootSpeech = false
+            tts?.stop()
+            showToast("Boot-up animation और system greeting बंद हैं।")
+        }
+    }
+
+    private fun showHologram(title: String, message: String) {
+        homeView?.showHologram(title, message)
+        voiceView?.showHologram(title, message)
+    }
+
+    private fun handleHologramCommand(message: String): Boolean {
+        val q = message.lowercase(Locale.ROOT)
+        return when {
+            listOf("मौसम", "weather").any { q.contains(it) } -> {
+                val cityFromCommand = Regex("(?:in|में|का)\\s+([\\p{L} .'-]{2,40})", RegexOption.IGNORE_CASE)
+                    .find(message)?.groupValues?.getOrNull(1)?.trim()
+                val city = cityFromCommand?.takeIf { it.isNotBlank() }
+                    ?: prefs.getString("weather_city", null)
+                if (city.isNullOrBlank()) promptWeatherCity() else fetchWeather(city, message)
+                true
+            }
+            listOf("समय बताओ", "time", "date", "तारीख").any { q.contains(it) } -> {
+                val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
+                val date = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date())
+                showHologram("TIME / DATE", "$time\\n$date")
+                finishLocalReply(message, "अभी समय $time है, सर। आज $date है।")
+                true
+            }
+            listOf("खबर", "समाचार", "news", "headline").any { q.contains(it) } -> {
+                fetchTopHeadline(message)
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun promptWeatherCity() {
+        val input = android.widget.EditText(this).apply {
+            hint = "City name, e.g. Indore"
+            setText(prefs.getString("weather_city", ""))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Weather location")
+            .setMessage("मौसम दिखाने के लिए अपना शहर लिखें। यह शहर आगे के मौसम अनुरोधों के लिए सेव रहेगा।")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val city = input.text.toString().trim()
+                if (city.isNotBlank()) {
+                    prefs.edit().putString("weather_city", city).apply()
+                    fetchWeather(city, "मौसम बताओ")
+                }
+            }
+            .show()
+    }
+
+    private fun fetchWeather(city: String, sourceMessage: String) {
+        showHologram("WEATHER", "$city के मौसम की जानकारी प्राप्त कर रहा हूँ…")
+        thread {
+            val result = try {
+                val encoded = URLEncoder.encode(city, "UTF-8")
+                val geo = JSONObject(readWebText("https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=1&language=hi&format=json"))
+                val places = geo.optJSONArray("results") ?: throw IllegalStateException("शहर नहीं मिला।")
+                if (places.length() == 0) throw IllegalStateException("शहर नहीं मिला।")
+                val place = places.getJSONObject(0)
+                val latitude = place.getDouble("latitude")
+                val longitude = place.getDouble("longitude")
+                val placeName = place.optString("name", city)
+                val forecast = JSONObject(readWebText(
+                    "https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto"
+                ))
+                val current = forecast.getJSONObject("current")
+                val temp = current.optDouble("temperature_2m")
+                val feels = current.optDouble("apparent_temperature")
+                val humidity = current.optInt("relative_humidity_2m")
+                val wind = current.optDouble("wind_speed_10m")
+                val code = current.optInt("weather_code")
+                val description = weatherDescription(code)
+                val panel = "$placeName: ${"%.1f".format(Locale.US, temp)}°C • $description\\nFeels ${"%.1f".format(Locale.US, feels)}°C • Humidity $humidity% • Wind ${"%.0f".format(Locale.US, wind)} km/h"
+                panel to "सर, $placeName में अभी तापमान ${"%.1f".format(Locale.US, temp)} डिग्री है। $description। नमी $humidity प्रतिशत है।"
+            } catch (error: Exception) {
+                "मौसम उपलब्ध नहीं" to "मौसम की जानकारी नहीं मिल सकी: ${error.message ?: "Network error"}"
+            }
+            runOnUiThread {
+                showHologram("WEATHER • $city", result.first)
+                if (result.first == "मौसम उपलब्ध नहीं") setTemporaryMood(OrbMood.SERIOUS, 6000L)
+                finishLocalReply(sourceMessage, result.second)
+            }
+        }
+    }
+
+    private fun weatherDescription(code: Int): String = when (code) {
+        0 -> "साफ आसमान"
+        1, 2 -> "आंशिक बादल"
+        3 -> "बादल"
+        45, 48 -> "कोहरा"
+        51, 53, 55, 56, 57 -> "हल्की बूंदाबांदी"
+        61, 63, 65, 66, 67 -> "बारिश"
+        71, 73, 75, 77 -> "बर्फबारी"
+        80, 81, 82 -> "बारिश की बौछार"
+        85, 86 -> "बर्फ की बौछार"
+        95, 96, 99 -> "गरज-चमक के साथ तूफान"
+        else -> "मौसम की स्थिति उपलब्ध"
+    }
+
+    private fun fetchTopHeadline(sourceMessage: String) {
+        showHologram("TOP HEADLINE", "ताज़ा खबरें प्राप्त कर रहा हूँ…")
+        thread {
+            val headline = try {
+                val xml = readWebText("https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi")
+                val parser = Xml.newPullParser()
+                parser.setInput(xml.reader())
+                var inItem = false
+                var inTitle = false
+                var title: String? = null
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT && title == null) {
+                    when (event) {
+                        XmlPullParser.START_TAG -> when (parser.name) {
+                            "item" -> inItem = true
+                            "title" -> if (inItem) inTitle = true
+                        }
+                        XmlPullParser.TEXT -> if (inItem && inTitle) title = parser.text
+                        XmlPullParser.END_TAG -> when (parser.name) {
+                            "title" -> inTitle = false
+                            "item" -> inItem = false
+                        }
+                    }
+                    event = parser.next()
+                }
+                title?.trim()?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("Headline नहीं मिली।")
+            } catch (error: Exception) {
+                "ताज़ा खबर नहीं मिल सकी: ${error.message ?: "Network error"}"
+            }
+            runOnUiThread {
+                showHologram("TOP HEADLINE", headline)
+                if (headline.startsWith("ताज़ा खबर नहीं")) setTemporaryMood(OrbMood.SERIOUS, 6000L)
+                finishLocalReply(sourceMessage, headline)
+            }
+        }
+    }
+
+    private fun readWebText(address: String): String {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 12000
+            connection.readTimeout = 15000
+            connection.setRequestProperty("User-Agent", "NexulaAndroid/1.0")
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
         }
     }
 
@@ -1558,6 +1856,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts?.setPitch(0.95f)
 
             configureTtsListener()
+            if (pendingBootSpeech && prefs.getBoolean("boot_sequence_enabled", true)) {
+                speakBootGreeting()
+            }
         }
     }
 
@@ -1740,6 +2041,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "WAKE_WORD" -> showScreen("HOME")
 
             "VOICE_SETTINGS" -> showVoiceSettings()
+            "BOOT_UP" -> toggleBootSequence()
+            "WEATHER_LOCATION" -> promptWeatherCity()
             "SOUND_SETTINGS" -> {
                 AlertDialog.Builder(this)
                     .setTitle("Speech recognition sound")
@@ -2405,6 +2708,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         OverlayService.hide(this)
         if (wakeEnabled) requestBatteryExemptionIfNeeded()
+        updateAmbientMood()
         if ((pendingWakeActivation || prefs.getBoolean("pending_wake_activation", false)) && wakeEnabled) onWakeDetected()
     }
 
@@ -2429,6 +2733,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {
             }
         }
+        if (batteryReceiverRegistered) {
+            try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
+            batteryReceiverRegistered = false
+        }
+        moodRestoreRunnable?.let { speechHandler.removeCallbacks(it) }
+        moodRestoreRunnable = null
 
         ttsReady = false
         tts?.stop()
