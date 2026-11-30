@@ -58,18 +58,18 @@ class VoiceLockActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.argb(235, 5, 10, 18))
+            setBackgroundColor(Color.argb(210, 5, 10, 18))
         }
         val avatar = OrbStateHolder.snap.avatar
-        val side = (210f * resources.displayMetrics.density).toInt()
-        root.addView(OrbView(this), LinearLayout.LayoutParams(side, side))
+        val side = (132f * resources.displayMetrics.density).toInt()
+        root.addView(OrbView(this).apply { animationSpeed = 0.62f; maxFps = 24 }, LinearLayout.LayoutParams(side, side))
         avatarLabel = TextView(this).apply {
             text = avatar.displayName.uppercase()
-            textSize = 12f
-            letterSpacing = 0.22f
+            textSize = 11f
+            letterSpacing = 0.2f
             gravity = Gravity.CENTER
             setTextColor(avatar.baseColor)
-            setPadding(0, (10f * resources.displayMetrics.density).toInt(), 0, 0)
+            setPadding(0, (8f * resources.displayMetrics.density).toInt(), 0, 0)
         }
         root.addView(avatarLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         setContentView(root)
