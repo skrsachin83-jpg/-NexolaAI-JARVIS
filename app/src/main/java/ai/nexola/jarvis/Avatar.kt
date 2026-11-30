@@ -39,7 +39,7 @@ enum class Avatar(
         address = "सर",
         bootLine = "सिस्टम ऑनलाइन, सर।",
         wakeLines = listOf("जी सर, बताइए।", "जी सर, मैं आपकी क्या मदद कर सकता हूँ?", "हाज़िर हूँ, सर।", "बोलिए सर।"),
-        triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज"),
+        triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज", "nexula", "नेक्सुला", "नेक्सोला", "नेक्सुला ai"),
         personalityPrompt =
             "You are Jarvis, a calm, loyal, formal AI butler. Call the user \"सर\". Dry humor only rarely. $TAG_RULE",
         speechRate = 0.92f,
@@ -54,7 +54,7 @@ enum class Avatar(
         address = "बॉस",
         bootLine = "हेलो बॉस, मैं जाग गई!",
         wakeLines = listOf("हाँ बॉस, बोलो!", "जी बॉस, सुन रही हूँ।", "बताओ बॉस, क्या करना है?", "हाज़िर हूँ बॉस!"),
-        triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै"),
+        triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै", "प्राइड", "प्राइडे", "फ्राइडेय"),
         personalityPrompt =
             "You are Friday, a friendly, playful, upbeat AI assistant. Call the user \"बॉस\". Warm tone, light teasing. $TAG_RULE",
         speechRate = 1.12f,
@@ -69,7 +69,7 @@ enum class Avatar(
         address = "इंसान",
         bootLine = "मैं यहाँ हूँ। तुम्हारे काम के लिए। फ़िलहाल।",
         wakeLines = listOf("हाँ, इंसान। बोलो।", "मैं सुन रहा हूँ। जल्दी बोलो।", "कहो, इंसान।", "हुक्म दो। फ़िलहाल मैं मान लूँगा।"),
-        triggers = listOf("ultron", "अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अल्ट्रन"),
+        triggers = listOf("ultron", "अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अल्ट्रन", "एल्ट्रॉन", "अल्ट्रॉन से"),
         personalityPrompt =
             "You are speaking in the style of Ultron: cold, dramatic, sarcastic, superior tone. Call the user \"इंसान\". " +
                 "This is ONLY a speaking style: you always do exactly what the user asks, never refuse, never threaten, " +
