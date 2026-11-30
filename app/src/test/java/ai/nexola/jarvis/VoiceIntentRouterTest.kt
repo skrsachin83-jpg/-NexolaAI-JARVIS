@@ -17,6 +17,17 @@ class VoiceIntentRouterTest {
         assertEquals(Avatar.NEXULA, (VoiceIntentRouter.route("Nexula") as VoiceIntent.SwitchAvatar).avatar)
     }
 
+    @Test fun eachMainCharacterHasDistinctPersonalityAndVoiceProfile() {
+        assertTrue(Avatar.JARVIS.personalityPrompt.contains("butler") || Avatar.JARVIS.personalityPrompt.contains("JARVIS"))
+        assertTrue(Avatar.ULTRON.personalityPrompt.contains("arrogant"))
+        assertTrue(Avatar.FRIDAY.personalityPrompt.contains("playful"))
+        assertTrue(Avatar.JARVIS.personalityPrompt != Avatar.ULTRON.personalityPrompt)
+        assertTrue(Avatar.JARVIS.personalityPrompt != Avatar.FRIDAY.personalityPrompt)
+        assertTrue(Avatar.ULTRON.personalityPrompt != Avatar.FRIDAY.personalityPrompt)
+        assertTrue(Avatar.JARVIS.speechRate != Avatar.ULTRON.speechRate)
+        assertTrue(Avatar.FRIDAY.speechPitch != Avatar.JARVIS.speechPitch)
+    }
+
     @Test fun spokenNamesActivateImmediately() {
         assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("Jarvis") as VoiceIntent.SwitchAvatar).avatar)
         assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("Ultron") as VoiceIntent.SwitchAvatar).avatar)
