@@ -497,6 +497,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     @Deprecated("Deprecated by Android; retained for compatibility")
     override fun onBackPressed() {
+        if (deskModeActive) {
+            exitChargingDesk(true)
+            return
+        }
         if (currentScreen != "HOME") {
             showScreen("HOME")
         } else {
@@ -956,7 +960,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun maybeEnterChargingDesk() {
         if (!activityResumed || deskModeActive || deskDismissedForChargeSession) return
-        if (!prefs.getBoolean("charging_desk_enabled", true) || !isChargingAndInteractive()) return
+        if (!prefs.getBoolean("charging_desk_enabled", false) || !isChargingAndInteractive()) return
         enterChargingDesk()
     }
 
@@ -1034,7 +1038,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun toggleChargingDesk() {
-        val enabled = !prefs.getBoolean("charging_desk_enabled", true)
+        val enabled = !prefs.getBoolean("charging_desk_enabled", false)
         prefs.edit().putBoolean("charging_desk_enabled", enabled).apply()
         if (enabled) {
             deskDismissedForChargeSession = false
@@ -2898,6 +2902,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onPause() {
         activityResumed = false
+        if (deskModeActive) exitChargingDesk(false)
         // Safety restore if Android backgrounds the Activity during recognition.
         restoreRecognitionCueVolumes()
         super.onPause()
