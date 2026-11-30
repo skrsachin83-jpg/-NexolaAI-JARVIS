@@ -41,6 +41,18 @@ class VoiceIntentRouterTest {
     }
 
     @Test
+    fun selfIdentificationPhraseSwitchesToFriday() {
+        val result = VoiceIntentRouter.route("मैं Friday बोल रही हूँ")
+        assertEquals(Avatar.FRIDAY, (result as VoiceIntent.SwitchAvatar).avatar)
+    }
+
+    @Test
+    fun selfIdentificationPhraseSwitchesToUltron() {
+        val result = VoiceIntentRouter.route("I am Ultron")
+        assertEquals(Avatar.ULTRON, (result as VoiceIntent.SwitchAvatar).avatar)
+    }
+
+    @Test
     fun fridayEditSpeechAliasSwitchesImmediately() {
         val result = VoiceIntentRouter.route("एडिट")
         assertEquals(Avatar.FRIDAY, (result as VoiceIntent.SwitchAvatar).avatar)
