@@ -667,9 +667,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val normalized = message.trim()
         val lower = normalized.lowercase(Locale.ROOT)
         val markers = listOf(
-            "generate an image of", "generate image of", "create an image of",
-            "make an image of", "draw ", "image banao", "image bana do",
-            "image bana", "tasveer banao", "tasveer bana do", "tasveer bana",
+            "generate an image of", "generate an image", "generate image of",
+            "generate image", "create an image of", "create an image", "create image",
+            "make an image of", "make an image", "generate a picture", "create a picture",
+            "draw ", "image generate karo", "image generate kar do", "image banao",
+            "image bana do", "image bana", "picture banao", "tasveer banao",
+            "tasveer bana do", "tasveer bana", "ek tasveer banao", "एक तस्वीर बनाओ",
             "photo banao", "photo bana do", "चित्र बनाओ", "तस्वीर बनाओ",
             "इमेज बनाओ", "इमेज बना दो", "चित्र बना दो"
         )
@@ -2001,7 +2004,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val file = java.io.File(cacheDir, "nexula_generated_" + System.currentTimeMillis() + ".jpg")
                         file.outputStream().use { it.write(bytes) }
                         generatedUri = Uri.fromFile(file)
-                        "Image तैयार है। इसे Gallery में save करने का विकल्प अगली सुविधा में जोड़ा जाएगा।"
+                        "Image तैयार है। Vision screen पर SAVE GENERATED IMAGE दबाकर इसे अपने फोन में सुरक्षित कर सकते हैं।"
                     }
                 } finally {
                     conn.disconnect()
