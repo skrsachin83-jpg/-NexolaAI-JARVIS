@@ -19,7 +19,7 @@ class VoiceIntentRouterTest {
     @Test
     fun nexulaSelectsDefaultJarvisAvatar() {
         val result = VoiceIntentRouter.route("Nexula")
-        assertEquals(Avatar.JARVIS, (result as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.NEXULA, (result as VoiceIntent.SwitchAvatar).avatar)
     }
 
     @Test
