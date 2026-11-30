@@ -27,7 +27,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     private val muted = Color.rgb(139, 177, 202)
     private val panelColor = Color.rgb(15, 35, 58)
 
-    private val hud = JarvisHUD(context)
+    private val hud = ai.nexola.jarvis.OrbView(context)
     private val wakeSwitch = Switch(context)
 
     init {
@@ -84,7 +84,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             setPadding(0, dp(12), 0, dp(8))
         }
 
-        hud.setState(JarvisHUD.State.IDLE)
+        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
 
         container.addView(
             hud,
@@ -255,7 +255,13 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     }
 
     fun setHudState(state: JarvisHUD.State) {
-        hud.setState(state)
+        val orbState = when (state) {
+            JarvisHUD.State.IDLE -> ai.nexola.jarvis.OrbState.IDLE
+            JarvisHUD.State.LISTENING -> ai.nexola.jarvis.OrbState.LISTENING
+            JarvisHUD.State.THINKING -> ai.nexola.jarvis.OrbState.THINKING
+            JarvisHUD.State.SPEAKING -> ai.nexola.jarvis.OrbState.SPEAKING
+        }
+        ai.nexola.jarvis.OrbStateHolder.setState(orbState)
     }
 
     fun setWakeWordEnabled(enabled: Boolean) {
