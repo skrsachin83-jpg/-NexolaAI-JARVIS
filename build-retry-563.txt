@@ -1,0 +1,1 @@
+Fresh APK rebuild request. Source unchanged; rebuild triggered to produce a new artifact after build 562 installation failure.
