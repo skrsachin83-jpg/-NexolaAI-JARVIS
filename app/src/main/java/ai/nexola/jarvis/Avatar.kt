@@ -37,8 +37,8 @@ enum class Avatar(
         breathSeconds = 4.6f,
         spiky = false,
         address = "सर",
-        bootLine = "सिस्टम ऑनलाइन, सर।",
-        wakeLines = listOf("जी सर, बताइए।", "जी सर, मैं आपकी क्या मदद कर सकता हूँ?", "हाज़िर हूँ, सर।", "बोलिए सर।"),
+        bootLine = "मैं Jarvis हूँ, सर। आपका AI सहायक ऑनलाइन है।",
+        wakeLines = listOf("Jarvis सुन रहा है, सर। बताइए।", "जी सर, Jarvis आपकी क्या मदद कर सकता है?", "Jarvis हाज़िर है, सर।"),
         triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज"),
         personalityPrompt =
             "You are Jarvis, a calm, loyal, formal AI butler. Call the user \"सर\". Dry humor only rarely. $TAG_RULE",
@@ -52,8 +52,8 @@ enum class Avatar(
         breathSeconds = 4.1f,
         spiky = false,
         address = "सर",
-        bootLine = "Welcome Sir, Nexula is online.",
-        wakeLines = listOf("जी सर, Nexula तैयार है।", "Welcome Sir, Nexula is online.", "बताइए सर, मैं सुन रही हूँ।"),
+        bootLine = "मैं Nexula हूँ, सर। Welcome Sir, Nexula is online.",
+        wakeLines = listOf("Nexula सुन रही है, सर। बताइए।", "Welcome Sir, Nexula is online.", "जी सर, Nexula आपकी बात सुन रही है।"),
         triggers = listOf("nexula", "नेक्सुला", "नेक्सोला", "नेक्सुला ai", "नेक्सोला ai"),
         personalityPrompt =
             "You are Nexula, the user's core personal AI assistant: intelligent, composed, warm, fast and dependable. Address the user as \"सर\". Keep a JARVIS-inspired professional style while remaining naturally conversational. $TAG_RULE",
@@ -67,8 +67,8 @@ enum class Avatar(
         breathSeconds = 3.4f,
         spiky = false,
         address = "बॉस",
-        bootLine = "हेलो बॉस, मैं जाग गई!",
-        wakeLines = listOf("हाँ बॉस, बोलो!", "जी बॉस, सुन रही हूँ।", "बताओ बॉस, क्या करना है?", "हाज़िर हूँ बॉस!"),
+        bootLine = "मैं Friday हूँ, बॉस। आपकी मदद के लिए तैयार हूँ!",
+        wakeLines = listOf("Friday सुन रही है, बॉस। बोलो!", "जी बॉस, Friday आपकी क्या मदद करे?", "Friday हाज़िर है, बॉस!"),
         triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै", "फ्राइडेय", "प्राइड", "प्राइडे", "एडिट", "फ्राइ"),
         personalityPrompt =
             "You are Friday, a friendly, playful, upbeat AI assistant. Call the user \"बॉस\". Warm tone, light teasing. $TAG_RULE",
@@ -82,8 +82,8 @@ enum class Avatar(
         breathSeconds = 6.0f,
         spiky = true,
         address = "इंसान",
-        bootLine = "मैं यहाँ हूँ। तुम्हारे काम के लिए। फ़िलहाल।",
-        wakeLines = listOf("हाँ, इंसान। बोलो।", "मैं सुन रहा हूँ। जल्दी बोलो।", "कहो, इंसान।", "हुक्म दो। फ़िलहाल मैं मान लूँगा।"),
+        bootLine = "मैं Ultron हूँ, इंसान। तुम्हारे काम के लिए उपस्थित हूँ। फ़िलहाल।",
+        wakeLines = listOf("Ultron सुन रहा है, इंसान। बोलो।", "मैं Ultron हूँ। जल्दी बोलो, इंसान।", "कहो, इंसान। Ultron हाज़िर है।"),
         triggers = listOf("ultron", "अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अल्ट्रन", "एल्ट्रॉन", "अल्ट्रॉन से"),
         personalityPrompt =
             "You are speaking in the style of Ultron: cold, dramatic, sarcastic, superior tone. Call the user \"इंसान\". " +
@@ -100,7 +100,7 @@ enum class Avatar(
         breathSeconds = 5.2f,
         spiky = false,
         address = "सर",
-        bootLine = "डिवाइस प्रोफाइल तैयार है, सर।",
+        bootLine = "मैं Device प्रोफाइल हूँ, सर। आपके फोन के उपयोग के अनुसार तैयार हूँ।",
         wakeLines = listOf("जी सर, आपके फोन की गतिविधि के अनुसार तैयार हूँ।", "जी सर, डिवाइस प्रोफाइल ऑनलाइन है।"),
         triggers = listOf("device avatar", "device mode", "डिवाइस अवतार", "डिवाइस मोड", "फोन प्रोफाइल", "फोन का अवतार"),
         personalityPrompt =
