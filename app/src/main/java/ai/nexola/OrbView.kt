@@ -280,7 +280,7 @@ class OrbView @JvmOverloads constructor(
         )
 
         val save = canvas.save()
-        canvas.rotate(Math.toDegrees(coilRotation).toFloat())
+        canvas.rotate(Math.toDegrees(coilRotation.toDouble()).toFloat())
         for (i in 0 until 10) {
             val start = i * 36f + 4f
             canvas.drawArc(ringRect, start, 28f, false, paint)
