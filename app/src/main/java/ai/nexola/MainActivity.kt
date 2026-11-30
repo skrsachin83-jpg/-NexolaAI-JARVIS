@@ -680,6 +680,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (allowLocalCommands) {
             if (handleHologramCommand(message)) return
 
+            when (val voiceIntent = ai.nexola.jarvis.VoiceIntentRouter.route(message)) {
+                is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
+                    ai.nexola.jarvis.PersonalityAvatarStore.setAvatar(this, voiceIntent.avatar)
+                    updateAmbientMood()
+                    finishLocalReply(message, "${voiceIntent.avatar.displayName} मोड सक्रिय है, Sir। Personality और Avatar दोनों सेव कर दिए हैं।")
+                    return
+                }
+                else -> Unit
+            }
+
+            if (isSystemCheckCommand(message)) {
+                showSystemCheck()
+                val report = ai.nexola.jarvis.SystemCheck.read(this)
+                val temperature = if (report.tempC > 0) "${report.tempC}°C (बैटरी सेंसर)" else "उपलब्ध नहीं"
+                val reply = "सिस्टम चेक पूरा। बैटरी ${report.battery} प्रतिशत, RAM उपयोग ${report.ramPct} प्रतिशत, स्टोरेज उपयोग ${report.storagePct} प्रतिशत, तापमान ${temperature}। " +
+                    if (report.hot) "फोन गर्म है; कुछ देर भारी उपयोग रोकें।" else if (report.healthy) "मुख्य संकेतक सामान्य हैं।" else "कुछ संकेतकों पर ध्यान देने की जरूरत है।"
+                finishLocalReply(message, reply)
+                return
+            }
+
+            val protocolReply = handleProtocolCommand(message)
+            if (protocolReply != null) {
+                finishLocalReply(message, protocolReply)
+                return
+            }
+
             val imagePrompt = extractVoiceImagePrompt(message)
             if (imagePrompt != null) {
                 if (imagePrompt.isBlank()) {
@@ -900,6 +926,186 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
             .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun handleProtocolCommand(message: String): String? {
+        val q = message.trim().lowercase(Locale.ROOT)
+        if (q.contains("नया प्रोटोकॉल") || q.contains("new protocol") || q.contains("create protocol")) {
+            createCustomProtocol()
+            return "कस्टम प्रोटोकॉल सेटअप खुल गया है, Sir।"
+        }
+
+        val customNames = prefs.getStringSet("custom_protocol_names", emptySet()) ?: emptySet()
+        val custom = customNames.firstOrNull { q.contains(it.lowercase(Locale.ROOT)) }
+        if (custom != null && (q.contains("प्रोटोकॉल") || q.contains("protocol") || q == custom.lowercase(Locale.ROOT))) {
+            val actions = prefs.getString("custom_protocol_$custom", "").orEmpty()
+                .split(",").filter { it.isNotBlank() }
+            return runProtocolActions(custom, actions)
+        }
+
+        return when {
+            q.contains("वर्क प्रोटोकॉल") || q.contains("work protocol") -> runProtocolActions(
+                "वर्क", listOf("SILENT", "TASKS", "MUSIC")
+            )
+            q.contains("सोने का प्रोटोकॉल") || q.contains("स्लीप प्रोटोकॉल") || q.contains("sleep protocol") -> runProtocolActions(
+                "सोने का", listOf("ALARM", "SUMMARY", "DIM")
+            )
+            q.contains("ड्राइविंग प्रोटोकॉल") || q.contains("driving protocol") -> runProtocolActions(
+                "ड्राइविंग", listOf("MAPS", "HANDSFREE", "READ_MESSAGES")
+            )
+            else -> null
+        }
+    }
+
+    private fun runProtocolActions(name: String, actions: List<String>): String {
+        val completed = mutableListOf<String>()
+        val pending = mutableListOf<String>()
+        for (action in actions) {
+            try {
+                when (action) {
+                    "SILENT" -> {
+                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                        if (Build.VERSION.SDK_INT < 23) {
+                            pending += "इस Android version पर DND protocol उपलब्ध नहीं है"
+                        } else if (!nm.isNotificationPolicyAccessGranted) {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                            pending += "Silent mode के लिए Do Not Disturb access चाहिए"
+                        } else {
+                            nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_NONE)
+                            completed += "Silent mode"
+                        }
+                    }
+                    "TASKS" -> { showScheduledTasks(); completed += "काम की सूची" }
+                    "MUSIC" -> {
+                        startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC))
+                        completed += "Music app"
+                    }
+                    "ALARM" -> {
+                        startActivity(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_MESSAGE, "Nexula wake-up alarm"))
+                        completed += "Alarm setup"
+                    }
+                    "SUMMARY" -> { showTomorrowSummary(); completed += "कल की तैयारी का सारांश" }
+                    "DIM" -> {
+                        val attrs = window.attributes
+                        attrs.screenBrightness = 0.08f
+                        window.attributes = attrs
+                        completed += "Nexula screen dim"
+                    }
+                    "MAPS" -> {
+                        val map = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=nearby"))
+                        map.setPackage("com.google.android.apps.maps")
+                        startActivity(map)
+                        completed += "Maps"
+                    }
+                    "HANDSFREE" -> {
+                        voiceSession = true
+                        showScreen("VOICE")
+                        startSpeech()
+                        completed += "Nexula hands-free voice session"
+                    }
+                    "READ_MESSAGES" -> {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        pending += "Messages पढ़ने के लिए Notification access सेट करना बाकी है"
+                    }
+                }
+            } catch (_: Exception) {
+                pending += when (action) {
+                    "MUSIC" -> "Music app उपलब्ध नहीं"
+                    "MAPS" -> "Maps app उपलब्ध नहीं"
+                    else -> "${action} action शुरू नहीं हो सका"
+                }
+            }
+        }
+        val done = if (completed.isEmpty()) "अभी कोई action पूरा नहीं हुआ" else "शुरू: " + completed.joinToString(", ")
+        val waiting = if (pending.isEmpty()) "" else "। अनुमति/सेटअप बाकी: " + pending.joinToString(", ")
+        return "${name} प्रोटोकॉल सक्रिय। ${done}${waiting}।"
+    }
+
+    private fun createCustomProtocol() {
+        val input = android.widget.EditText(this).apply {
+            hint = "उदाहरण: Study"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("नया प्रोटोकॉल बनाओ")
+            .setMessage("प्रोटोकॉल का नाम लिखें। अगली स्क्रीन पर actions चुनें।")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Next") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank()) {
+                    showToast("पहले प्रोटोकॉल का नाम लिखें।")
+                    return@setPositiveButton
+                }
+                val labels = arrayOf("Silent / DND", "काम की सूची", "Music", "Alarm setup", "कल की तैयारी का सारांश", "Screen dim", "Maps", "Hands-free voice", "Messages पढ़ने की अनुमति")
+                val codes = arrayOf("SILENT", "TASKS", "MUSIC", "ALARM", "SUMMARY", "DIM", "MAPS", "HANDSFREE", "READ_MESSAGES")
+                val checked = BooleanArray(labels.size)
+                AlertDialog.Builder(this)
+                    .setTitle("${name} · Actions")
+                    .setMultiChoiceItems(labels, checked) { _, which, value -> checked[which] = value }
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        val selected = codes.filterIndexed { index, _ -> checked[index] }
+                        if (selected.isEmpty()) {
+                            showToast("कम से कम एक action चुनें।")
+                        } else {
+                            val names = (prefs.getStringSet("custom_protocol_names", emptySet()) ?: emptySet()).toMutableSet()
+                            names += name
+                            prefs.edit().putStringSet("custom_protocol_names", names)
+                                .putString("custom_protocol_$name", selected.joinToString(",")).apply()
+                            showToast("${name} प्रोटोकॉल सेव हो गया। बोलें: ${name} प्रोटोकॉल")
+                        }
+                    }
+                    .show()
+            }
+            .show()
+    }
+
+    private fun isSystemCheckCommand(message: String): Boolean {
+        val q = message.lowercase(Locale.ROOT)
+        return listOf("सिस्टम चेक", "system check", "डायग्नोस्टिक", "diagnostic", "फोन का हाल", "फ़ोन का हाल")
+            .any { q.contains(it) }
+    }
+
+    private fun showSystemCheck() {
+        val report = ai.nexola.jarvis.SystemCheck.read(this)
+        val temperature = if (report.tempC > 0) "${report.tempC}°C (बैटरी सेंसर)" else "उपलब्ध नहीं"
+        val charging = if (report.charging) "चार्जिंग" else "चार्जिंग नहीं"
+        val status = when {
+            report.hot -> "चेतावनी: फोन का बैटरी तापमान अधिक है।"
+            report.lowBattery -> "चेतावनी: बैटरी कम है।"
+            report.healthy -> "मुख्य सिस्टम संकेतक सामान्य हैं।"
+            else -> "कुछ सिस्टम संकेतकों पर ध्यान दें।"
+        }
+        val details = "बैटरी: ${report.battery}% · ${charging}\n" +
+            "RAM उपयोग: ${report.ramPct}%\n" +
+            "स्टोरेज उपयोग: ${report.storagePct}%\n" +
+            "तापमान: ${temperature}\n\n${status}\n\nनोट: तापमान Android के battery sensor से लिया गया है; CPU तापमान हर फोन पर उपलब्ध नहीं होता।"
+        AlertDialog.Builder(this)
+            .setTitle("NEXULA · SYSTEM CHECK")
+            .setMessage(details)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun showTomorrowSummary() {
+        val history = smartCore.getHistory().takeLast(12)
+        val tasks = ScheduledTaskManager.all(this)
+        val notes = if (history.isEmpty()) {
+            "हाल की बातचीत उपलब्ध नहीं है।"
+        } else {
+            history.joinToString("\n\n") { (role, content) ->
+                (if (role == "user") "Sir" else "Nexula") + ": " + content.take(280)
+            }
+        }
+        val pending = if (tasks.isEmpty()) "कोई pending reminder नहीं है।" else tasks.joinToString("\n") {
+            "• " + it.title + " — " + ScheduledTaskManager.formatTime(it.triggerAt)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("कल की तैयारी · Summary")
+            .setMessage("हाल की बातचीत:\n$notes\n\nPending reminders:\n$pending")
+            .setPositiveButton("OK", null)
             .show()
     }
 
@@ -1358,7 +1564,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             - Address the user respectfully as Sir.
 
             PERSONALITY:
-            ${when (prefs.getString("personality_mode", "JARVIS") ?: "JARVIS") {
+            ${when (ai.nexola.jarvis.PersonalityAvatarStore.current(this)) {
+                "ULTRON" -> "Use the ULTRON speaking style: cool, concise and dryly sarcastic, but always safe, respectful and helpful. Never threaten or demean the user; drop humor for serious issues."
+                "FRIDAY" -> "Use the FRIDAY speaking style: warm, quick, upbeat and lightly playful. Keep answers practical and respectful."
                 "PROFESSIONAL" -> "Be formal, precise, analytical and businesslike. Prioritize structured, factual answers."
                 "FRIENDLY" -> "Be warm, approachable and encouraging while staying useful and respectful."
                 "WITTY" -> "Use subtle, intelligent humor when it fits. Never let jokes obscure accuracy or seriousness."
@@ -2401,20 +2609,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showPersonalitySettings() {
         val modes = arrayOf(
             "JARVIS — balanced, intelligent and composed",
+            "ULTRON — cool, analytical and dryly witty",
+            "FRIDAY — warm, quick and upbeat",
             "Professional — formal and analytical",
             "Friendly — warm and approachable",
             "Witty — subtle intelligent humor",
             "Concise — short, direct answers"
         )
-        val keys = arrayOf("JARVIS", "PROFESSIONAL", "FRIENDLY", "WITTY", "CONCISE")
-        val current = prefs.getString("personality_mode", "JARVIS") ?: "JARVIS"
+        val keys = arrayOf("JARVIS", "ULTRON", "FRIDAY", "PROFESSIONAL", "FRIENDLY", "WITTY", "CONCISE")
+        val current = ai.nexola.jarvis.PersonalityAvatarStore.current(this)
         val selected = keys.indexOf(current).coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Nexula Personality")
+            .setTitle("Nexula Personality / Avatar")
             .setSingleChoiceItems(modes, selected) { dialog, which ->
-                prefs.edit().putString("personality_mode", keys[which]).apply()
+                ai.nexola.jarvis.PersonalityAvatarStore.set(this, keys[which])
                 dialog.dismiss()
-                showToast("Personality: ${keys[which]}")
+                showToast("Personality और Avatar: ${keys[which]}")
             }
             .setNegativeButton("Close", null)
             .show()
