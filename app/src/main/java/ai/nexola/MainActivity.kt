@@ -274,8 +274,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private var currentScreen: String = "HOME"
+    private val screenHistory = mutableListOf<String>()
+
     private fun showScreen(destination: String) {
-        val screen = when (destination.uppercase(Locale.ROOT)) {
+        val next = when (destination.uppercase(Locale.ROOT)) {
+            "HOME", "CHAT", "VOICE", "VISION", "TOOLS", "MORE" -> destination.uppercase(Locale.ROOT)
+            else -> "HOME"
+        }
+        if (next != currentScreen) {
+            screenHistory.add(currentScreen)
+            currentScreen = next
+        }
+        displayScreen(next)
+    }
+
+    private fun displayScreen(destination: String) {
+        val screen = when (destination) {
             "HOME" -> homeView
             "CHAT" -> chatView
             "VOICE" -> voiceView
@@ -284,9 +299,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "MORE" -> moreView
             else -> homeView
         }
-
         root.removeAllViews()
-
         screen?.let {
             root.addView(
                 it,
@@ -295,6 +308,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     FrameLayout.LayoutParams.MATCH_PARENT
                 )
             )
+        }
+    }
+
+    @Deprecated("Deprecated by Android; retained for compatibility")
+    override fun onBackPressed() {
+        if (screenHistory.isNotEmpty()) {
+            val previous = screenHistory.removeAt(screenHistory.lastIndex)
+            currentScreen = previous
+            displayScreen(previous)
+        } else if (currentScreen != "HOME") {
+            currentScreen = "HOME"
+            displayScreen("HOME")
+        } else {
+            super.onBackPressed()
         }
     }
 
@@ -475,16 +502,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     showToast("${intent.avatar.displayName} Avatar सक्रिय है।")
                     return
                 }
+                ai.nexola.jarvis.VoiceIntent.Silence -> {
+                    // Stop speech immediately while keeping the live conversation available.
+                    listenAfterSpeech = false
+                    try { tts?.stop() } catch (_: Exception) {}
+                    if (wakeConversation || voiceSession) {
+                        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+                        voiceView?.setVoiceStatus("LISTENING - SPEECH MUTED")
+                        startSpeech()
+                    } else {
+                        showToast("बोलना रोक दिया।")
+                    }
+                    return
+                }
+                ai.nexola.jarvis.VoiceIntent.EndSession -> {
+                    stopVoiceSession()
+                    val confirmation = "ठीक है। Live Voice बंद कर दिया।"
+                    chatView?.addMessage(selectedAvatar().displayName, confirmation, false)
+                    voiceView?.addTranscript(selectedAvatar().displayName, confirmation, false)
+                    return
+                }
                 ai.nexola.jarvis.VoiceIntent.Dismiss -> {
                     if (wakeConversation || voiceSession) {
-                        voiceSession = false
-                        listenAfterSpeech = false
-                        wakeConversation = false
-                        resumeWakeAfterSpeech = wakeEnabled
+                        stopVoiceSession()
                         val confirmation = "ठीक है। बातचीत समाप्त।"
-                        chatView?.addMessage("Nexula", confirmation, false)
-                        voiceView?.addTranscript("Nexula", confirmation, false)
-                        speakText(confirmation)
+                        chatView?.addMessage(selectedAvatar().displayName, confirmation, false)
+                        voiceView?.addTranscript(selectedAvatar().displayName, confirmation, false)
                         return
                     }
                 }
@@ -542,8 +585,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     smartCore.saveTurn(message, answer)
                 }
 
-                chatView?.addMessage("Nexula", answer, false)
-                voiceView?.addTranscript("Nexula", answer, false)
+                val speakerName = selectedAvatar().displayName
+                chatView?.addMessage(speakerName, answer, false)
+                voiceView?.addTranscript(speakerName, answer, false)
 
                 if (success) {
                     speakText(answer)
@@ -736,16 +780,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .show()
         }
 
-        voiceView?.setVoiceStatus("VOICE SESSION ACTIVE")
+        val avatar = selectedAvatar()
+        voiceView?.setVoiceStatus("${avatar.displayName.uppercase()} WELCOMES YOU")
         voiceView?.setListening(true)
-        homeView?.setHudState(JarvisHUD.State.LISTENING)
+        homeView?.setHudState(JarvisHUD.State.SPEAKING)
 
-        startSpeech()
+        // The selected avatar introduces itself before listening for the first command.
+        speakText(avatar.bootLine)
     }
 
     private fun stopVoiceSession() {
         voiceSession = false
+        wakeConversation = false
+        resumeWakeAfterSpeech = false
         listenAfterSpeech = false
+        try { tts?.stop() } catch (_: Exception) {}
         if (speechRecognizerActive) {
             try { speechRecognizer?.cancel() } catch (_: Exception) {}
             speechRecognizerActive = false
@@ -754,6 +803,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceView?.setListening(false)
         voiceView?.setVoiceStatus("VOICE SESSION STOPPED")
         homeView?.setHudState(JarvisHUD.State.IDLE)
+        ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+        ai.nexola.jarvis.LockScreenLauncher.close(this)
+        orbOverlay.hide(0)
 
         if (wakeEnabled) {
             WakeWordService.resume(this)
