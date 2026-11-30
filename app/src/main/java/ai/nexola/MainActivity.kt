@@ -107,6 +107,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        if (prefs.getBoolean("device_profile_pending", false) && ai.nexola.jarvis.DeviceHabitProfile.hasAccess(this)) {
+            prefs.edit().putBoolean("device_profile_pending", false).apply()
+            showDeviceHabitSummary()
+        }
     }
 
     override fun onPause() {
@@ -496,9 +500,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun getPersonalityInstruction(): String {
         val avatar = selectedAvatar()
-        val deviceContext = if (avatar == ai.nexola.jarvis.Avatar.DEVICE) {
-            "\\n\\nDEVICE USAGE CONTEXT (LOCAL, OPT-IN):\\n" + ai.nexola.jarvis.DeviceHabitProfile.buildLocalPrompt(this)
-        } else ""
         return """
             You are Nexula, Sir's personal AI assistant.
 
@@ -520,7 +521,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             - Never invent live information or claim an action succeeded if it did not.
             - If you do not know something, say so honestly.
             - Do not repeatedly introduce yourself.
-            $deviceContext
         """.trimIndent()
     }
 
@@ -1161,6 +1161,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun showDeviceHabitSummary() {
+        val summary = ai.nexola.jarvis.DeviceHabitProfile.buildLocalSummary(this)
+        AlertDialog.Builder(this)
+            .setTitle("Device Avatar — पिछले 7 दिन")
+            .setMessage(summary)
+            .setPositiveButton("ठीक है", null)
+            .show()
+    }
+
     private fun showAvatarSettings() {
         val avatars = ai.nexola.jarvis.Avatar.values()
         val labels = avatars.map { avatar ->
@@ -1184,15 +1193,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ) {
                     AlertDialog.Builder(this)
                         .setTitle("Device Avatar — Usage Access")
-                        .setMessage("फोन के पिछले 7 दिनों के केवल app-usage समय को स्थानीय रूप से पढ़ने की अनुमति दें? Messages, calls, typing और screen content नहीं पढ़े जाएंगे। अनुमति वैकल्पिक है।")
+                        .setMessage("फोन के पिछले 7 दिनों के app-usage समय से एक स्थानीय Device Profile बनाएं? केवल ऐप का नाम और उपयोग का समय पढ़ा जाएगा। Messages, calls, typing और screen content नहीं पढ़े जाएंगे। कोई usage report AI server पर नहीं भेजी जाएगी। अनुमति वैकल्पिक है।")
                         .setNegativeButton("अभी नहीं", null)
                         .setPositiveButton("Settings खोलें") { _, _ ->
+                            prefs.edit().putBoolean("device_profile_pending", true).apply()
                             try { startActivity(ai.nexola.jarvis.DeviceHabitProfile.accessSettingsIntent()) }
                             catch (_: Exception) { showToast("Usage Access settings नहीं खुल सकीं।") }
                         }
                         .show()
                 } else {
                     showToast("${selected.displayName} Avatar सक्रिय है।")
+                    if (selected == ai.nexola.jarvis.Avatar.DEVICE) showDeviceHabitSummary()
                 }
             }
             .setNegativeButton("बंद करें", null)
