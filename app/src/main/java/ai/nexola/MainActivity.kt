@@ -426,6 +426,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun onWakeDetected() {
         if (!wakeEnabled) return
 
+        // The detector released its mic and wake lock; retain CPU-awake state for the reply/listen cycle.
+        WakeWordService.pause(this)
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = true
