@@ -21,4 +21,10 @@ class VoiceIntentRouterTest {
         val result = VoiceIntentRouter.route("Nexula")
         assertEquals(Avatar.JARVIS, (result as VoiceIntent.SwitchAvatar).avatar)
     }
+
+    @Test
+    fun naturalEnglishPhraseSwitchesToUltron() {
+        val result = VoiceIntentRouter.route("I want to talk to Ultron")
+        assertEquals(Avatar.ULTRON, (result as VoiceIntent.SwitchAvatar).avatar)
+    }
 }
