@@ -1517,7 +1517,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                         OverlayService.hide(this@MainActivity)
                         if (stopResumePending) {
-                            resumeListeningAfterStopCommand()
+                            // Wait for the recognizer's final result to consume the stop command.
+                            // Resuming here can race onResults and send "stop" to the AI as a new request.
                         } else if (listenAfterSpeech) {
                             listenAfterSpeech = false
                             if (speechRecognizer == null) startSpeech()
