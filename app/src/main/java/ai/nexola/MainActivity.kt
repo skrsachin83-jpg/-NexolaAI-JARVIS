@@ -1085,15 +1085,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         disposeSpeechRecognizer()
                         wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
                         wakeGreetingRunnable = null
-                        val keepListening = voiceSession || wakeConversation || (resumeWakeAfterSpeech && tts?.isSpeaking == true)
+                        val keepListening = voiceSession || wakeConversation || ttsInterruptListening || (resumeWakeAfterSpeech && tts?.isSpeaking == true)
                         val recoverable = error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
-                        if (keepListening && recoverable && speechRetryCount < 5) {
+                        if (keepListening && recoverable && speechRetryCount < 12) {
                             speechRetryCount++
                             voiceView?.setListening(true)
                             voiceView?.setVoiceStatus("RECONNECTING MICROPHONE…")
                             setReactorState(JarvisHUD.State.LISTENING)
                             speechHandler.postDelayed({
-                                if (voiceSession || wakeConversation || (resumeWakeAfterSpeech && tts?.isSpeaking == true)) startSpeech()
+                                if (voiceSession || wakeConversation || ttsInterruptListening || (resumeWakeAfterSpeech && tts?.isSpeaking == true)) startSpeech()
                             }, 650L)
                         } else if (keepListening) {
                             voiceView?.setListening(false)
