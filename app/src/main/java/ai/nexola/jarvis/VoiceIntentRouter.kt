@@ -46,10 +46,8 @@ object VoiceIntentRouter {
     private fun containsAlias(text: String, alias: String): Boolean {
         val key = normalize(alias)
         if (key.isEmpty()) return false
-        if (key.all { it.code < 128 }) {
-            return Regex("(^|\\s)" + Regex.escape(key) + "($|\\s)", ci).containsMatchIn(text)
-        }
-        return text.contains(key)
+        // Match complete spoken names only (including Devanagari), never accidental substrings.
+        return Regex("(^|\\s)" + Regex.escape(key) + "($|\\s)", ci).containsMatchIn(text)
     }
 
     fun route(raw: String): VoiceIntent {
