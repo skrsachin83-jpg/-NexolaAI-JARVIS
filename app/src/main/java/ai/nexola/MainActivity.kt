@@ -106,6 +106,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var recognitionVolumeRestore: Runnable? = null
     @Volatile private var activityResumed = false
     @Volatile private var pendingWakeActivation = false
+    @Volatile private var stopCommandHandled = false
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -997,6 +998,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
         wakeGreetingRunnable = null
         resumeWakeAfterSpeech = false
+        tts?.stop()
+        disposeSpeechRecognizer()
         voiceSession = false
         wakeConversation = false
         listenAfterSpeech = false
@@ -1040,9 +1043,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     scheduleRecognitionCueRestore(250L)
                     runOnUiThread {
-                        voiceView?.setVoiceStatus("LISTENING")
-                        voiceView?.setListening(true)
-                        setReactorState(JarvisHUD.State.LISTENING)
+                        if (tts?.isSpeaking != true) {
+                            voiceView?.setVoiceStatus("LISTENING")
+                            voiceView?.setListening(true)
+                            setReactorState(JarvisHUD.State.LISTENING)
+                        }
                     }
                 }
 
@@ -1079,7 +1084,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         disposeSpeechRecognizer()
                         wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
                         wakeGreetingRunnable = null
-                        val keepListening = voiceSession || wakeConversation
+                        val keepListening = voiceSession || wakeConversation || (resumeWakeAfterSpeech && tts?.isSpeaking == true)
                         val recoverable = error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
                         if (keepListening && recoverable && speechRetryCount < 5) {
                             speechRetryCount++
@@ -1115,6 +1120,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         wakeGreetingRunnable = null
                         voiceView?.setListening(false)
                         val phrase = words?.firstOrNull()?.trim().orEmpty()
+                        if (stopCommandHandled) {
+                            stopCommandHandled = false
+                            voiceSession = false
+                            wakeConversation = true
+                            resumeWakeAfterSpeech = true
+                            listenAfterSpeech = true
+                            startSpeech()
+                            return@runOnUiThread
+                        }
+                        if (tts?.isSpeaking == true) {
+                            if (isStopSpeechCommand(phrase)) {
+                                stopCommandHandled = true
+                                tts?.stop()
+                                voiceView?.setVoiceStatus("ठीक है सर, चुप हो गया।")
+                                setReactorState(JarvisHUD.State.LISTENING)
+                                wakeConversation = true
+                                resumeWakeAfterSpeech = true
+                                listenAfterSpeech = true
+                                startSpeech()
+                            } else {
+                                // Ignore recognition of Nexula's own voice and keep the interrupt listener alive.
+                                wakeConversation = true
+                                resumeWakeAfterSpeech = true
+                                startSpeech()
+                            }
+                            return@runOnUiThread
+                        }
                         if (phrase.isNotBlank()) {
                             speechRetryCount = 0
                             // Wake-word mode accepts one command, then returns to local wake detection.
@@ -1139,7 +1171,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
 
-                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {
+                    if (tts?.isSpeaking == true) {
+                        val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull().orEmpty()
+                        if (isStopSpeechCommand(partial)) {
+                            runOnUiThread {
+                                stopCommandHandled = true
+                                tts?.stop()
+                                voiceView?.setVoiceStatus("ठीक है सर, चुप हो गया।")
+                                setReactorState(JarvisHUD.State.LISTENING)
+                            }
+                        }
+                    }
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
 
@@ -1168,6 +1213,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             listenAfterSpeech = false
             finishConversationCycle()
         }
+    }
+
+
+    private fun isStopSpeechCommand(value: String): Boolean {
+        val text = value.lowercase(Locale.ROOT).replace(",", "").replace(".", "").trim()
+        if (text.isBlank()) return false
+        val commands = listOf(
+            "chup ho jao", "chup ho", "chup", "bas karo", "bas", "ruk jao",
+            "band karo", "bolna band karo", "stop", "stop talking", "be quiet",
+            "silence", "quiet", "enough", "चुप हो जाओ", "चुप हो", "चुप", "बस करो", "रुक जाओ"
+        )
+        return commands.any { text == it || text.startsWith(it + " ") }
     }
 
     private fun muteRecognitionCueBriefly(durationMs: Long) {
@@ -1412,6 +1469,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             null,
             "nexula_reply"
         )
+        // Keep recognition active during wake-word replies so Sir can interrupt speech.
+        if (wakeEnabled && resumeWakeAfterSpeech && (activityResumed || wakeConversation || voiceSession)) {
+            stopCommandHandled = false
+            startSpeech()
+        }
     }
 
     private fun configureTtsListener() {
