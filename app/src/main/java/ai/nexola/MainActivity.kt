@@ -568,6 +568,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (voiceSession) {
             startSpeech()
+        } else if (!wakeEnabled && WakeWordService.isActive()) {
+            // The foreground microphone host is only needed for an explicitly active Live Voice session.
+            WakeWordService.stop(this)
         }
     }
 
@@ -698,6 +701,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (wakeEnabled) {
             WakeWordService.pause(this)
+        } else if (!WakeWordService.startPaused(this)) {
+            voiceSession = false
+            voiceView?.setListening(false)
+            voiceView?.setVoiceStatus("BACKGROUND MICROPHONE SERVICE FAILED")
+            showToast("Live Voice को background में चलाने के लिए microphone foreground service शुरू नहीं हो सकी।")
+            return
         }
 
         voiceView?.setVoiceStatus("VOICE SESSION ACTIVE")
@@ -721,6 +730,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (wakeEnabled) {
             WakeWordService.resume(this)
+        } else {
+            WakeWordService.stop(this)
         }
     }
 
