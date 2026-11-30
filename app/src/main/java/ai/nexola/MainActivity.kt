@@ -1798,6 +1798,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tts?.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "nexula_voice_preview")
             }
         })
+        panel.addView(Button(this).apply {
+            text = "INSTALL / MANAGE VOICE DATA"
+            setOnClickListener {
+                try {
+                    startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
+                } catch (_: Exception) {
+                    showToast("इस फोन में TTS voice-data settings उपलब्ध नहीं हैं।")
+                }
+            }
+        })
         AlertDialog.Builder(this)
             .setTitle("Voice Settings")
             .setView(panel)
