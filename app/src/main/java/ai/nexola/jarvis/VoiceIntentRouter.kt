@@ -8,6 +8,8 @@ sealed class VoiceIntent {
     object Weather : VoiceIntent()
     object News : VoiceIntent()
     object SystemCheck : VoiceIntent()
+    object Silence : VoiceIntent()
+    object EndSession : VoiceIntent()
     object Dismiss : VoiceIntent()
     data class Chat(val text: String) : VoiceIntent()
 }
@@ -23,8 +25,14 @@ object VoiceIntentRouter {
     private val modeWords = Regex(
         "(mode|मोड|बनो|बात|baat|आओ|aao|बुलाओ|bulao|switch|चालू|बन जाओ|आ जाओ|चाहिए|चेंज|talk|talk to|activate|select|change to|switch to|come here|मेरे साथ|बात करना|बात करो|बुला दो|लाओ|बोल रहा|बोल रही|मैं हूँ|मैं हूं|i am|this is)", ci
     )
+    private val silenceWords = Regex(
+        "(चुप हो जाओ|चुप रहो|चुप|खामोश|शांत हो जाओ|बोलना बंद करो|बोलना बंद|stop talking|be quiet|mute|quiet)", ci
+    )
+    private val endSessionWords = Regex(
+        "(बातचीत बंद करो|बात बंद करो|लाइव वॉइस बंद करो|live voice बंद|voice बंद करो|बंद हो जाओ|बंद कर दो|रुक जाओ|रुको|stop listening|stop voice|end session|end conversation|turn off live voice)", ci
+    )
     private val dismissWords = Regex(
-        "^(बस|रुको|रुक जाओ|चुप|चुप हो जाओ|stop|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|that'?s all|nothing|कुछ नहीं)$", ci
+        "^(बस|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|that'?s all|nothing|कुछ नहीं)$", ci
     )
     private val system = Regex(
         "(सिस्टम चेक|system check|डायग्नोस्टिक|diagnostic|बैटरी कितनी|स्टोरेज कितना|फ़ोन का हाल|फोन का हाल|फोन कैसा है|फ़ोन कैसा है)", ci
@@ -46,6 +54,8 @@ object VoiceIntentRouter {
                 if (words <= 3 || modeWords.containsMatchIn(t)) return VoiceIntent.SwitchAvatar(a)
             }
         }
+        if (silenceWords.containsMatchIn(t)) return VoiceIntent.Silence
+        if (endSessionWords.containsMatchIn(t)) return VoiceIntent.EndSession
         if (words <= 4 && dismissWords.containsMatchIn(t)) return VoiceIntent.Dismiss
         if (system.containsMatchIn(t)) return VoiceIntent.SystemCheck
         if (weather.containsMatchIn(t)) return VoiceIntent.Weather
