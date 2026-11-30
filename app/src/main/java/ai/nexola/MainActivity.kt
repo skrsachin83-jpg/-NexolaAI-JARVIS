@@ -152,6 +152,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ai.nexola.jarvis.OrbStateHolder.setAvatar(selectedAvatar())
 
         buildInterface()
+        homeView?.setAvatar(selectedAvatar())
+        voiceView?.setAvatar(selectedAvatar())
         registerWakeReceiver()
 
         homeView?.setWakeWordEnabled(wakeEnabled)
@@ -389,6 +391,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (state == WakeWordService.STATE_LISTENING && wakeEnabled) {
             // The same selected avatar remains visible on Home/Live Voice and in the ambient overlay.
             ai.nexola.jarvis.OrbStateHolder.setAvatar(selectedAvatar())
+            homeView?.setAvatar(selectedAvatar())
+            voiceView?.setAvatar(selectedAvatar())
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
             if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
         }
@@ -427,6 +431,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         listenAfterSpeech = true
         val avatar = selectedAvatar()
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+        homeView?.setAvatar(avatar)
         voiceView?.setAvatar(avatar)
         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
@@ -458,6 +463,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
                     prefs.edit().putString("selected_avatar", intent.avatar.name).apply()
                     ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar)
+                    homeView?.setAvatar(intent.avatar)
                     voiceView?.setAvatar(intent.avatar)
                     ai.nexola.jarvis.OrbStateHolder.requestBoot()
                     val confirmation = intent.avatar.bootLine
