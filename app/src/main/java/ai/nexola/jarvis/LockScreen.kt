@@ -25,10 +25,15 @@ import android.widget.FrameLayout
 class VoiceLockActivity : Activity() {
 
     private val main = Handler(Looper.getMainLooper())
+    private var avatarLabel: TextView? = null
 
     private val check = object : Runnable {
         override fun run() {
             val s = OrbStateHolder.snap
+            avatarLabel?.apply {
+                text = s.avatar.displayName.uppercase()
+                setTextColor(s.avatar.baseColor)
+            }
             if (s.state == OrbState.IDLE && System.currentTimeMillis() - s.idleSince > 4000) {
                 finish()
             } else {
@@ -58,14 +63,15 @@ class VoiceLockActivity : Activity() {
         val avatar = OrbStateHolder.snap.avatar
         val side = (210f * resources.displayMetrics.density).toInt()
         root.addView(OrbView(this), LinearLayout.LayoutParams(side, side))
-        root.addView(TextView(this).apply {
+        avatarLabel = TextView(this).apply {
             text = avatar.displayName.uppercase()
             textSize = 12f
             letterSpacing = 0.22f
             gravity = Gravity.CENTER
             setTextColor(avatar.baseColor)
             setPadding(0, (10f * resources.displayMetrics.density).toInt(), 0, 0)
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        root.addView(avatarLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         setContentView(root)
         main.postDelayed(check, 6000)
     }
