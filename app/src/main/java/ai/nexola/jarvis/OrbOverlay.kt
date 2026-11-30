@@ -13,9 +13,9 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 
 /**
- * Small ambient Arc Reactor shown only while user-enabled Wake Word is listening
- * and the app is in the background. The window is non-focusable and non-touchable:
- * every tap/swipe is delivered to the app underneath.
+ * Small ambient Arc Reactor shown while the assistant is active in the background.
+ * The translucent window is non-focusable and non-touchable, so every tap and swipe
+ * is passed to the app underneath.
  */
 class OrbOverlay(private val ctx: Context) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -25,7 +25,7 @@ class OrbOverlay(private val ctx: Context) {
 
     fun canShow(): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
 
-    /** Ambient mode: compact orb at the screen center, never a full-screen overlay. */
+    /** Centered, low-opacity ambient orb; the original Arc Reactor artwork is untouched. */
     fun showAmbient() {
         main.post {
             hideTask?.let { main.removeCallbacks(it) }
@@ -33,10 +33,15 @@ class OrbOverlay(private val ctx: Context) {
             if (root != null || !canShow()) return@post
 
             val density = ctx.resources.displayMetrics.density
-            val side = (104f * density).toInt()
-            val frame = FrameLayout(ctx)
-            frame.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            val orb = OrbView(ctx).apply { alpha = 0.78f; maxFps = 24 }
+            val side = (116f * density).toInt()
+            val frame = FrameLayout(ctx).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+            val orb = OrbView(ctx).apply {
+                alpha = 0.54f
+                maxFps = 24
+                animationSpeed = 0.48f
+            }
             frame.addView(orb, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
 
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -57,14 +62,13 @@ class OrbOverlay(private val ctx: Context) {
                 wm.addView(frame, lp)
                 root = frame
                 frame.alpha = 0f
-                frame.animate().alpha(1f).setDuration(280).start()
+                frame.animate().alpha(1f).setDuration(420).start()
             } catch (_: Exception) {
                 root = null
             }
         }
     }
 
-    /** Kept as a compatibility alias for wake-triggered calls. */
     fun show() = showAmbient()
 
     fun hide(delayMs: Long = 0L) {
@@ -72,7 +76,7 @@ class OrbOverlay(private val ctx: Context) {
             hideTask?.let { main.removeCallbacks(it) }
             val task = Runnable {
                 val v = root ?: return@Runnable
-                v.animate().alpha(0f).setDuration(220).withEndAction {
+                v.animate().alpha(0f).setDuration(260).withEndAction {
                     try { wm.removeView(v) } catch (_: Exception) {}
                     if (root === v) root = null
                 }.start()
