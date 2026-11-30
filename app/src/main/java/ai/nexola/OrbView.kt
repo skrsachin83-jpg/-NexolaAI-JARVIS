@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
@@ -16,7 +15,6 @@ import android.view.Choreographer
 import android.view.View
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
@@ -46,7 +44,7 @@ class OrbView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val ringRect = RectF(-116f, -116f, 116f, 116f)
+    private val ringRect = RectF(-96.5f, -96.5f, 96.5f, 96.5f)
     private val innerRect = RectF(-67f, -67f, 67f, 67f)
     private val choreographer = Choreographer.getInstance()
 
