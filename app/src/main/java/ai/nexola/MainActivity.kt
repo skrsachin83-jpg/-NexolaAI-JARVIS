@@ -89,7 +89,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var wakeConversation = false
     private var listenAfterSpeech = false
     private var receiverRegistered = false
-    private var startupGreetingPending = false
     private var resumeWakeAfterSpeech = false
     private var wakeSpeechStarted = false
     private var wakeGreetingRunnable: Runnable? = null
@@ -106,6 +105,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var recognitionVolumeRestore: Runnable? = null
     @Volatile private var activityResumed = false
     @Volatile private var pendingWakeActivation = false
+    @Volatile private var stopResumePending = false
+    @Volatile private var ttsInterruptListening = false
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -132,7 +133,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NexulaTheme.applyTo(this)
-        startupGreetingPending = savedInstanceState == null
 
         smartCore = SmartCore(this)
         phoneControl = PhoneControl(this)
@@ -496,6 +496,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             wakeConversation = false
             prefs.edit().putBoolean("wake_enabled", false).apply()
             WakeWordService.stop(this)
+            OverlayService.stop(this)
             showToast("Wake Word बंद है।")
             return
         }
@@ -519,6 +520,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakeEnabled = true
         prefs.edit().putBoolean("wake_enabled", true).apply()
         val started = WakeWordService.start(this)
+        if (started && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            showToast("दूसरे ऐप के ऊपर Nexula Orb दिखाने के लिए Overlay अनुमति दें।")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                showToast("Settings में NexolaAI के लिए Appear on top अनुमति चालू करें।")
+            }
+        } else if (started && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+            OverlayService.enable(this)
+        }
         if (!started) {
             wakeEnabled = false
             prefs.edit().putBoolean("wake_enabled", false).apply()
@@ -563,8 +574,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun onWakeDetected() {
         if (!wakeEnabled) return
+        if (activityResumed) {
+            OverlayService.hide(this)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+            try { OverlayService.show(this) } catch (_: Exception) {}
+        }
         if (!activityResumed) {
             pendingWakeActivation = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+                try { OverlayService.show(this) } catch (_: Exception) {}
+            }
             prefs.edit().putBoolean("pending_wake_activation", true).apply()
             homeView?.setWakeWordEnabled(true)
             return
@@ -579,15 +598,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechRetryCount = 0
         showScreen("VOICE")
         voiceView?.setListening(false)
-        val greetings = listOf(
-            "जी सर, मैं आपकी क्या मदद कर सकता हूँ?",
-            "जी सर, बताइए।",
-            "Yes sir, I'm listening.",
-            "At your service, sir."
-        )
-        val previousGreeting = prefs.getString("last_wake_greeting", null)
-        val greeting = (greetings.filterNot { it == previousGreeting }.ifEmpty { greetings }).random()
-        prefs.edit().putString("last_wake_greeting", greeting).apply()
+        // Speak only after an explicit wake-word event; never greet on app launch.
+        val greeting = "Welcome Sir, Nexula is online."
 
         voiceView?.setVoiceStatus("SPEAKING")
         setReactorState(JarvisHUD.State.SPEAKING)
@@ -987,6 +999,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
         wakeGreetingRunnable = null
         resumeWakeAfterSpeech = false
+        tts?.stop()
+        disposeSpeechRecognizer()
         voiceSession = false
         wakeConversation = false
         listenAfterSpeech = false
@@ -1030,9 +1044,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     scheduleRecognitionCueRestore(250L)
                     runOnUiThread {
-                        voiceView?.setVoiceStatus("LISTENING")
-                        voiceView?.setListening(true)
-                        setReactorState(JarvisHUD.State.LISTENING)
+                        if (tts?.isSpeaking != true) {
+                            voiceView?.setVoiceStatus("LISTENING")
+                            voiceView?.setListening(true)
+                            setReactorState(JarvisHUD.State.LISTENING)
+                        }
                     }
                 }
 
@@ -1069,15 +1085,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         disposeSpeechRecognizer()
                         wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
                         wakeGreetingRunnable = null
-                        val keepListening = voiceSession || wakeConversation
+                        val keepListening = voiceSession || wakeConversation || ttsInterruptListening || (resumeWakeAfterSpeech && tts?.isSpeaking == true)
                         val recoverable = error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
-                        if (keepListening && recoverable && speechRetryCount < 5) {
+                        if (keepListening && recoverable && speechRetryCount < 12) {
                             speechRetryCount++
                             voiceView?.setListening(true)
                             voiceView?.setVoiceStatus("RECONNECTING MICROPHONE…")
                             setReactorState(JarvisHUD.State.LISTENING)
                             speechHandler.postDelayed({
-                                if (voiceSession || wakeConversation) startSpeech()
+                                if (voiceSession || wakeConversation || ttsInterruptListening || (resumeWakeAfterSpeech && tts?.isSpeaking == true)) startSpeech()
                             }, 650L)
                         } else if (keepListening) {
                             voiceView?.setListening(false)
@@ -1105,6 +1121,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         wakeGreetingRunnable = null
                         voiceView?.setListening(false)
                         val phrase = words?.firstOrNull()?.trim().orEmpty()
+                        if (stopResumePending) {
+                            resumeListeningAfterStopCommand()
+                            return@runOnUiThread
+                        }
+                        if (isStopSpeechCommand(phrase) && (tts?.isSpeaking == true || ttsInterruptListening)) {
+                                stopResumePending = true
+                                tts?.stop()
+                                voiceView?.setVoiceStatus("ठीक है सर, चुप हो गया।")
+                                setReactorState(JarvisHUD.State.LISTENING)
+                                wakeConversation = true
+                                resumeWakeAfterSpeech = true
+                                listenAfterSpeech = false
+                                ttsInterruptListening = false
+                            return@runOnUiThread
+                        }
+                        if (tts?.isSpeaking == true) {
+                            // Ignore recognition of Nexula's own voice and keep the interrupt listener alive.
+                            wakeConversation = true
+                            resumeWakeAfterSpeech = true
+                            startSpeech()
+                            return@runOnUiThread
+                        }
+                        ttsInterruptListening = false
                         if (phrase.isNotBlank()) {
                             speechRetryCount = 0
                             // Wake-word mode accepts one command, then returns to local wake detection.
@@ -1129,7 +1168,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
 
-                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {
+                    if (ttsInterruptListening || tts?.isSpeaking == true) {
+                        val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull().orEmpty()
+                        if (isStopSpeechCommand(partial)) {
+                            runOnUiThread {
+                                stopResumePending = true
+                                wakeConversation = true
+                                resumeWakeAfterSpeech = true
+                                listenAfterSpeech = false
+                                tts?.stop()
+                                voiceView?.setVoiceStatus("ठीक है सर, चुप हो गया।")
+                                setReactorState(JarvisHUD.State.LISTENING)
+                            }
+                        }
+                    }
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
 
@@ -1158,6 +1213,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             listenAfterSpeech = false
             finishConversationCycle()
         }
+    }
+
+
+
+    private fun resumeListeningAfterStopCommand() {
+        if (!stopResumePending) return
+        stopResumePending = false
+        ttsInterruptListening = false
+        voiceSession = false
+        wakeConversation = true
+        resumeWakeAfterSpeech = true
+        listenAfterSpeech = false
+        startSpeech()
+    }
+
+    private fun isStopSpeechCommand(value: String): Boolean {
+        val text = value.lowercase(Locale.ROOT).replace(",", "").replace(".", "").trim()
+        if (text.isBlank()) return false
+        val normalized = text
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (normalized.isBlank()) return false
+        val phrases = listOf(
+            "chup ho jao", "chup ho jaiye", "chup raho", "chup karo", "chup ho", "chup",
+            "bas karo", "bas ab", "bas ho gaya", "ruk jao", "ruko", "bolna band karo", "bolna band",
+            "awaz band karo", "awaaz band karo", "band ho jao", "band karo", "band kar do",
+            "stop talking", "stop speaking", "stop it", "be quiet", "keep quiet", "shut up",
+            "silence", "quiet", "cancel speech", "cancel", "mute", "enough", "stop",
+            "चुप हो जाओ", "चुप हो जाइए", "चुप रहो", "चुप करो", "चुप हो", "चुप", "बस करो",
+            "बस अब", "बस हो गया", "रुक जाओ", "रुको", "बंद हो", "अब बंद", "बोलना बंद करो", "बोलना बंद", "आवाज बंद करो",
+            "आवाज़ बंद करो", "बंद हो जाओ", "बंद करो", "बंद कर दो", "शांत हो जाओ", "शांत रहो", "रोक दो"
+        )
+        if (phrases.any { normalized == it || normalized.contains(it) }) return true
+        return normalized in setOf("बस", "bas", "चुप", "chup", "stop", "रुक", "रोक")
     }
 
     private fun muteRecognitionCueBriefly(durationMs: Long) {
@@ -1396,12 +1486,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setReactorState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("NEXULA SPEAKING")
 
-        tts?.speak(
-            cleanText,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "nexula_reply"
-        )
+        // Start recognition before TTS playback; some Android engines miss speech if
+        // the recognizer is created only after the speaker has already started.
+        if (wakeEnabled && resumeWakeAfterSpeech) {
+            ttsInterruptListening = true
+            startSpeech()
+            speechHandler.postDelayed({
+                if (ttsInterruptListening && ttsReady) {
+                    tts?.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, "nexula_reply")
+                }
+            }, 650L)
+        } else {
+            tts?.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, "nexula_reply")
+        }
     }
 
     private fun configureTtsListener() {
@@ -1418,9 +1515,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (utteranceId == "nexula_voice_preview") return@runOnUiThread
                         setReactorState(JarvisHUD.State.IDLE)
 
-                        if (listenAfterSpeech) {
+                        OverlayService.hide(this@MainActivity)
+                        if (stopResumePending) {
+                            // Wait for the recognizer's final result to consume the stop command.
+                            // Resuming here can race onResults and send "stop" to the AI as a new request.
+                        } else if (listenAfterSpeech) {
                             listenAfterSpeech = false
-                            startSpeech()
+                            if (speechRecognizer == null) startSpeech()
                         } else {
                             finishConversationCycle()
                         }
@@ -1457,10 +1558,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tts?.setPitch(0.95f)
 
             configureTtsListener()
-            if (startupGreetingPending) {
-                startupGreetingPending = false
-                speakText("Welcome Sir, Nexula is online.")
-            }
         }
     }
 
@@ -2270,6 +2367,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
+    private fun requestBatteryExemptionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            prefs.getBoolean("battery_exemption_prompted", false)
+        ) return
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        if (power.isIgnoringBatteryOptimizations(packageName)) return
+        prefs.edit().putBoolean("battery_exemption_prompted", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Nexula background reliability")
+            .setMessage("Samsung की Battery Optimization बैकग्राउंड Wake Word सेवा को रोक सकती है। बेहतर reliability के लिए अगली Settings स्क्रीन में NexolaAI को Allow करें।")
+            .setNegativeButton("अभी नहीं", null)
+            .setPositiveButton("Settings खोलें") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {}
+                }
+            }
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
         activityResumed = true
@@ -2281,6 +2400,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             WakeWordService.start(this)
         }
         updateWakeStatus(WakeWordService.state)
+        if (wakeEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+            try { OverlayService.enable(this) } catch (_: Exception) {}
+        }
+        OverlayService.hide(this)
+        if (wakeEnabled) requestBatteryExemptionIfNeeded()
         if ((pendingWakeActivation || prefs.getBoolean("pending_wake_activation", false)) && wakeEnabled) onWakeDetected()
     }
 
