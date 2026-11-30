@@ -218,7 +218,7 @@ class WakeWordService : Service() {
                 return
             }
         }
-        releaseWakeLock()
+        acquireWakeLock()
         setState(STATE_PAUSED, "Live Voice active")
     }
 
@@ -251,7 +251,8 @@ class WakeWordService : Service() {
             return
         }
         stopDetector()
-        releaseWakeLock()
+        // Keep CPU awake while SpeechRecognizer/TTS is handling a background conversation.
+        acquireWakeLock()
         setState(STATE_PAUSED, text)
     }
 
