@@ -117,6 +117,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        // If Android reclaimed the process/service while the user had explicitly enabled
+        // Wake Word, restart it from this visible Activity. Never auto-enable it otherwise.
+        if (wakeEnabled && !WakeWordService.isActive() &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) {
+            WakeWordService.start(this)
+        }
         if (wakeEnabled || voiceSession || wakeConversation) orbOverlay.hide(0)
         if (prefs.getBoolean("device_profile_pending", false) && ai.nexola.jarvis.DeviceHabitProfile.hasAccess(this)) {
             prefs.edit().putBoolean("device_profile_pending", false).apply()
