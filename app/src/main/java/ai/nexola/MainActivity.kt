@@ -124,6 +124,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             WakeWordService.start(this)
         }
+        if (wakeEnabled && orbOverlay.canShow()) promptBatteryOptimizationIfNeeded()
         if (wakeEnabled || voiceSession || wakeConversation) orbOverlay.hide(0)
         if (prefs.getBoolean("device_profile_pending", false) && ai.nexola.jarvis.DeviceHabitProfile.hasAccess(this)) {
             prefs.edit().putBoolean("device_profile_pending", false).apply()
@@ -402,14 +403,52 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (!orbOverlay.canShow() && !prefs.getBoolean("ambient_orb_prompted", false)) {
                 prefs.edit().putBoolean("ambient_orb_prompted", true).apply()
                 AlertDialog.Builder(this)
-                    .setTitle("Floating Arc Reactor")
-                    .setMessage("दूसरी apps इस्तेमाल करते समय किनारे पर छोटा घूमता हुआ Orb दिखाने के लिए 'Display over other apps' अनुमति दें। यह Orb touch नहीं लेगा—आपके taps और swipes नीचे वाली app को ही मिलेंगे।")
+                    .setTitle("Background listening")
+                    .setMessage("दूसरी apps के ऊपर Arc Reactor दिखाने के लिए Overlay अनुमति दें। Samsung फोन पर Wake Word को screen off होने पर चालू रखने के लिए Battery settings में NexolaAI को Unrestricted भी करें।")
                     .setNegativeButton("अभी नहीं", null)
-                    .setPositiveButton("अनुमति दें") { _, _ ->
+                    .setNeutralButton("Battery settings") { _, _ -> openBatteryOptimizationSettings() }
+                    .setPositiveButton("Overlay अनुमति") { _, _ ->
                         try { startActivity(ai.nexola.jarvis.OrbOverlay.permissionIntent(this)) }
                         catch (_: Exception) { showToast("Overlay Settings नहीं खुल सकीं।") }
                     }
                     .show()
+            } else {
+                promptBatteryOptimizationIfNeeded()
+            }
+        }
+    }
+
+    private fun promptBatteryOptimizationIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            prefs.getBoolean("wake_battery_prompted", false)
+        ) return
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        if (power.isIgnoringBatteryOptimizations(packageName)) return
+        prefs.edit().putBoolean("wake_battery_prompted", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Allow reliable background listening")
+            .setMessage("Android/Samsung battery optimization background microphone service को रोक सकती है। Wake Word को screen off होने पर भरोसेमंद रखने के लिए NexolaAI को Unrestricted battery access दें। Wake Word फिर भी केवल आपके ON करने पर ही चलेगा।")
+            .setNegativeButton("अभी नहीं", null)
+            .setPositiveButton("Battery settings") { _, _ -> openBatteryOptimizationSettings() }
+            .show()
+    }
+
+    private fun openBatteryOptimizationSettings() {
+        try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Intent(
+                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")
+                )
+            } else {
+                Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                showToast("Battery settings नहीं खुल सकीं।")
             }
         }
     }
