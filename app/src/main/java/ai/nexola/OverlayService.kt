@@ -17,11 +17,11 @@ import android.widget.FrameLayout
 import android.widget.TextView
 
 /**
- * Small, non-interactive Arc Reactor overlay for other apps.
+ * Small Arc Reactor overlay for other apps.
  *
- * The overlay never takes focus and never intercepts touches, so the app underneath
- * remains usable. Microphone ownership and conversation handling stay in
- * WakeWordService/MainActivity; this service only renders the visual wake indicator.
+ * The overlay never takes focus. Only the orb rectangle is touchable; tapping it
+ * opens Nexula, while the rest of the underlying app remains usable. Microphone
+ * ownership and conversation handling stay in WakeWordService/MainActivity.
  */
 class OverlayService : Service() {
 
