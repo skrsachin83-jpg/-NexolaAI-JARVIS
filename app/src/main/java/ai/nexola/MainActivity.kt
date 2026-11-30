@@ -575,6 +575,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun onWakeDetected() {
         if (!wakeEnabled) return
+        if (activityResumed) {
+            OverlayService.hide(this)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+            try { OverlayService.show(this) } catch (_: Exception) {}
+        }
         if (!activityResumed) {
             pendingWakeActivation = true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
