@@ -27,4 +27,22 @@ class VoiceIntentRouterTest {
         val result = VoiceIntentRouter.route("I want to talk to Ultron")
         assertEquals(Avatar.ULTRON, (result as VoiceIntent.SwitchAvatar).avatar)
     }
+
+    @Test
+    fun spokenJarvisNameSwitchesImmediately() {
+        val result = VoiceIntentRouter.route("Jarvis")
+        assertEquals(Avatar.JARVIS, (result as VoiceIntent.SwitchAvatar).avatar)
+    }
+
+    @Test
+    fun spokenUltronNameSwitchesImmediately() {
+        val result = VoiceIntentRouter.route("Ultron")
+        assertEquals(Avatar.ULTRON, (result as VoiceIntent.SwitchAvatar).avatar)
+    }
+
+    @Test
+    fun fridayEditSpeechAliasSwitchesImmediately() {
+        val result = VoiceIntentRouter.route("एडिट")
+        assertEquals(Avatar.FRIDAY, (result as VoiceIntent.SwitchAvatar).avatar)
+    }
 }
