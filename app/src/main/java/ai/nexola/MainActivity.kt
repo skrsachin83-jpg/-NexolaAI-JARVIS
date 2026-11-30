@@ -690,6 +690,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
 
+            val protocolReply = handleProtocolCommand(message)
+            if (protocolReply != null) {
+                finishLocalReply(message, protocolReply)
+                return
+            }
+
             val imagePrompt = extractVoiceImagePrompt(message)
             if (imagePrompt != null) {
                 if (imagePrompt.isBlank()) {
@@ -910,6 +916,137 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
             .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun handleProtocolCommand(message: String): String? {
+        val q = message.trim().lowercase(Locale.ROOT)
+        if (q.contains("नया प्रोटोकॉल") || q.contains("new protocol") || q.contains("create protocol")) {
+            createCustomProtocol()
+            return "कस्टम प्रोटोकॉल सेटअप खुल गया है, Sir।"
+        }
+
+        val customNames = prefs.getStringSet("custom_protocol_names", emptySet()) ?: emptySet()
+        val custom = customNames.firstOrNull { q.contains(it.lowercase(Locale.ROOT)) }
+        if (custom != null && (q.contains("प्रोटोकॉल") || q.contains("protocol") || q == custom.lowercase(Locale.ROOT))) {
+            val actions = prefs.getString("custom_protocol_$custom", "").orEmpty()
+                .split(",").filter { it.isNotBlank() }
+            return runProtocolActions(custom, actions)
+        }
+
+        return when {
+            q.contains("वर्क प्रोटोकॉल") || q.contains("work protocol") -> runProtocolActions(
+                "वर्क", listOf("SILENT", "TASKS", "MUSIC")
+            )
+            q.contains("सोने का प्रोटोकॉल") || q.contains("स्लीप प्रोटोकॉल") || q.contains("sleep protocol") -> runProtocolActions(
+                "सोने का", listOf("ALARM", "SUMMARY", "DIM")
+            )
+            q.contains("ड्राइविंग प्रोटोकॉल") || q.contains("driving protocol") -> runProtocolActions(
+                "ड्राइविंग", listOf("MAPS", "HANDSFREE", "READ_MESSAGES")
+            )
+            else -> null
+        }
+    }
+
+    private fun runProtocolActions(name: String, actions: List<String>): String {
+        val completed = mutableListOf<String>()
+        val pending = mutableListOf<String>()
+        for (action in actions) {
+            try {
+                when (action) {
+                    "SILENT" -> {
+                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                        if (Build.VERSION.SDK_INT >= 23 && !nm.isNotificationPolicyAccessGranted) {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                            pending += "Silent mode के लिए Do Not Disturb access चाहिए"
+                        } else {
+                            nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_NONE)
+                            completed += "Silent mode"
+                        }
+                    }
+                    "TASKS" -> { showScheduledTasks(); completed += "काम की सूची" }
+                    "MUSIC" -> {
+                        startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC))
+                        completed += "Music app"
+                    }
+                    "ALARM" -> {
+                        startActivity(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_MESSAGE, "Nexula wake-up alarm"))
+                        completed += "Alarm setup"
+                    }
+                    "SUMMARY" -> { showChatHistory(); completed += "कल के लिए chat summary view" }
+                    "DIM" -> {
+                        val attrs = window.attributes
+                        attrs.screenBrightness = 0.08f
+                        window.attributes = attrs
+                        completed += "Nexula screen dim"
+                    }
+                    "MAPS" -> {
+                        val map = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=nearby"))
+                        map.setPackage("com.google.android.apps.maps")
+                        startActivity(map)
+                        completed += "Maps"
+                    }
+                    "HANDSFREE" -> {
+                        voiceSession = true
+                        showScreen("VOICE")
+                        startSpeech()
+                        completed += "Nexula hands-free voice session"
+                    }
+                    "READ_MESSAGES" -> {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        pending += "Messages पढ़ने के लिए Notification access सेट करना बाकी है"
+                    }
+                }
+            } catch (_: Exception) {
+                pending += when (action) {
+                    "MUSIC" -> "Music app उपलब्ध नहीं"
+                    "MAPS" -> "Maps app उपलब्ध नहीं"
+                    else -> "${action} action शुरू नहीं हो सका"
+                }
+            }
+        }
+        val done = if (completed.isEmpty()) "अभी कोई action पूरा नहीं हुआ" else "शुरू: " + completed.joinToString(", ")
+        val waiting = if (pending.isEmpty()) "" else "। अनुमति/सेटअप बाकी: " + pending.joinToString(", ")
+        return "${name} प्रोटोकॉल सक्रिय। ${done}${waiting}।"
+    }
+
+    private fun createCustomProtocol() {
+        val input = android.widget.EditText(this).apply {
+            hint = "उदाहरण: Study"
+            singleLine = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("नया प्रोटोकॉल बनाओ")
+            .setMessage("प्रोटोकॉल का नाम लिखें। अगली स्क्रीन पर actions चुनें।")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Next") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank()) {
+                    showToast("पहले प्रोटोकॉल का नाम लिखें।")
+                    return@setPositiveButton
+                }
+                val labels = arrayOf("Silent / DND", "काम की सूची", "Music", "Alarm setup", "कल का सारांश", "Screen dim", "Maps", "Hands-free voice", "Messages पढ़ने की अनुमति")
+                val codes = arrayOf("SILENT", "TASKS", "MUSIC", "ALARM", "SUMMARY", "DIM", "MAPS", "HANDSFREE", "READ_MESSAGES")
+                val checked = BooleanArray(labels.size)
+                AlertDialog.Builder(this)
+                    .setTitle("${name} · Actions")
+                    .setMultiChoiceItems(labels, checked) { _, which, value -> checked[which] = value }
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        val selected = codes.filterIndexed { index, _ -> checked[index] }
+                        if (selected.isEmpty()) {
+                            showToast("कम से कम एक action चुनें।")
+                        } else {
+                            val names = (prefs.getStringSet("custom_protocol_names", emptySet()) ?: emptySet()).toMutableSet()
+                            names += name
+                            prefs.edit().putStringSet("custom_protocol_names", names)
+                                .putString("custom_protocol_$name", selected.joinToString(",")).apply()
+                            showToast("${name} प्रोटोकॉल सेव हो गया। बोलें: ${name} प्रोटोकॉल")
+                        }
+                    }
+                    .show()
+            }
             .show()
     }
 
