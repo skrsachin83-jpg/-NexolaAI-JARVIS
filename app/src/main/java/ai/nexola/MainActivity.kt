@@ -97,6 +97,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var generatedImageToSave: Uri? = null
     private val speechHandler = Handler(Looper.getMainLooper())
     private var speechRetryCount = 0
+    private val recognitionCueStreams = intArrayOf(
+        AudioManager.STREAM_SYSTEM,
+        AudioManager.STREAM_NOTIFICATION,
+        AudioManager.STREAM_MUSIC
+    )
+    private var savedRecognitionVolumes: Map<Int, Int>? = null
+    private var recognitionVolumeRestore: Runnable? = null
     @Volatile private var activityResumed = false
     @Volatile private var pendingWakeActivation = false
 
@@ -551,27 +558,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         listenAfterSpeech = true
         speechRetryCount = 0
         showScreen("VOICE")
-        voiceView?.setListening(true)
-        voiceView?.setVoiceStatus("NEXULA ACTIVATED — READY FOR YOU")
-        setReactorState(JarvisHUD.State.SPEAKING)
-        val wakeGreeting = "Welcome Sir, Nexula is online. बोलिए सर, मैं आपके लिए क्या कर सकता हूँ?"
-        wakeSpeechStarted = false
-        voiceView?.addTranscript("Nexula", wakeGreeting, false)
+        voiceView?.setListening(false)
+        val greetings = listOf(
+            "जी सर, मैं आपकी क्या मदद कर सकता हूँ?",
+            "जी सर, बताइए।",
+            "Yes sir, I'm listening.",
+            "At your service, sir."
+        )
+        val previousGreeting = prefs.getString("last_wake_greeting", null)
+        val greeting = (greetings.filterNot { it == previousGreeting }.ifEmpty { greetings }).random()
+        prefs.edit().putString("last_wake_greeting", greeting).apply()
 
-        // Start recognition immediately so a command spoken in the same breath
-        // as "Nexula" is not lost while the greeting is playing.
-        startSpeech()
-        wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
-        val greetingFallback = Runnable {
-            wakeGreetingRunnable = null
-            if (wakeConversation && !wakeSpeechStarted && !isSending) {
-                disposeSpeechRecognizer()
-                listenAfterSpeech = true
-                speakText(wakeGreeting)
-            }
-        }
-        wakeGreetingRunnable = greetingFallback
-        speechHandler.postDelayed(greetingFallback, 1400L)
+        voiceView?.setVoiceStatus("SPEAKING")
+        setReactorState(JarvisHUD.State.SPEAKING)
+        voiceView?.addTranscript("Nexula", greeting, false)
+
+        // Speak first; the existing TTS completion callback starts speech recognition.
+        // This prevents Nexula from transcribing its own greeting as the user's command.
+        listenAfterSpeech = true
+        speakText(greeting)
     }
 
     // CHAT
@@ -1003,8 +1008,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechRecognizer = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    scheduleRecognitionCueRestore(250L)
                     runOnUiThread {
-                        voiceView?.setVoiceStatus("LISTENING — SPEAK NOW")
+                        voiceView?.setVoiceStatus("LISTENING")
                         voiceView?.setListening(true)
                         setReactorState(JarvisHUD.State.LISTENING)
                     }
@@ -1012,12 +1018,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 override fun onBeginningOfSpeech() {
                     runOnUiThread {
-                        if (wakeConversation && !voiceSession) {
-                            wakeSpeechStarted = true
-                            wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
-                            wakeGreetingRunnable = null
-                        }
-                        voiceView?.setVoiceStatus("HEARING YOUR VOICE")
+                        voiceView?.setVoiceStatus("LISTENING")
                     }
                 }
 
@@ -1031,6 +1032,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
+                    muteRecognitionCueBriefly(900L)
                     runOnUiThread {
                         homeView?.setAudioLevel(0f)
                         voiceView?.setAudioLevel(0f)
@@ -1041,6 +1043,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 override fun onError(error: Int) {
                     runOnUiThread {
+                        muteRecognitionCueBriefly(900L)
                         disposeSpeechRecognizer()
                         wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
                         wakeGreetingRunnable = null
@@ -1073,6 +1076,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onResults(results: Bundle?) {
                     val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     runOnUiThread {
+                        muteRecognitionCueBriefly(900L)
                         disposeSpeechRecognizer()
                         wakeGreetingRunnable?.let { speechHandler.removeCallbacks(it) }
                         wakeGreetingRunnable = null
@@ -1119,6 +1123,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
+            muteRecognitionCueBriefly(2500L)
             recognizer.startListening(intent)
         } catch (error: Exception) {
             disposeSpeechRecognizer()
@@ -1128,6 +1133,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             wakeConversation = false
             listenAfterSpeech = false
             finishConversationCycle()
+        }
+    }
+
+    private fun muteRecognitionCueBriefly(durationMs: Long) {
+        try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (savedRecognitionVolumes == null) {
+                savedRecognitionVolumes = recognitionCueStreams.associateWith { stream ->
+                    audio.getStreamVolume(stream)
+                }
+            }
+            recognitionCueStreams.forEach { stream ->
+                audio.setStreamVolume(stream, 0, 0)
+            }
+            recognitionVolumeRestore?.let { speechHandler.removeCallbacks(it) }
+            val restore = Runnable { restoreRecognitionCueVolumes() }
+            recognitionVolumeRestore = restore
+            speechHandler.postDelayed(restore, durationMs.coerceAtLeast(100L))
+        } catch (_: Exception) {
+            // Some OEM audio policies block volume changes; speech recognition still works.
+            restoreRecognitionCueVolumes()
+        }
+    }
+
+    private fun scheduleRecognitionCueRestore(delayMs: Long) {
+        recognitionVolumeRestore?.let { speechHandler.removeCallbacks(it) }
+        val restore = Runnable { restoreRecognitionCueVolumes() }
+        recognitionVolumeRestore = restore
+        speechHandler.postDelayed(restore, delayMs.coerceAtLeast(0L))
+    }
+
+    private fun restoreRecognitionCueVolumes() {
+        recognitionVolumeRestore?.let { speechHandler.removeCallbacks(it) }
+        recognitionVolumeRestore = null
+        val saved = savedRecognitionVolumes ?: return
+        try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            saved.forEach { (stream, volume) ->
+                audio.setStreamVolume(stream, volume, 0)
+            }
+        } catch (_: Exception) {
+            // Never keep a stale snapshot if the device rejects a restore operation.
+        } finally {
+            savedRecognitionVolumes = null
         }
     }
 
@@ -2221,6 +2270,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceSession = false
         listenAfterSpeech = false
         disposeSpeechRecognizer()
+        restoreRecognitionCueVolumes()
 
         if (receiverRegistered) {
             try {
