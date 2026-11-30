@@ -43,6 +43,7 @@ class WakeWordService : Service() {
         private const val TAG = "NexolaWake"
 
         const val ACTION_START = "ai.nexola.action.WAKE_START"
+        const val ACTION_START_PAUSED = "ai.nexola.action.WAKE_START_PAUSED"
         const val ACTION_STOP = "ai.nexola.action.WAKE_STOP"
         const val ACTION_PAUSE = "ai.nexola.action.WAKE_PAUSE"
         const val ACTION_RESUME = "ai.nexola.action.WAKE_RESUME"
@@ -94,6 +95,25 @@ class WakeWordService : Service() {
         var probListener: ((Float, Boolean) -> Unit)? = null
 
         fun isActive(): Boolean = state != STATE_OFF
+
+        /**
+         * Starts the microphone foreground-service host for an explicitly started Live Voice
+         * session without starting the Nexula wake-word detector.
+         */
+        fun startPaused(ctx: Context): Boolean {
+            if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                message = "Microphone permission is not granted"
+                return false
+            }
+            return try {
+                ctx.startForegroundService(Intent(ctx, WakeWordService::class.java).setAction(ACTION_START_PAUSED))
+                true
+            } catch (e: Exception) {
+                message = "Could not start voice foreground service: " + e.javaClass.simpleName
+                Log.e(TAG, "startPaused failed", e)
+                false
+            }
+        }
 
         /** Turn listening ON. Returns false (and sets [message]) if it cannot start. */
         fun start(ctx: Context): Boolean {
@@ -153,6 +173,7 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> shutdown()
+            ACTION_START_PAUSED -> handleStartPaused()
             ACTION_PAUSE -> pauseDetector("Paused")
             ACTION_RESUME -> resumeDetector()
             else -> handleStart()
@@ -178,6 +199,28 @@ class WakeWordService : Service() {
     }
 
     // ---------------------------------------------------------------- commands
+
+    private fun handleStartPaused() {
+        createChannel()
+        if (!foregroundActive) {
+            try {
+                val n = buildNotification("Live Voice active - microphone ready")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                } else {
+                    startForeground(NOTIF_ID, n)
+                }
+                foregroundActive = true
+            } catch (e: Exception) {
+                Log.e(TAG, "startPaused foreground failed", e)
+                setState(STATE_ERROR, "Android did not allow microphone service: " + e.javaClass.simpleName)
+                stopSelf()
+                return
+            }
+        }
+        releaseWakeLock()
+        setState(STATE_PAUSED, "Live Voice active")
+    }
 
     private fun handleStart() {
         createChannel()
