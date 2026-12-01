@@ -548,8 +548,11 @@ async function handleTtsHuman(request, env, cors) {
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const body = parsed.body || {};
-  const requestedAvatar = String(body.avatar || "jarvis").trim().toLowerCase();
-  const avatar = Object.prototype.hasOwnProperty.call(HUMAN_VOICES, requestedAvatar) ? requestedAvatar : "jarvis";
+  const requestedAvatar = String(body.avatar || "").trim().toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(HUMAN_VOICES, requestedAvatar)) {
+    return json({ error: "Strict Voice Lock: unknown avatar; no default voice substitution is allowed." }, 400, cors);
+  }
+  const avatar = requestedAvatar;
   const text = String(body.text || "").replace(/\s+/g, " ").trim().slice(0, MAX_TTS_CHARS);
   if (!text) return json({ error: "text missing" }, 400, cors);
 
@@ -809,6 +812,7 @@ function statusPayload(env) {
     service: "NexolaAI",
     version: VERSION,
     status: "running",
+    voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES) },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
     endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/stt", "/vision", "/document"],
     configured: {
