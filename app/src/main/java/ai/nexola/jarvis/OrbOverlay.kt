@@ -29,7 +29,11 @@ class OrbOverlay(private val ctx: Context) {
         main.post {
             hideTask?.let(main::removeCallbacks)
             hideTask = null
-            if (root != null || !canShow()) return@post
+            if (!canShow()) return@post
+            if (root != null) {
+                monitorState()
+                return@post
+            }
 
             val density = ctx.resources.displayMetrics.density
             val side = (minOf(ctx.resources.displayMetrics.widthPixels,
