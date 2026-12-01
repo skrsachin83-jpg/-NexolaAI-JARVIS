@@ -78,6 +78,16 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         buildNavigation()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(true)
+    }
+
+    override fun onDetachedFromWindow() {
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(false)
+        super.onDetachedFromWindow()
+    }
+
     private fun buildHeader() {
         val brand = TextView(context).apply {
             text = "N·E·X·U·L·A"
