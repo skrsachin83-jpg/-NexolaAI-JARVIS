@@ -537,6 +537,26 @@ function base64ToBytes(b64) {
 }
 
 function pcmToWav(pcm, sampleRate) {
+  // Gemini's raw LINEAR16 output can have conservative peak level. Apply
+  // bounded peak normalization before wrapping it as WAV so speech is audible
+  // at normal media-volume settings without clipping or changing voice identity.
+  const normalized = new Uint8Array(pcm);
+  if (normalized.length >= 2) {
+    const samples = new DataView(normalized.buffer, normalized.byteOffset, normalized.byteLength);
+    let peak = 0;
+    for (let i = 0; i + 1 < normalized.length; i += 2) {
+      const sample = samples.getInt16(i, true);
+      peak = Math.max(peak, Math.abs(sample));
+    }
+    if (peak >= 256 && peak < 30000) {
+      const gain = Math.min(3.0, 30000 / peak);
+      for (let i = 0; i + 1 < normalized.length; i += 2) {
+        const sample = Math.round(samples.getInt16(i, true) * gain);
+        samples.setInt16(i, Math.max(-32768, Math.min(32767, sample)), true);
+      }
+    }
+  }
+  pcm = normalized;
   const channels = 1;
   const bitsPerSample = 16;
   const header = new ArrayBuffer(44);
