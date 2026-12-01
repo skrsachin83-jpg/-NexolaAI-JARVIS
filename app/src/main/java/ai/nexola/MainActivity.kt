@@ -868,6 +868,7 @@ class MainActivity : Activity() {
         wakeConversation = false
         resumeWakeAfterSpeech = false
         listenAfterSpeech = false
+        ttsSpeaking = false
         try { humanVoice?.stop() } catch (_: Exception) {}
         if (speechRecognizerActive) {
             try { speechRecognizer?.cancel() } catch (_: Exception) {}
