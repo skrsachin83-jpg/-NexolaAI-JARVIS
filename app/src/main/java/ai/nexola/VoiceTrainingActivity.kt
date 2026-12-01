@@ -8,7 +8,6 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
-import android.net.Uri
 import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
@@ -19,7 +18,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.RandomAccessFile
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -29,9 +27,8 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * Collects labelled, private WAV samples and exports a user-controlled ZIP dataset.
- * Exporting samples is not itself model training; a validated model must be trained
- * and installed separately before wake detection changes.
+ * Collects local labelled WAV samples. This does not train an ONNX model or
+ * perform speaker verification; those require dedicated ML models.
  */
 class VoiceTrainingActivity : Activity() {
     companion object {
@@ -39,30 +36,65 @@ class VoiceTrainingActivity : Activity() {
         private const val REQUEST_EXPORT = 811
         private const val RATE = 16000
         private val wakePrompts = List(20) { "Nexula" }
-        private val wakeGuidance = listOf(
-            "Normal, natural voice", "Slightly softer voice", "Clear, confident voice",
-            "Normal conversational distance", "A little farther from the phone",
-            "Quiet-room recording", "Slightly louder, without shouting",
-            "Relaxed speaking pace", "A little quicker, still clear",
-            "A little slower, still natural", "Gentle voice", "Firm voice",
-            "Turn slightly left while speaking", "Turn slightly right while speaking",
-            "Phone at your usual distance", "Phone a little farther away",
-            "Normal voice again", "Soft but clear voice",
-            "Confident everyday voice", "Final natural sample"
+        private val negativePrompts = listOf(
+            "नमस्ते, आज आप कैसे हैं?", "कृपया मेरे लिए सेटिंग्स खोल दीजिए।",
+            "आज सुबह मौसम बहुत अच्छा है।", "मुझे संगीत सुनना पसंद है।",
+            "कमरे की लाइट चालू कर दीजिए।", "अभी कितने बजे हैं?",
+            "मैं माइक्रोफोन की आवाज़ जाँच रहा हूँ।", "कृपया यह संदेश पढ़कर सुनाइए।",
+            "फोन मेज़ के ऊपर रखा हुआ है।", "मैं आपको थोड़ी देर में फिर कॉल करूँगा।",
+            "क्या आप इस काम में मेरी मदद कर सकते हैं?", "आज मेरा दिन बहुत व्यस्त है।",
+            "कैमरा खोलकर एक तस्वीर खींचिए।", "मैं सामान्य आवाज़ में बात कर रहा हूँ।",
+            "मुझे ताज़ा खबरें बताइए।", "फोन की बैटरी लगभग पूरी चार्ज है।",
+            "यह रोज़मर्रा की बातचीत का नमूना है।", "अब हम अगला काम शुरू करेंगे।",
+            "मैं अभी सामान्य बातचीत रिकॉर्ड कर रहा हूँ।", "यह आख़िरी non-wake sample है।"
         )
         private val ownerPrompts = listOf(
-            "मेरा नाम नहीं, मेरी आवाज़ पहचानने के लिए यह नमूना रिकॉर्ड हो रहा है।",
-            "Nexula, यह मेरी आवाज़ है। मैं आपका मालिक हूँ।",
-            "मैं सामान्य तरीके से बोल रहा हूँ ताकि मेरी आवाज़ का नमूना साफ़ रिकॉर्ड हो।",
-            "कृपया मेरी आवाज़ और दूसरे लोगों की आवाज़ में अंतर समझने के लिए यह नमूना रखें।",
-            "आज मैं Nexula को अपनी आवाज़ के आठ नमूने दे रहा हूँ।",
-            "Nexula, मेरे निजी काम से पहले ज़रूरी अनुमति ज़रूर लेना।",
-            "This is my natural speaking voice for my personal voice dataset.",
-            "This is my final owner voice sample for Nexula."
+            "नमस्ते, मैं अपनी आवाज़ Nexula में दर्ज कर रहा हूँ।",
+            "Nexula, यह मेरी आवाज़ का नमूना है।",
+            "मैं सामान्य तरीके से साफ़ और आराम से बोल रहा हूँ।",
+            "मुझे Nexula से हिंदी और अंग्रेज़ी में बात करनी है।",
+            "यह मेरी व्यक्तिगत आवाज़ का enrollment नमूना है।",
+            "मेरी अनुमति के बिना संवेदनशील काम नहीं होना चाहिए।",
+            "आज मैं सामान्य गति और आवाज़ में बोल रहा हूँ।",
+            "यह मेरी आवाज़ पहचान का नमूना है।",
+            "कृपया मेरी बात ध्यान से सुनिए।",
+            "मैं इस फोन का उपयोग सामान्य तरीके से करता हूँ।",
+            "मेरी आवाज़ स्वाभाविक और स्पष्ट है।",
+            "आज मैं शांत कमरे में बोल रहा हूँ।",
+            "मैं धीरे और साफ़ शब्दों में बोल सकता हूँ।",
+            "अब मैं सामान्य गति से बात कर रहा हूँ।",
+            "यह रिकॉर्डिंग मेरे voice enrollment के लिए है।",
+            "Nexula, मेरी आवाज़ को पहचानने का प्रयास करो।",
+            "मैं हिंदी और अंग्रेज़ी दोनों बोलता हूँ।",
+            "यह मेरा व्यक्तिगत voice sample है।",
+            "मैं बिना चिल्लाए सामान्य आवाज़ में बोल रहा हूँ।",
+            "यह मेरी owner voice enrollment की आख़िरी recording है।"
+        )
+        private val otherPrompts = listOf(
+            "नमस्ते, मैं दूसरे वक्ता के रूप में बोल रहा हूँ।",
+            "यह मालिक की आवाज़ नहीं, दूसरे व्यक्ति का नमूना है।",
+            "मैं सामान्य गति से स्पष्ट बोल रहा हूँ।",
+            "आज मौसम बहुत अच्छा और सुहावना है।",
+            "कृपया इस वाक्य को ध्यान से सुनिए।",
+            "यह speaker verification के लिए नमूना है।",
+            "मैं अपनी सामान्य आवाज़ में बात कर रहा हूँ।",
+            "यह दूसरे वक्ता का नमूना है।",
+            "आज मैं फोन पर सामान्य बातचीत कर रहा हूँ।",
+            "मुझे एक नया काम शुरू करना है।",
+            "यह आवाज़ owner से अलग व्यक्ति की है।",
+            "मैं साफ़ और सामान्य लहजे में बोल रहा हूँ।",
+            "कृपया अगला संदेश पढ़कर सुनाइए।",
+            "मेरा आज का दिन अच्छा जा रहा है।",
+            "मैं इस recording में अपना नाम नहीं बता रहा हूँ।",
+            "यह non-owner voice sample है।",
+            "हम अभी आवाज़ की जाँच कर रहे हैं।",
+            "कृपया इस वाक्य को दोबारा सुनें।",
+            "मैं सामान्य दूरी से microphone में बोल रहा हूँ।",
+            "यह दूसरे वक्ता की आख़िरी recording है।"
         )
     }
 
-    private enum class Mode { WAKE, OWNER }
+    private enum class Mode { WAKE, NEGATIVE, OWNER, OTHER }
     private var mode = Mode.WAKE
     private var index = 0
     private var recording = false
@@ -74,13 +106,17 @@ class VoiceTrainingActivity : Activity() {
     private lateinit var record: Button
     private lateinit var playback: Button
     private lateinit var next: Button
-    private lateinit var export: Button
 
     private val prompts: List<String>
-        get() = if (mode == Mode.WAKE) wakePrompts else ownerPrompts
+        get() = when (mode) { Mode.WAKE -> wakePrompts; Mode.NEGATIVE -> negativePrompts; Mode.OWNER -> ownerPrompts; Mode.OTHER -> otherPrompts }
 
     private val folder: File
-        get() = File(filesDir, if (mode == Mode.WAKE) "voice_training/jarvis_wake" else "voice_training/owner_enrollment")
+        get() = File(filesDir, "voice_training/" + when (mode) {
+            Mode.WAKE -> "wake_positive"
+            Mode.NEGATIVE -> "wake_negative"
+            Mode.OWNER -> "owner_positive"
+            Mode.OTHER -> "owner_negative"
+        })
 
     private fun sampleFile(i: Int = index) = File(folder, "sample_%02d.wav".format(Locale.US, i + 1))
 
@@ -89,6 +125,8 @@ class VoiceTrainingActivity : Activity() {
         wakeWasActive = WakeWordService.isActive()
         if (wakeWasActive) WakeWordService.pause(this)
         voicePreview = HumanVoice(this, "https://nexolaai.skrsachin83.workers.dev")
+        migrateLegacySamples()
+        index = firstMissingIndex()
         buildScreen()
         refresh()
     }
@@ -100,6 +138,22 @@ class VoiceTrainingActivity : Activity() {
         if (wakeWasActive && WakeWordService.isActive()) WakeWordService.resume(this)
         super.onDestroy()
     }
+
+    /** Preserve samples recorded by earlier Studio versions when the dataset layout is upgraded. */
+    private fun migrateLegacySamples() {
+        val mappings = listOf("jarvis_wake" to "wake_positive", "owner_enrollment" to "owner_positive")
+        mappings.forEach { (legacyName, currentName) ->
+            val legacy = File(filesDir, "voice_training/" + legacyName)
+            val current = File(filesDir, "voice_training/" + currentName)
+            legacy.listFiles()?.filter { it.isFile && (it.extension.equals("wav", true) || it.name == "samples.json") }?.forEach { source ->
+                current.mkdirs()
+                val destination = File(current, source.name)
+                if (!destination.exists()) source.copyTo(destination)
+            }
+        }
+    }
+
+    private fun firstMissingIndex(): Int = prompts.indices.firstOrNull { !sampleFile(it).exists() } ?: 0
 
     private fun buildScreen() {
         val page = LinearLayout(this).apply {
@@ -115,17 +169,17 @@ class VoiceTrainingActivity : Activity() {
         body.addView(label("LOCAL RECORDING • 16 kHz MONO • PRIVATE TO THIS PHONE", 10f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(14))
         body.addView(label("VOICE PREVIEW / SOUND CHECK", 14f, NexulaTheme.CYAN_BRIGHT, true))
-        body.addView(label("Tap each character to hear its current Cloud TTS voice. This checks playback; it does not train a voice model.", 11f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(label("Tap each character to hear its current Cloud TTS voice. This checks playback; it does not train or clone a voice.", 11f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(8))
-        val previews = listOf(
-            "JARVIS • DEEP GENTLEMAN" to (Avatar.JARVIS to "Good evening, Sir. I am Jarvis. How may I assist you?"),
-            "FRIDAY • BRIGHT FEMALE" to (Avatar.FRIDAY to "Hello, Boss. Friday is online and ready when you are."),
-            "ULTRON • POWERFUL BARITONE" to (Avatar.ULTRON to "I am Ultron. Systems are online. Let us proceed."),
-            "NEXULA • PREMIUM AI" to (Avatar.NEXULA to "Welcome Sir, Nexula is online.")
+        val voicePreviews = listOf(
+            Triple("JARVIS • DEEP GENTLEMAN", Avatar.JARVIS, "Good evening, Sir. I am Jarvis. How may I assist you?"),
+            Triple("FRIDAY • BRIGHT FEMALE", Avatar.FRIDAY, "Hello, Boss. Friday is online and ready when you are."),
+            Triple("ULTRON • POWERFUL BARITONE", Avatar.ULTRON, "I am Ultron. Systems are online. Let us proceed."),
+            Triple("NEXULA • PREMIUM AI", Avatar.NEXULA, "Welcome Sir, Nexula is online.")
         )
-        previews.forEach { (labelText, sample) ->
-            val previewButton = button("▶  $labelText")
-            previewButton.setOnClickListener { voicePreview?.speak(sample.second, sample.first) }
+        voicePreviews.forEach { (title, avatar, sample) ->
+            val previewButton = button("▶  " + title)
+            previewButton.setOnClickListener { voicePreview?.speak(sample, avatar) }
             body.addView(previewButton)
             body.addView(gap(6))
         }
@@ -134,9 +188,17 @@ class VoiceTrainingActivity : Activity() {
         wakeMode.setOnClickListener { switchMode(Mode.WAKE) }
         body.addView(wakeMode)
         body.addView(gap(8))
-        val ownerMode = button("OWNER VOICE ENROLLMENT • 8 SAMPLES")
+        val negativeMode = button("NON-WAKE SPEECH • 20 SAMPLES")
+        negativeMode.setOnClickListener { switchMode(Mode.NEGATIVE) }
+        body.addView(negativeMode)
+        body.addView(gap(8))
+        val ownerMode = button("OWNER VOICE • 20 SAMPLES")
         ownerMode.setOnClickListener { switchMode(Mode.OWNER) }
         body.addView(ownerMode)
+        body.addView(gap(8))
+        val otherMode = button("OTHER SPEAKER • 20 SAMPLES")
+        otherMode.setOnClickListener { switchMode(Mode.OTHER) }
+        body.addView(otherMode)
         body.addView(gap(18))
         progress = label("", 13f, NexulaTheme.CYAN_BRIGHT, true)
         body.addView(progress)
@@ -147,7 +209,7 @@ class VoiceTrainingActivity : Activity() {
         }
         body.addView(prompt)
         body.addView(gap(8))
-        body.addView(label("Speak the displayed phrase once. Keep a short pause before and after. Use your natural voice; do not shout.", 12f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(label("Wake: say only “Nexula” in all 20 samples; vary your natural pitch and phone distance slightly. Non-wake: read the displayed Hindi sentence without saying Nexula. Owner: record your own voice. Other speaker: ask a different adult to record these samples. Keep a short pause before and after; do not shout.", 12f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(12))
         record = button("●  RECORD SAMPLE")
         record.setOnClickListener { recordSample() }
@@ -160,20 +222,24 @@ class VoiceTrainingActivity : Activity() {
         next = button("NEXT SAMPLE")
         next.setOnClickListener { nextSample() }
         body.addView(next)
-        body.addView(gap(8))
-        export = button("⇩  EXPORT TRAINING DATASET (ZIP)")
-        export.setOnClickListener { requestDatasetExport() }
+        body.addView(gap(18))
+        val export = button("EXPORT VOICE DATASET (.ZIP)")
+        export.setOnClickListener { exportDataset() }
         body.addView(export)
+        body.addView(gap(8))
+        val verify = button("TEST OWNER VOICE MODEL")
+        verify.setOnClickListener { testOwnerVoice() }
+        body.addView(verify)
         body.addView(gap(18))
         val warning = label(
-            "TRAINING STATUS: This screen records labelled samples only. It does not train the ONNX wake model or authenticate the owner yet. Export the dataset after recording; model training and validation are a separate step. Do not rely on voice identity alone to authorize sensitive actions.",
+            "REQUIRED DATA: Record all four groups. Wake positive = you saying Nexula; non-wake negative = you reading phrases without Nexula; owner positive = your voice; other speaker negative = a different adult. Export the ZIP for model training. Recordings do not change the installed ONNX models until separately trained, validated and installed.",
             12f, NexulaTheme.WARNING
         )
         warning.setPadding(dp(12), dp(14), dp(12), dp(14))
         warning.background = NexulaTheme.panelBackground(this, false)
         body.addView(warning)
         body.addView(gap(8))
-        body.addView(label("Privacy: recordings remain in private app storage until you explicitly export them. Export opens Android's save picker; nothing is uploaded automatically.", 11f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(label("Privacy: recordings stay in Nexula's private app storage. They are not uploaded to the Worker or any server.", 11f, NexulaTheme.TEXT_SECONDARY))
         setContentView(page)
         NexulaTheme.applyTo(this)
     }
@@ -182,20 +248,23 @@ class VoiceTrainingActivity : Activity() {
         if (recording) return
         stopPlayback()
         mode = value
-        index = 0
+        index = firstMissingIndex()
         refresh()
     }
 
     private fun refresh() {
         val total = prompts.size
         val saved = (0 until total).count { sampleFile(it).exists() }
-        progress.text = (if (mode == Mode.WAKE) "NEXULA WAKE WORD" else "OWNER VOICE") +
-            " • SAMPLE " + (index + 1) + "/" + total + " • SAVED " + saved + "/" + total
-        prompt.text = if (mode == Mode.WAKE) "Nexula\n\n" + wakeGuidance[index] else prompts[index]
+        val heading = when (mode) {
+            Mode.WAKE -> "NEXULA WAKE POSITIVE"
+            Mode.NEGATIVE -> "NON-WAKE NEGATIVE"
+            Mode.OWNER -> "OWNER VOICE POSITIVE"
+            Mode.OTHER -> "OTHER SPEAKER NEGATIVE"
+        }
+        progress.text = heading + " • SAMPLE " + (index + 1) + "/" + total + " • SAVED " + saved + "/" + total
+        prompt.text = if (mode == Mode.WAKE) "NEXULA" else prompts[index]
         playback.isEnabled = sampleFile().exists()
         playback.alpha = if (playback.isEnabled) 1f else 0.45f
-        export.isEnabled = saved > 0 && !recording
-        export.alpha = if (export.isEnabled) 1f else 0.45f
         record.isEnabled = !recording
         next.isEnabled = !recording
         next.text = if (index == total - 1) "FINISH / REVIEW SAMPLES" else "NEXT SAMPLE"
@@ -212,15 +281,26 @@ class VoiceTrainingActivity : Activity() {
         record.text = "●  RECORDING…"
         record.isEnabled = false
         val target = sampleFile()
-        val phrase = prompts[index]
-        val guidance = if (mode == Mode.WAKE) wakeGuidance[index] else "Owner voice sample"
-        val duration = if (mode == Mode.WAKE) 2500 else 4500
+        val phrase = when (mode) {
+            Mode.WAKE -> "Nexula"
+            Mode.NEGATIVE -> "not_nexula"
+            Mode.OWNER -> "owner"
+            Mode.OTHER -> "other"
+        }
+        val duration = when (mode) {
+            Mode.WAKE -> 2500
+            Mode.NEGATIVE -> 4500
+            Mode.OWNER, Mode.OTHER -> 5000
+        }
         thread(name = "nexula-voice-training") {
             val error = try {
                 val pcm = capture(duration)
+                val quality = analyzePcm(pcm)
+                check(quality.rmsDbfs >= -52.0) { "Recording too quiet or silent. Move closer and retry." }
+                check(quality.clippedRatio <= 0.02) { "Recording is distorted. Move the phone farther away and retry." }
                 target.parentFile?.mkdirs()
                 writeWav(target, pcm)
-                writeManifest(target, phrase, guidance)
+                writeManifest(target, phrase, prompts[index], quality, duration)
                 null
             } catch (e: Exception) {
                 e.message ?: e.javaClass.simpleName
@@ -279,7 +359,28 @@ class VoiceTrainingActivity : Activity() {
         out.write(v and 255); out.write((v shr 8) and 255)
     }
 
-    private fun writeManifest(file: File, phrase: String, guidance: String) {
+    private data class AudioQuality(val rmsDbfs: Double, val peak: Int, val clippedRatio: Double)
+
+    private fun analyzePcm(pcm: ByteArray): AudioQuality {
+        var sumSquares = 0.0
+        var peak = 0
+        var clipped = 0
+        val count = pcm.size / 2
+        for (i in 0 until count) {
+            val raw = (pcm[i * 2 + 1].toInt() shl 8) or (pcm[i * 2].toInt() and 0xff)
+            val sample = if (raw > 32767) raw - 65536 else raw
+            val magnitude = kotlin.math.abs(sample)
+            if (magnitude > peak) peak = magnitude
+            if (magnitude >= 32700) clipped++
+            val v = sample / 32768.0
+            sumSquares += v * v
+        }
+        val rms = if (count == 0) 0.0 else kotlin.math.sqrt(sumSquares / count)
+        val db = if (rms <= 1e-9) -120.0 else 20.0 * kotlin.math.log10(rms)
+        return AudioQuality(db, peak, if (count == 0) 1.0 else clipped.toDouble() / count)
+    }
+
+    private fun writeManifest(file: File, phrase: String, prompt: String, quality: AudioQuality, durationMs: Int) {
         val manifest = File(folder, "samples.json")
         val root = if (manifest.exists()) JSONObject(manifest.readText()) else JSONObject()
         val old = root.optJSONArray("samples") ?: JSONArray()
@@ -291,76 +392,98 @@ class VoiceTrainingActivity : Activity() {
         fresh.put(JSONObject()
             .put("file", file.name)
             .put("phrase", phrase)
-            .put("guidance", guidance)
+            .put("prompt", prompt)
             .put("sample_rate", RATE)
             .put("channels", 1)
+            .put("bits_per_sample", 16)
+            .put("duration_ms", durationMs)
+            .put("rms_dbfs", quality.rmsDbfs)
+            .put("peak_pcm", quality.peak)
+            .put("clipped_ratio", quality.clippedRatio)
+            .put("quality_checked", true)
             .put("format", "pcm_s16le_wav")
             .put("saved_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())))
-        root.put("schema_version", 2).put("wake_phrase", "Nexula").put("samples", fresh)
+        root.put("schema_version", 2).put("samples", fresh)
         manifest.writeText(root.toString(2))
     }
 
-    private fun requestDatasetExport() {
-        val saved = prompts.indices.count { sampleFile(it).exists() }
-        if (saved == 0) {
-            Toast.makeText(this, "Record at least one sample before export.", Toast.LENGTH_SHORT).show()
+    private fun testOwnerVoice() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             return
         }
-        val name = if (mode == Mode.WAKE) "Nexula-Wake-Training" else "Nexula-Owner-Voice"
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/zip"
-            putExtra(Intent.EXTRA_TITLE, "$name.zip")
-        }
-        try {
-            startActivityForResult(intent, REQUEST_EXPORT)
-        } catch (e: Exception) {
-            Toast.makeText(this, "Could not open Android save picker: " + e.message, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_EXPORT || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        exportDataset(uri)
-    }
-
-    private fun exportDataset(uri: Uri) {
-        export.isEnabled = false
-        thread(name = "nexula-dataset-export") {
-            val error = try {
-                val files = folder.listFiles()?.filter { it.isFile && (it.extension.equals("wav", true) || it.name == "samples.json") }
-                    ?: emptyList()
-                check(files.isNotEmpty()) { "No recorded samples found" }
-                contentResolver.openOutputStream(uri)?.use { raw ->
-                    ZipOutputStream(raw).use { zip ->
-                        val readme = "Nexula voice dataset\nMode: " + (if (mode == Mode.WAKE) "wake-word positive samples" else "owner voice enrollment") +
-                            "\nFormat: 16 kHz, mono, PCM signed 16-bit WAV\nThese recordings are user-provided training data. They have not been used to train or validate a model.\n"
-                        zip.putNextEntry(ZipEntry("README.txt"))
-                        zip.write(readme.toByteArray(Charsets.UTF_8))
-                        zip.closeEntry()
-                        files.sortedBy { it.name }.forEach { file ->
-                            zip.putNextEntry(ZipEntry(file.name))
-                            FileInputStream(file).use { input -> input.copyTo(zip) }
-                            zip.closeEntry()
-                        }
-                    }
-                } ?: throw IllegalStateException("Could not write to selected destination")
-                null
+        if (recording) return
+        recording = true
+        record.isEnabled = false
+        Toast.makeText(this, "Speak naturally for five seconds.", Toast.LENGTH_SHORT).show()
+        thread(name = "nexula-owner-verify") {
+            val message = try {
+                val pcm = capture(5000)
+                val shorts = ShortArray(pcm.size / 2) { i ->
+                    val raw = (pcm[i * 2 + 1].toInt() shl 8) or (pcm[i * 2].toInt() and 0xff)
+                    if (raw > 32767) (raw - 65536).toShort() else raw.toShort()
+                }
+                OwnerVoiceVerifier(this).use { verifier ->
+                    val result = verifier.verifyOwner(shorts)
+                    if (result.modelAvailable) {
+                        result.message + " Score: " + String.format(Locale.US, "%.2f", result.probability)
+                    } else result.message
+                }
             } catch (e: Exception) {
-                e.message ?: e.javaClass.simpleName
+                "Owner voice test failed: " + (e.message ?: e.javaClass.simpleName)
             }
             runOnUiThread {
-                export.isEnabled = true
-                Toast.makeText(this, if (error == null) "Training dataset ZIP saved. Share it only where you intend." else "Export failed: " + error, Toast.LENGTH_LONG).show()
+                recording = false
+                record.isEnabled = true
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 refresh()
             }
         }
     }
 
+    private fun exportDataset() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "Nexula-Voice-Training-Dataset.zip")
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, 811)
+    }
+
+    @Deprecated("Deprecated by Android but retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 811 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        thread(name = "nexula-dataset-export") {
+            val message = try {
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    ZipOutputStream(output).use { zip ->
+                        val root = File(filesDir, "voice_training")
+                        val files = root.walkTopDown().filter { it.isFile }.toList()
+                        check(files.isNotEmpty()) { "No voice samples recorded yet." }
+                        for (file in files) {
+                            val name = file.relativeTo(root).invariantSeparatorsPath
+                            zip.putNextEntry(ZipEntry("voice_training/" + name))
+                            file.inputStream().use { it.copyTo(zip) }
+                            zip.closeEntry()
+                        }
+                        zip.putNextEntry(ZipEntry("README.txt"))
+                        zip.write("Nexula wake phrase dataset. 16 kHz mono PCM WAV. These are labelled recordings, not a trained model. Owner samples are not authentication credentials.".toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
+                    }
+                } ?: throw IllegalStateException("Cannot create ZIP output.")
+                "Voice dataset ZIP exported."
+            } catch (e: Exception) {
+                "Export failed: " + (e.message ?: e.javaClass.simpleName)
+            }
+            runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
+        }
+    }
+
     private fun playSample() {
+        voicePreview?.stop()
         val file = sampleFile()
         if (!file.exists()) return
         stopPlayback()
