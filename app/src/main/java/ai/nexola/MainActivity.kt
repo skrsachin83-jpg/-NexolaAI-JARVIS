@@ -1394,7 +1394,8 @@ class MainActivity : Activity() {
         // The visible persona and its locked voice must always use the same avatar selection.
         val selected = voiceAvatarOverride ?: selectedAvatar()
         val voiceAvatar = voiceAvatarFor(selected)
-        humanVoice?.localVoice()?.locale = language
+        // Speech is generated only by the locked Cloudflare/Gemini avatar profile.
+        // Never initialize or invoke the Android device-default TTS engine here.
         homeView?.setAvatar(selected)
         voiceView?.setAvatar(selected)
         // Explicitly activate this exact persona portrait for the current utterance.
