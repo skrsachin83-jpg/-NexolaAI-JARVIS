@@ -131,11 +131,10 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         stage.addView(reactor, FrameLayout.LayoutParams(
             LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
         ))
+        root.addView(stage, LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, dp(196)
+        ).apply { topMargin = dp(2) })
 
-        val overlay = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
         avatarLabel = TextView(context).apply {
             text = "NEXULA CORE"
             textSize = 12f
@@ -144,23 +143,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
         }
-        val tagline = TextView(context).apply {
-            text = "AT YOUR SERVICE, SIR"
-            textSize = 8f
-            letterSpacing = 0.18f
-            setTextColor(muted)
-            gravity = Gravity.CENTER
-        }
-        overlay.addView(avatarLabel)
-        overlay.addView(tagline, LinearLayout.LayoutParams(
-            LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(5) })
-        stage.addView(overlay, FrameLayout.LayoutParams(
-            LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
-        ))
-        root.addView(stage, LinearLayout.LayoutParams(
-            LayoutParams.MATCH_PARENT, dp(218)
-        ).apply { topMargin = dp(4); bottomMargin = dp(4) })
+        root.addView(avatarLabel, match())
 
         root.addView(TextView(context).apply {
             text = "VOICE  •  VISION  •  INTELLIGENCE"
@@ -168,7 +151,10 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
             letterSpacing = 0.16f
             setTextColor(Color.rgb(117, 190, 221))
             gravity = Gravity.CENTER
-        }, match())
+        }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(2)
+        })
     }
 
     private fun buildActions() {
