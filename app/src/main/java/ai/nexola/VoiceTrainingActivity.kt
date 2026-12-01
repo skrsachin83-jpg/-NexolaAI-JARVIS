@@ -77,7 +77,7 @@ class VoiceTrainingActivity : Activity() {
         get() = if (mode == Mode.WAKE) wakePrompts else ownerPrompts
 
     private val folder: File
-        get() = File(filesDir, if (mode == Mode.WAKE) "voice_training/nexula_wake" else "voice_training/owner_enrollment")
+        get() = File(filesDir, if (mode == Mode.WAKE) "voice_training/jarvis_wake" else "voice_training/owner_enrollment")
 
     private fun sampleFile(i: Int = index) = File(folder, "sample_%02d.wav".format(Locale.US, i + 1))
 
