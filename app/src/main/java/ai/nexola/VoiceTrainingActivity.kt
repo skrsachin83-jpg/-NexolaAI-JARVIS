@@ -191,7 +191,7 @@ class VoiceTrainingActivity : Activity() {
         val saved = (0 until total).count { sampleFile(it).exists() }
         progress.text = (if (mode == Mode.WAKE) "NEXULA WAKE WORD" else "OWNER VOICE") +
             " • SAMPLE " + (index + 1) + "/" + total + " • SAVED " + saved + "/" + total
-        prompt.text = if (mode == Mode.WAKE) "Nexula\\n\\n" + wakeGuidance[index] else prompts[index]
+        prompt.text = if (mode == Mode.WAKE) "Nexula\n\n" + wakeGuidance[index] else prompts[index]
         playback.isEnabled = sampleFile().exists()
         playback.alpha = if (playback.isEnabled) 1f else 0.45f
         export.isEnabled = saved > 0 && !recording
