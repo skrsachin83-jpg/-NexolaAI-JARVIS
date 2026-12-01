@@ -47,8 +47,8 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
-        // Large, softly glowing Arc Reactor remains in motion behind the Home controls.
-        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(true)
+        // The Arc Reactor is rendered only during an explicitly activated character session.
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(false)
         addView(
             ambientOrb,
             FrameLayout.LayoutParams(
@@ -80,7 +80,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(true)
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(false)
     }
 
     override fun onDetachedFromWindow() {
