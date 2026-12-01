@@ -177,7 +177,7 @@ class MainActivity : Activity() {
         }
 
         if (savedInstanceState == null) {
-            speakText("Welcome Sir, Nexula is online.")
+            speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA)
         }
     }
 
@@ -1207,6 +1207,7 @@ class MainActivity : Activity() {
     private fun voiceAvatarFor(avatar: ai.nexola.jarvis.Avatar): Avatar = when (avatar) {
         ai.nexola.jarvis.Avatar.FRIDAY -> Avatar.FRIDAY
         ai.nexola.jarvis.Avatar.ULTRON -> Avatar.ULTRON
+        ai.nexola.jarvis.Avatar.NEXULA -> Avatar.NEXULA
         else -> Avatar.JARVIS
     }
 
@@ -1244,7 +1245,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun speakText(text: String) {
+    private fun speakText(text: String, voiceAvatarOverride: ai.nexola.jarvis.Avatar? = null) {
         if (text.isBlank()) {
             finishConversationCycle()
             return
@@ -1263,7 +1264,7 @@ class MainActivity : Activity() {
             else -> localeForText(cleanText)
         }
         val selected = selectedAvatar()
-        val voiceAvatar = voiceAvatarFor(selected)
+        val voiceAvatar = voiceAvatarFor(voiceAvatarOverride ?: selected)
         humanVoice?.localVoice()?.locale = language
         ai.nexola.jarvis.OrbStateHolder.setAvatar(selected)
         voiceView?.setAvatar(selected)
