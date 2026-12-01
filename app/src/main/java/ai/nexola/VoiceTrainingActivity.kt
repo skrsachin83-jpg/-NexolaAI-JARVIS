@@ -290,6 +290,7 @@ class VoiceTrainingActivity : Activity() {
         fresh.put(JSONObject()
             .put("file", file.name)
             .put("phrase", phrase)
+            .put("guidance", guidance)
             .put("sample_rate", RATE)
             .put("channels", 1)
             .put("format", "pcm_s16le_wav")
