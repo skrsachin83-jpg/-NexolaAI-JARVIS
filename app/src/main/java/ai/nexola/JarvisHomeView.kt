@@ -32,6 +32,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
     private val muted = NexulaTheme.TEXT_MUTED
     private val reactor = ai.nexola.jarvis.OrbView(context).apply { maxFps = 30 }
     private lateinit var avatarLabel: TextView
+    private lateinit var systemStatus: TextView
     private val wakeSwitch = Switch(context)
 
     init {
@@ -105,7 +106,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val status = TextView(context).apply {
+        systemStatus = TextView(context).apply {
             text = "●  ASSISTANT CORE READY"
             textSize = 10f
             letterSpacing = 0.08f
@@ -118,7 +119,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
             setTextColor(muted)
             gravity = Gravity.RIGHT
         }
-        statusRow.addView(status, LinearLayout.LayoutParams(0, dp(26), 1f))
+        statusRow.addView(systemStatus, LinearLayout.LayoutParams(0, dp(26), 1f))
         statusRow.addView(type, LinearLayout.LayoutParams(0, dp(26), 1f))
         root.addView(statusRow, match())
     }
@@ -278,6 +279,19 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
             JarvisHUD.State.SPEAKING -> ai.nexola.jarvis.OrbState.SPEAKING
         }
         ai.nexola.jarvis.OrbStateHolder.setState(orbState)
+        if (::systemStatus.isInitialized) {
+            val label = when (state) {
+                JarvisHUD.State.IDLE -> "●  ASSISTANT CORE READY"
+                JarvisHUD.State.LISTENING -> "◉  LISTENING"
+                JarvisHUD.State.THINKING -> "◌  ANALYSING"
+                JarvisHUD.State.SPEAKING -> "◉  SPEAKING"
+            }
+            systemStatus.text = label
+            systemStatus.setTextColor(
+                if (state == JarvisHUD.State.THINKING) NexulaTheme.WARNING else
+                    if (state == JarvisHUD.State.IDLE) NexulaTheme.ONLINE else cyan
+            )
+        }
     }
 
     fun setWakeWordEnabled(enabled: Boolean) {
