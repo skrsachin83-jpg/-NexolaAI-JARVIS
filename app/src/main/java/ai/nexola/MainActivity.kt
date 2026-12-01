@@ -431,8 +431,7 @@ class MainActivity : Activity() {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
             orbOverlay.hide(0)
             showToast("Nexula Wake Word चालू है।")
-            if (!orbOverlay.canShow() && !prefs.getBoolean("ambient_orb_prompted", false)) {
-                prefs.edit().putBoolean("ambient_orb_prompted", true).apply()
+            if (!orbOverlay.canShow() && overlayPromptDue()) {
                 AlertDialog.Builder(this)
                     .setTitle("Background listening")
                     .setMessage("दूसरी apps के ऊपर Arc Reactor दिखाने के लिए Overlay अनुमति दें। Samsung फोन पर Wake Word को screen off होने पर चालू रखने के लिए Battery settings में NexolaAI को Unrestricted भी करें।")
