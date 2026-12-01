@@ -162,7 +162,7 @@ class HumanVoice(
                 if (deleteAfter) file.delete()
                 onSpeakDone?.invoke(avatar)
             }
-            media.setOnErrorListener { failed, _, _ ->
+            media.setOnErrorListener { failed, what, extra ->
                 try { failed.release() } catch (_: Exception) {}
                 if (player === failed) player = null
                 file.delete()
