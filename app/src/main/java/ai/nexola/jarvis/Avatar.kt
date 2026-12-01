@@ -81,7 +81,7 @@ enum class Avatar(
     ),
     ULTRON(
         displayName = "Ultron",
-        baseColor = 0xFF168BFF.toInt(),
+        baseColor = 0xFFFF3B4E.toInt(),
         rotation = 0.10f,
         breathSeconds = 6.0f,
         spiky = true,
