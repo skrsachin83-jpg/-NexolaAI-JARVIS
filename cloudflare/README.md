@@ -71,3 +71,12 @@ Use `cloudflare/nexolaai-worker-v5.5.0.js` as the complete single-file Worker so
 This version preserves the existing routes and provider routing. Its ULTRON neural voice changes from the rougher Algenib profile to Gemini's smoother Algieba voice, with a more natural masculine baritone style, clearer Hindi/English diction, controlled grit, pitch variation and conversational pauses. JARVIS, FRIDAY and NEXULA voice mappings remain unchanged.
 
 After deployment, verify `GET /status` reports version `5.5.0`, then test `POST /tts-human` with `{"avatar":"ultron","text":"ULTRON ऑनलाइन है। बताइए, आज किस समस्या को मात देनी है?"}`. A successful status check confirms deployment/configuration, not the subjective audio quality; listen to the generated audio on the phone.
+
+
+## Deploy the v5.6.0 voice restoration Worker
+
+Use `cloudflare/nexolaai-worker-v5.6.0.js` as the complete single-file Worker source. Replace the existing Worker editor contents and deploy without changing existing bindings or secrets.
+
+This version keeps the ULTRON Algieba voice and restores the classic JARVIS Charon gentleman direction and FRIDAY Kore feminine direction. NEXULA uses its own Sadaltager voice direction and is named only “Nexula” in spoken output. Existing routes, provider routing, CORS, D1 and API fallback logic are preserved.
+
+After deployment, verify `GET /status` reports version `5.6.0`. Then test each persona through `POST /tts-human` and listen on the phone; a configured status alone does not establish voice quality.

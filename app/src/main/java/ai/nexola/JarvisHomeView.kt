@@ -28,7 +28,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
     private val muted = Color.rgb(139, 177, 202)
     private val panelColor = Color.rgb(15, 35, 58)
 
-    private val hud = ai.nexola.jarvis.OrbView(context)
+    private val ambientOrb = ai.nexola.jarvis.OrbView(context).apply { maxFps = 24 }
     private lateinit var avatarLabel: TextView
     private val wakeSwitch = Switch(context)
 
@@ -42,6 +42,15 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         // only while OrbStateHolder is LISTENING / THINKING / SPEAKING.
         addView(
             ai.nexola.jarvis.AmbientHudView(context),
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        // Large, softly glowing Arc Reactor remains in motion behind the Home controls.
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(true)
+        addView(
+            ambientOrb,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -67,6 +76,16 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         buildActions()
         buildWakeWord()
         buildNavigation()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(true)
+    }
+
+    override fun onDetachedFromWindow() {
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(false)
+        super.onDetachedFromWindow()
     }
 
     private fun buildHeader() {
@@ -108,11 +127,6 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         }
 
         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-
-        container.addView(
-            hud,
-            LinearLayout.LayoutParams(dp(300), dp(300))
-        )
 
         avatarLabel = TextView(context).apply {
             text = "JARVIS CORE"

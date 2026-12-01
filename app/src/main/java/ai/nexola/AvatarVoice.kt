@@ -11,7 +11,7 @@ import android.speech.tts.Voice
 import java.util.Locale
 import java.util.UUID
 
-/** Offline fallback voice profiles for the three selectable avatars. */
+/** Offline fallback voice profiles for all selectable spoken personas. */
 enum class Avatar(
     val displayName: String,
     val pitch: Float,
@@ -21,7 +21,8 @@ enum class Avatar(
 ) {
     JARVIS("Jarvis", 0.85f, 0.95f, true, 0),
     FRIDAY("Friday", 1.20f, 1.05f, false, 0),
-    ULTRON("Ultron", 0.76f, 0.90f, true, 0)
+    ULTRON("Ultron", 0.82f, 0.94f, true, 0),
+    NEXULA("Nexula", 0.98f, 1.0f, true, 0)
 }
 
 class AvatarVoice(
@@ -107,6 +108,7 @@ class AvatarVoice(
             Avatar.JARVIS -> "Sir, main Jarvis hoon. Boliye, main kya kar sakta hoon?"
             Avatar.FRIDAY -> "Namaste, main Friday hoon. Aapka kaam shuru karein?"
             Avatar.ULTRON -> "मैं ULTRON हूँ। मेरी आवाज़ ध्यान से सुनिए — अब बताइए, किस चुनौती का विश्लेषण करना है?"
+            Avatar.NEXULA -> "Welcome Sir, Nexula is online."
         }
         speak(line, avatar)
     }
