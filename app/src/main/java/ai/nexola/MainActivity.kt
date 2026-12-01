@@ -969,56 +969,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // SpeechRecognizer may play its own start/stop cue on Samsung/Google recognition
-    // services. Temporarily suppress only UI/system cue streams; never mute media/TTS.
-    private var recognitionToneVolumes: Map<Int, Int> = emptyMap()
-    private var recognitionToneRestore: Runnable? = null
-
-    private fun muteRecognitionStartToneBriefly() {
-        restoreRecognitionToneStreams()
-        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val streams = intArrayOf(
-            AudioManager.STREAM_SYSTEM,
-            AudioManager.STREAM_NOTIFICATION,
-            AudioManager.STREAM_RING
-        )
-        try {
-            recognitionToneVolumes = streams.associateWith { audio.getStreamVolume(it) }
-            streams.forEach { stream ->
-                if ((recognitionToneVolumes[stream] ?: 0) > 0) {
-                    audio.setStreamVolume(stream, 0, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE)
-                }
-            }
-            val restore = Runnable { restoreRecognitionToneStreams() }
-            recognitionToneRestore = restore
-            // Keep the recognizer cue streams muted through the listening session.
-            // Some Samsung/Google providers emit the start tone after onReadyForSpeech.
-            // Restore on final result/error, with a safety timeout for a stalled recognizer.
-            speechHandler.postDelayed(restore, 10000L)
-        } catch (_: Exception) {
-            restoreRecognitionToneStreams()
-        }
-    }
-
-    private fun restoreRecognitionToneStreams() {
-        recognitionToneRestore?.let { speechHandler.removeCallbacks(it) }
-        recognitionToneRestore = null
-        if (recognitionToneVolumes.isEmpty()) return
-        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val saved = recognitionToneVolumes
-        recognitionToneVolumes = emptyMap()
-        saved.forEach { (stream, volume) ->
-            try {
-                audio.setStreamVolume(
-                    stream,
-                    volume.coerceAtMost(audio.getStreamMaxVolume(stream)),
-                    AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE
-                )
-            } catch (_: Exception) {
-                // Restore each stream independently; do not affect media volume.
-            }
-        }
-    }
+    // Speech recognition must never modify Android system volume streams.
 
     private fun startSpeech() {
         // Never run Android SpeechRecognizer over our own TTS audio. This avoids echo,
@@ -1081,7 +1032,7 @@ class MainActivity : Activity() {
                             voiceView?.setVoiceStatus("PROCESSING VOICE")
                         }
                         override fun onError(error: Int) {
-                            restoreRecognitionToneStreams()
+
                             speechRecognizerActive = false
                             ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
                             if (error == SpeechRecognizer.ERROR_NO_MATCH ||
@@ -1094,7 +1045,7 @@ class MainActivity : Activity() {
                             }
                         }
                         override fun onResults(results: Bundle?) {
-                            restoreRecognitionToneStreams()
+
                             speechRecognizerActive = false
                             ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
                             if (bargeInCommandHandled) {
@@ -1159,9 +1110,8 @@ class MainActivity : Activity() {
             }
             speechRecognizer?.cancel()
             speechRecognizerActive = true
-            muteRecognitionStartToneBriefly()
-            // Give Android's audio policy time to apply silent UI streams before Google/Samsung STT starts.
-            speechHandler.postDelayed({ speechRecognizer?.startListening(intent) }, 350L)
+            // Start recognition without changing any Android volume stream.
+            speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             speechRecognizerActive = false
             voiceSession = false
@@ -1617,8 +1567,11 @@ class MainActivity : Activity() {
             "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "AVATAR_SETTINGS" -> showAvatarSettings()
             "SOUND_SETTINGS" -> {
-                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS))
+                } catch (_: Exception) {
+                    showToast("Android Sound Settings उपलब्ध नहीं हैं।")
+                }
             }
 
             "PROVIDER_STATUS" -> {
