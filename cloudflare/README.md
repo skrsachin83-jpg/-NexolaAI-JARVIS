@@ -62,3 +62,12 @@ if (url.pathname === "/document") {
 ```
 
 The route reuses `GEMINI_API_KEY` and `ALLOWED_ORIGINS`; optional model override: `GEMINI_DOCUMENT_MODEL`. Keep the PDF limit at 5 MB in the Android client.
+
+
+## Deploy the v5.5.0 single-file Worker (ULTRON voice refinement)
+
+Use `cloudflare/nexolaai-worker-v5.5.0.js` as the complete single-file Worker source. In the Cloudflare dashboard, open the existing NexolaAI Worker, replace the editor contents with this file, and deploy. Keep the existing bindings and secrets unchanged (`AI`, `DB`, `GEMINI_API_KEY`, and the other already configured provider secrets).
+
+This version preserves the existing routes and provider routing. Its ULTRON neural voice changes from the rougher Algenib profile to Gemini's smoother Algieba voice, with a more natural masculine baritone style, clearer Hindi/English diction, controlled grit, pitch variation and conversational pauses. JARVIS, FRIDAY and NEXULA voice mappings remain unchanged.
+
+After deployment, verify `GET /status` reports version `5.5.0`, then test `POST /tts-human` with `{"avatar":"ultron","text":"ULTRON ऑनलाइन है। बताइए, आज किस समस्या को मात देनी है?"}`. A successful status check confirms deployment/configuration, not the subjective audio quality; listen to the generated audio on the phone.
