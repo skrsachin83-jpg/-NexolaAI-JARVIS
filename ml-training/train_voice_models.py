@@ -6,7 +6,7 @@ The exported ONNX input is float32 [1, 40, 101], output is one logit,
 matching OnnxWakeScorer.kt.
 """
 from __future__ import annotations
-import argparse, json, math, random, zipfile
+import argparse, json, math, random, zipfile, shutil
 from pathlib import Path
 import numpy as np
 import soundfile as sf
@@ -156,6 +156,8 @@ def main():
     ap.add_argument("--dataset",required=True,help="Voice Training Studio ZIP or extracted folder")
     ap.add_argument("--out",default="trained_models")
     ap.add_argument("--epochs",type=int,default=35)
+    ap.add_argument("--install-assets",action="store_true",
+                    help="Explicitly copy trained ONNX/JSON files into app/src/main/assets (overwrites matching model assets)")
     args=ap.parse_args()
     work=Path(args.dataset)
     if work.is_file():
@@ -183,6 +185,12 @@ def main():
         "threshold":0.70,"sample_rate":SR,"n_mels":N_MELS,"n_fft":N_FFT,
         "hop_length":HOP,"win_length":WIN,"model":"owner.onnx",
         "warning":"Not suitable as sole authentication for financial, account, or other high-risk actions."},indent=2))
+    if args.install_assets:
+        assets=Path("app/src/main/assets")
+        assets.mkdir(parents=True,exist_ok=True)
+        for name in ("wake.onnx","owner.onnx","wake.json","owner.json"):
+            shutil.copy2(out/name,assets/name)
+        print("Trained models copied to app/src/main/assets. Review and test before release.")
     print(json.dumps(report,indent=2))
     print(f"Models written to {out.resolve()}")
 if __name__=="__main__": main()
