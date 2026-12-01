@@ -1198,15 +1198,18 @@ class MainActivity : Activity() {
                     speechRecognizerActive = false
                 }
                 homeView?.setHudState(JarvisHUD.State.IDLE)
-                orbOverlay.hide(350)
 
                 if (listenAfterSpeech) {
                     listenAfterSpeech = false
                     if (wakeConversation || voiceSession) {
                         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
                     }
+                    if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
                     startSpeech()
                 } else {
+                    ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+                    ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+                    orbOverlay.hide(350)
                     finishConversationCycle()
                 }
             }
