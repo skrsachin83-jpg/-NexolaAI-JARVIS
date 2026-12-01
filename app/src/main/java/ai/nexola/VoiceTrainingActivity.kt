@@ -37,16 +37,16 @@ class VoiceTrainingActivity : Activity() {
         private const val RATE = 16000
         private val wakePrompts = List(20) { "Nexula" }
         private val negativePrompts = listOf(
-            "Hello, how are you today?", "Please open the settings for me.",
-            "The weather is pleasant this morning.", "I would like to listen to music.",
-            "Turn on the light in the room.", "What time is it right now?",
-            "I am testing the microphone quality.", "Please read this message aloud.",
-            "The phone is lying on the table.", "I will call you again later.",
-            "Can you help me with this task?", "Today is a very busy day.",
-            "Open the camera and take a picture.", "I am speaking in a normal voice.",
-            "Please tell me the latest news.", "The battery is almost fully charged.",
-            "This is a sample of everyday speech.", "Let us start the next activity.",
-            "I am recording background speech now.", "This is the final negative sample."
+            "नमस्ते, आज आप कैसे हैं?", "कृपया मेरे लिए सेटिंग्स खोल दीजिए।",
+            "आज सुबह मौसम बहुत अच्छा है।", "मुझे संगीत सुनना पसंद है।",
+            "कमरे की लाइट चालू कर दीजिए।", "अभी कितने बजे हैं?",
+            "मैं माइक्रोफोन की आवाज़ जाँच रहा हूँ।", "कृपया यह संदेश पढ़कर सुनाइए।",
+            "फोन मेज़ के ऊपर रखा हुआ है।", "मैं आपको थोड़ी देर में फिर कॉल करूँगा।",
+            "क्या आप इस काम में मेरी मदद कर सकते हैं?", "आज मेरा दिन बहुत व्यस्त है।",
+            "कैमरा खोलकर एक तस्वीर खींचिए।", "मैं सामान्य आवाज़ में बात कर रहा हूँ।",
+            "मुझे ताज़ा खबरें बताइए।", "फोन की बैटरी लगभग पूरी चार्ज है।",
+            "यह रोज़मर्रा की बातचीत का नमूना है।", "अब हम अगला काम शुरू करेंगे।",
+            "मैं अभी सामान्य बातचीत रिकॉर्ड कर रहा हूँ।", "यह आख़िरी non-wake sample है।"
         )
         private val ownerPrompts = listOf(
             "नमस्ते, मैं अपनी आवाज़ Nexula में दर्ज कर रहा हूँ।",
@@ -171,7 +171,7 @@ class VoiceTrainingActivity : Activity() {
         }
         body.addView(prompt)
         body.addView(gap(8))
-        body.addView(label("Wake: say only “Nexula”. Non-wake: read the displayed sentence without saying Nexula. Owner: record your own voice. Other speaker: ask a different adult to record these samples. Keep a short pause before and after; do not shout.", 12f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(label("Wake: say only “Nexula” in all 20 samples; vary your natural pitch and phone distance slightly. Non-wake: read the displayed Hindi sentence without saying Nexula. Owner: record your own voice. Other speaker: ask a different adult to record these samples. Keep a short pause before and after; do not shout.", 12f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(12))
         record = button("●  RECORD SAMPLE")
         record.setOnClickListener { recordSample() }
