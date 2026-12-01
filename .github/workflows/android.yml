@@ -31,6 +31,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Syntax-check voice model training pipeline
+        run: python -m py_compile ml-training/train_voice_models.py
+
       - name: Verify wake-word model assets
         run: test -s app/src/main/assets/wake.json && test -s app/src/main/assets/wake.onnx
 
