@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     private var moreView: JarvisMoreView? = null
 
     private var temporaryAvatar: ai.nexola.jarvis.Avatar? = null
+    private var avatarResetTask: Runnable? = null
     private var humanVoice: HumanVoice? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var speechRecognizerActive = false
@@ -539,6 +540,8 @@ class MainActivity : Activity() {
         if (allowLocalCommands) {
             when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message)) {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
+                    avatarResetTask?.let(speechHandler::removeCallbacks)
+                    avatarResetTask = null
                     temporaryAvatar = intent.avatar
                     ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar, visualActive = true)
                     homeView?.setAvatar(intent.avatar)
@@ -667,7 +670,7 @@ class MainActivity : Activity() {
     }
 
     private fun finishConversationCycle() {
-        restoreDefaultAvatarAfterTask()
+        if (!voiceSession) scheduleDefaultAvatarRestore()
         val endingWakeCycle = wakeConversation || resumeWakeAfterSpeech
         if (endingWakeCycle) {
             ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
@@ -681,7 +684,7 @@ class MainActivity : Activity() {
             WakeWordService.resume(this)
         } else if (endingWakeCycle) {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-            orbOverlay.hide(500)
+            orbOverlay.hide(2000)
         }
 
         if (voiceSession) {
@@ -700,7 +703,18 @@ class MainActivity : Activity() {
         return try { ai.nexola.jarvis.Avatar.valueOf(saved) } catch (_: Exception) { ai.nexola.jarvis.Avatar.JARVIS }
     }
 
-    /** Spoken avatar selection is task-scoped; restore the user's default persona afterwards. */
+    /** Keep the called character visible during the two-second exit fade, then restore the default. */
+    private fun scheduleDefaultAvatarRestore() {
+        avatarResetTask?.let(speechHandler::removeCallbacks)
+        if (temporaryAvatar == null) return
+        val task = Runnable {
+            avatarResetTask = null
+            restoreDefaultAvatarAfterTask()
+        }
+        avatarResetTask = task
+        speechHandler.postDelayed(task, 2000)
+    }
+
     private fun restoreDefaultAvatarAfterTask() {
         if (temporaryAvatar == null) return
         temporaryAvatar = null
@@ -1239,7 +1253,7 @@ class MainActivity : Activity() {
                 } else {
                     ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
                     ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-                    orbOverlay.hide(350)
+                    orbOverlay.hide(2000)
                     finishConversationCycle()
                 }
             }
