@@ -154,11 +154,11 @@ class VoiceTrainingActivity : Activity() {
         negativeMode.setOnClickListener { switchMode(Mode.NEGATIVE) }
         body.addView(negativeMode)
         body.addView(gap(8))
-        val ownerMode = button("OWNER VOICE • 8 SAMPLES")
+        val ownerMode = button("OWNER VOICE • 20 SAMPLES")
         ownerMode.setOnClickListener { switchMode(Mode.OWNER) }
         body.addView(ownerMode)
         body.addView(gap(8))
-        val otherMode = button("OTHER SPEAKER • 8 SAMPLES")
+        val otherMode = button("OTHER SPEAKER • 20 SAMPLES")
         otherMode.setOnClickListener { switchMode(Mode.OTHER) }
         body.addView(otherMode)
         body.addView(gap(18))
