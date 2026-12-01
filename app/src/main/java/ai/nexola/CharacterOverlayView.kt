@@ -17,6 +17,7 @@ import android.os.Looper
 class CharacterOverlayView(context: Context) : LinearLayout(context) {
     private val orb = OrbView(context)
     private val nameLabel = TextView(context)
+    private val stateLabel = TextView(context)
     private val handler = Handler(Looper.getMainLooper())
     private var hideRunnable: Runnable? = null
 
@@ -44,6 +45,16 @@ class CharacterOverlayView(context: Context) : LinearLayout(context) {
             setPadding(0, dp(2), 0, 0)
         }
         addView(nameLabel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        stateLabel.apply {
+            text = "LISTENING · सुन रहा हूँ"
+            textSize = 9f
+            letterSpacing = 0.08f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(160, 205, 225))
+            setPadding(0, dp(5), 0, 0)
+        }
+        addView(stateLabel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     fun showCharacter(name: String, state: OrbView.OrbState) {
@@ -51,6 +62,11 @@ class CharacterOverlayView(context: Context) : LinearLayout(context) {
         hideRunnable = null
         nameLabel.text = name.uppercase()
         orb.setState(state)
+        stateLabel.text = when (state) {
+            OrbView.OrbState.LISTENING -> "LISTENING · सुन रहा हूँ"
+            OrbView.OrbState.THINKING -> "THINKING · सोच रहा हूँ"
+            OrbView.OrbState.SPEAKING -> "SPEAKING · जवाब दे रहा हूँ"
+        }
         if (visibility != View.VISIBLE) {
             alpha = 0f
             visibility = View.VISIBLE
