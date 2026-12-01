@@ -12,8 +12,8 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Requests natural Gemini speech from the Cloudflare Worker, then falls back
- * automatically to the installed offline Android TTS voice.
+ * Requests the selected avatar audio from the Cloudflare Worker. Strict Voice Lock:
+ * this class never initializes or calls Android device TTS as a fallback.
  */
 class HumanVoice(
     context: Context,
@@ -23,7 +23,6 @@ class HumanVoice(
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val warmIo = Executors.newSingleThreadExecutor()
-    private val local = AvatarVoice(appCtx)
     private var player: MediaPlayer? = null
     @Volatile private var requestId = 0
     @Volatile private var lastFailure = "TTS request failed without a provider response."
@@ -31,11 +30,6 @@ class HumanVoice(
     var onSpeakStart: ((Avatar) -> Unit)? = null
     var onSpeakDone: ((Avatar) -> Unit)? = null
     var onSpeakError: ((Avatar, String) -> Unit)? = null
-
-    init {
-        local.onSpeakStart = { onSpeakStart?.invoke(it) }
-        local.onSpeakDone = { onSpeakDone?.invoke(it) }
-    }
 
     /**
      * Strict voice lock: every spoken line must come from the Worker profile
@@ -87,17 +81,13 @@ class HumanVoice(
             try { it.release() } catch (_: Exception) {}
         }
         player = null
-        local.stop()
     }
 
     fun shutdown() {
         stop()
-        local.shutdown()
         io.shutdown()
         warmIo.shutdown()
     }
-
-    fun localVoice(): AvatarVoice = local
 
     private fun fetchWav(text: String, avatar: Avatar, dest: File? = null): File? {
         var connection: HttpURLConnection? = null
@@ -151,10 +141,11 @@ class HumanVoice(
             player = media
             media.setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
+            media.setVolume(1f, 1f)
             media.setDataSource(file.absolutePath)
             media.setOnPreparedListener {
                 if (player !== it) {
@@ -175,7 +166,7 @@ class HumanVoice(
                 try { failed.release() } catch (_: Exception) {}
                 if (player === failed) player = null
                 file.delete()
-                onSpeakError?.invoke(avatar, "Locked voice playback failed.")
+                onSpeakError?.invoke(avatar, "Locked avatar audio playback failed (MediaPlayer what=$what extra=$extra).")
                 true
             }
             media.prepareAsync()
