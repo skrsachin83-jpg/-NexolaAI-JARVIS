@@ -1380,6 +1380,7 @@ class MainActivity : Activity() {
         val selected = voiceAvatarOverride ?: selectedAvatar()
         val voiceAvatar = voiceAvatarFor(selected)
         humanVoice?.localVoice()?.locale = language
+        homeView?.setAvatar(selected)
         voiceView?.setAvatar(selected)
         // Explicitly activate this exact persona portrait for the current utterance.
         ai.nexola.jarvis.OrbStateHolder.setAvatar(selected, visualActive = true)
