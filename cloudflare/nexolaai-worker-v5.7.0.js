@@ -626,43 +626,12 @@ async function handleTtsHuman(request, env, cors) {
   }
 }
 
-/* ---- Gemini speech-to-text fallback for /stt ---- */
-async function geminiTranscribe(env, mime, b64) {
-  if (!env.GEMINI_API_KEY) return { ok: false, error: "GEMINI_API_KEY is not configured" };
-  const model = String(env.GEMINI_STT_MODEL || env.GEMINI_VISION_MODEL || "gemini-flash-latest");
-  try {
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
-      encodeURIComponent(model) + ":generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [
-          { text: "Transcribe this audio exactly as spoken. The speaker uses Hindi, English or Hinglish: write Hindi in Devanagari and English words in Latin letters. Return ONLY the transcript, nothing else. If there is no clear human speech, return exactly: NO_SPEECH" },
-          { inlineData: { mimeType: mime, data: b64 } }
-        ] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 400 }
-      }),
-      signal: AbortSignal.timeout(25000)
-    });
-    if (!r.ok) {
-      const err = await apiError("Gemini-STT(" + model + ")", r);
-      return { ok: false, error: err.message };
-    }
-    const d = await r.json();
-    const parts = d.candidates?.[0]?.content?.parts || [];
-    let text = parts.map(p => p.text || "").join("").trim();
-    if (/^NO_SPEECH\\b/i.test(text)) text = "";
-    return { ok: true, text, model };
-  } catch (e) {
-    return { ok: false, error: "Gemini-STT " + scrub(e?.message) };
-  }
-}
-
 /* ---------------- POST /stt ---------------- */
 async function handleSTT(request, env, cors) {
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const body = parsed.body || {};
+  if (!env.DEEPGRAM_API_KEY) return json({ error: "DEEPGRAM_API_KEY is not configured" }, 503, cors);
   const mime = String(body.mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
   if (!/^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|flac)$/.test(mime)) {
     return json({ error: "Unsupported audio format" }, 415, cors);
@@ -677,12 +646,6 @@ async function handleSTT(request, env, cors) {
     bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   } catch { return json({ error: "Audio decode failed" }, 400, cors); }
-
-  if (!env.DEEPGRAM_API_KEY) {
-    const viaGemini = await geminiTranscribe(env, mime, b64);
-    if (viaGemini.ok) return json({ text: viaGemini.text, model: viaGemini.model }, 200, cors);
-    return json({ error: "आवाज़ पहचान नहीं चली। [" + viaGemini.error + "]" }, 502, cors);
-  }
 
   const language = String(env.DEEPGRAM_LANG || "multi").replace(/[^\w-]/g, "").slice(0, 12) || "multi";
   const models = [env.DEEPGRAM_MODEL, "nova-3", "nova-2"].filter((m, i, a) => m && a.indexOf(m) === i);
@@ -708,9 +671,6 @@ async function handleSTT(request, env, cors) {
     } catch (e) { errors.push("Deepgram(" + model + ") " + scrub(e?.message)); }
   }
   console.error("stt failed:", errors.join(" ; "));
-  const fallback = await geminiTranscribe(env, mime, b64);
-  if (fallback.ok) return json({ text: fallback.text, model: fallback.model }, 200, cors);
-  errors.push(fallback.error);
   return json({ error: "आवाज़ पहचान (Deepgram) नहीं चली।" +
     (env.HIDE_ERRORS === "1" ? "" : " [" + errors.join(" ; ").slice(0, 600) + "]") }, 502, cors);
 }
