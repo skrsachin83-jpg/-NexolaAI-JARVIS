@@ -912,8 +912,10 @@ class MainActivity : Activity() {
             }
             val restore = Runnable { restoreRecognitionToneStreams() }
             recognitionToneRestore = restore
-            // Fallback restore if the recognition provider never calls onReadyForSpeech.
-            speechHandler.postDelayed(restore, 1600L)
+            // Keep the recognizer cue streams muted through the listening session.
+            // Some Samsung/Google providers emit the start tone after onReadyForSpeech.
+            // Restore on final result/error, with a safety timeout for a stalled recognizer.
+            speechHandler.postDelayed(restore, 10000L)
         } catch (_: Exception) {
             restoreRecognitionToneStreams()
         }
@@ -983,7 +985,6 @@ class MainActivity : Activity() {
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                     setRecognitionListener(object : RecognitionListener {
                         override fun onReadyForSpeech(params: Bundle?) {
-                            restoreRecognitionToneStreams()
                             speechRecognizerActive = true
                             voiceView?.setVoiceStatus(if (ttsSpeaking) "SPEAKING — COMMAND LISTENING" else "LISTENING")
                             if (!ttsSpeaking && (wakeConversation || voiceSession)) {
