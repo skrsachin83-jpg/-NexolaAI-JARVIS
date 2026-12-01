@@ -14,22 +14,15 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.TextView
 
 /** Full-screen lock-screen HUD; no branding or controls, only the active avatar name. */
 class VoiceLockActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
-    private var label: TextView? = null
 
     private val check = object : Runnable {
         override fun run() {
             val s = OrbStateHolder.snap
-            label?.apply {
-                text = s.avatar.displayName.uppercase()
-                setTextColor(s.avatar.baseColor)
-                setShadowLayer(18f, 0f, 0f, s.avatar.baseColor)
-            }
-            if (s.state == OrbState.IDLE && System.currentTimeMillis() - s.idleSince > 1200) {
+            if (s.state == OrbState.IDLE && System.currentTimeMillis() - s.idleSince > 2000) {
                 finish()
             } else {
                 main.postDelayed(this, 250)
@@ -55,22 +48,7 @@ class VoiceLockActivity : Activity() {
         val side = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.84f).toInt()
         root.addView(OrbView(this).apply { animationSpeed = 1.15f; maxFps = 30 },
             FrameLayout.LayoutParams(side, side, Gravity.CENTER))
-        label = TextView(this).apply {
-            text = OrbStateHolder.snap.avatar.displayName.uppercase()
-            textSize = 17f
-            letterSpacing = 0.22f
-            gravity = Gravity.CENTER
-            setTextColor(OrbStateHolder.snap.avatar.baseColor)
-            setShadowLayer(18f, 0f, 0f, OrbStateHolder.snap.avatar.baseColor)
-            setPadding(0, 0, 0, (resources.displayMetrics.heightPixels * 0.12f).toInt())
-        }
-        root.addView(label, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ).apply {
-            bottomMargin = (resources.displayMetrics.heightPixels * 0.11f).toInt()
-        })
+
         setContentView(root)
         main.post(check)
     }
