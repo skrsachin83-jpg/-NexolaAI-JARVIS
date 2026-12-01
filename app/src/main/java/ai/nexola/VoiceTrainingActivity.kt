@@ -113,7 +113,7 @@ class VoiceTrainingActivity : Activity() {
         prompt = label("", 22f, NexulaTheme.TEXT_PRIMARY, true).apply {
             gravity = android.view.Gravity.CENTER
             setPadding(dp(12), dp(26), dp(12), dp(26))
-            background = NexulaTheme.panelBackground(true)
+            background = NexulaTheme.panelBackground(this, true)
         }
         body.addView(prompt)
         body.addView(gap(8))
@@ -136,7 +136,7 @@ class VoiceTrainingActivity : Activity() {
             12f, NexulaTheme.WARNING
         )
         warning.setPadding(dp(12), dp(14), dp(12), dp(14))
-        warning.background = NexulaTheme.panelBackground(false)
+        warning.background = NexulaTheme.panelBackground(this, false)
         body.addView(warning)
         body.addView(gap(8))
         body.addView(label("Privacy: recordings stay in Nexula's private app storage. They are not uploaded to the Worker or any server.", 11f, NexulaTheme.TEXT_SECONDARY))
@@ -297,7 +297,7 @@ class VoiceTrainingActivity : Activity() {
     private fun button(value: String) = Button(this).apply {
         text = value; isAllCaps = false; textSize = 14f
         setTextColor(NexulaTheme.TEXT_PRIMARY)
-        background = NexulaTheme.actionButtonBackground()
+        background = NexulaTheme.actionButtonBackground(this)
         minHeight = dp(52)
     }
 
