@@ -213,6 +213,7 @@ class VoiceTrainingActivity : Activity() {
         record.isEnabled = false
         val target = sampleFile()
         val phrase = prompts[index]
+        val guidance = if (mode == Mode.WAKE) wakeGuidance[index] else "Owner voice sample"
         val duration = if (mode == Mode.WAKE) 2500 else 4500
         thread(name = "nexula-voice-training") {
             val error = try {
