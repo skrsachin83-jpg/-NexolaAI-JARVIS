@@ -1609,6 +1609,7 @@ class MainActivity : Activity() {
             }
 
             "VOICE_SETTINGS" -> showVoiceSettings()
+            "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "AVATAR_SETTINGS" -> showAvatarSettings()
             "SOUND_SETTINGS" -> {
                 val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
