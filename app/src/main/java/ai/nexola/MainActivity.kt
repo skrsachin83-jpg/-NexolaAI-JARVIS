@@ -151,6 +151,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Strict zero-haptics policy: disable haptic feedback for the app window.
+        window.decorView.isHapticFeedbackEnabled = false
+
         smartCore = SmartCore(this)
         phoneControl = PhoneControl(this)
         appDiscovery = AppDiscovery(this)
@@ -217,6 +220,7 @@ class MainActivity : Activity() {
     private fun buildInterface() {
         root = FrameLayout(this).apply {
             setBackgroundColor(NexulaTheme.BACKGROUND)
+            isHapticFeedbackEnabled = false
         }
 
         setContentView(root)
