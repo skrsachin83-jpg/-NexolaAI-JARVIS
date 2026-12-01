@@ -1700,6 +1700,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "WAKE_WORD" -> showScreen("HOME")
             "BACKGROUND_RELIABILITY" -> showBackgroundReliabilitySettings()
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
+            "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "VOICE_SETTINGS" -> showVoiceSettings()
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }
