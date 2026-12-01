@@ -13,70 +13,94 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 
 /**
- * Large cinematic Arc Reactor shown only while the assistant is actively responding in the background.
- * The translucent window is non-focusable and non-touchable, so every tap and swipe
- * is passed to the app underneath.
+ * Full-display cinematic HUD. All overlay windows are non-focusable and non-touchable:
+ * taps, swipes and gestures continue to the app underneath.
  */
 class OrbOverlay(private val ctx: Context) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
     private var root: FrameLayout? = null
     private var hideTask: Runnable? = null
+    private var monitor: Runnable? = null
 
     fun canShow(): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
 
-    /** Full-bright reactor; the overlay never captures touches or keyboard focus. */
     fun showAmbient() {
         main.post {
-            hideTask?.let { main.removeCallbacks(it) }
+            hideTask?.let(main::removeCallbacks)
             hideTask = null
-            if (root != null || !canShow()) return@post
+            if (!canShow()) return@post
+            if (root != null) {
+                monitorState()
+                return@post
+            }
 
             val density = ctx.resources.displayMetrics.density
-            val side = (300f * density).toInt()
+            val side = (minOf(ctx.resources.displayMetrics.widthPixels,
+                ctx.resources.displayMetrics.heightPixels) / density * 0.84f * density).toInt()
             val frame = FrameLayout(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                isClickable = false
+                isFocusable = false
             }
-            val orb = OrbView(ctx).apply {
+            frame.addView(AmbientHudView(ctx), FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            frame.addView(OrbView(ctx).apply {
                 alpha = 1f
                 maxFps = 30
                 animationSpeed = 1.15f
-            }
-            frame.addView(orb, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
+            }, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
 
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else WindowManager.LayoutParams.TYPE_PHONE
+                else WindowManager.LayoutParams.TYPE_PHONE
             val lp = WindowManager.LayoutParams(
-                side, side, type,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.CENTER
-                x = 0
-                y = 0
-            }
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+
             try {
                 wm.addView(frame, lp)
                 root = frame
                 frame.alpha = 0f
-                frame.animate().alpha(1f).setDuration(420).start()
+                frame.animate().alpha(1f).setDuration(360).start()
+                monitorState()
             } catch (_: Exception) {
                 root = null
             }
         }
     }
 
+    private fun monitorState() {
+        monitor?.let(main::removeCallbacks)
+        val task = object : Runnable {
+            override fun run() {
+                val v = root ?: return
+                if (OrbStateHolder.snap.state == OrbState.IDLE) {
+                    hide(2000)
+                } else {
+                    main.postDelayed(this, 180)
+                }
+            }
+        }
+        monitor = task
+        main.postDelayed(task, 180)
+    }
+
     fun show() = showAmbient()
 
     fun hide(delayMs: Long = 0L) {
         main.post {
-            hideTask?.let { main.removeCallbacks(it) }
+            hideTask?.let(main::removeCallbacks)
+            monitor?.let(main::removeCallbacks)
             val task = Runnable {
                 val v = root ?: return@Runnable
-                v.animate().alpha(0f).setDuration(260).withEndAction {
+                v.animate().alpha(0f).setDuration(320).withEndAction {
                     try { wm.removeView(v) } catch (_: Exception) {}
                     if (root === v) root = null
                 }.start()

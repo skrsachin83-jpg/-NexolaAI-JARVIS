@@ -8,11 +8,12 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 
-class JarvisHomeView(context: Context) : ScrollView(context) {
+class JarvisHomeView(context: Context) : FrameLayout(context) {
 
     interface Listener {
         fun onAction(action: String)
@@ -33,12 +34,33 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
 
     init {
         setBackgroundColor(Color.rgb(5, 15, 30))
-        isFillViewport = true
-        overScrollMode = View.OVER_SCROLL_NEVER
 
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(20), dp(28), dp(20), dp(24))
-        addView(root)
+
+        // Full-screen ambient energy stays behind the existing Home UI and is visible
+        // only while OrbStateHolder is LISTENING / THINKING / SPEAKING.
+        addView(
+            ai.nexola.jarvis.AmbientHudView(context),
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(root)
+        }
+        addView(
+            scroll,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
 
         buildHeader()
         buildReactor()
