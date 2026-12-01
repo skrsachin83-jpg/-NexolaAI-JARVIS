@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private var ttsSpeaking = false
     private var bargeInCommandHandled = false
     private val speechHandler = Handler(Looper.getMainLooper())
+    private var characterExitTask: Runnable? = null
     @Volatile private var isSending = false
     private var wakeEnabled = false
     private var voiceSession = false
@@ -1298,6 +1299,7 @@ class MainActivity : Activity() {
     private fun configureHumanVoice() {
         humanVoice = HumanVoice(this, api).apply {
             onSpeakStart = { voiceAvatar ->
+                cancelCharacterExit()
                 ttsSpeaking = true
                 ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
                 homeView?.setHudState(JarvisHUD.State.SPEAKING)
@@ -1348,14 +1350,25 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun cancelCharacterExit() {
+        characterExitTask?.let { speechHandler.removeCallbacks(it) }
+        characterExitTask = null
+    }
+
     private fun scheduleCharacterExit() {
-        speechHandler.postDelayed({
-            val current = ai.nexola.jarvis.OrbStateHolder.snap
-            // Do not let an old exit timer hide a newer character that has started speaking.
-            if (current.state != ai.nexola.jarvis.OrbState.SPEAKING) {
-                ai.nexola.jarvis.OrbStateHolder.setAvatar(current.avatar, visualActive = false)
+        cancelCharacterExit()
+        val task = object : Runnable {
+            override fun run() {
+                val current = ai.nexola.jarvis.OrbStateHolder.snap
+                // A newer speaking event cancels this timer before the old character can disappear.
+                if (current.state != ai.nexola.jarvis.OrbState.SPEAKING) {
+                    ai.nexola.jarvis.OrbStateHolder.setAvatar(current.avatar, visualActive = false)
+                }
+                characterExitTask = null
             }
-        }, 1200)
+        }
+        characterExitTask = task
+        speechHandler.postDelayed(task, 1200)
     }
 
     private fun speakText(text: String, voiceAvatarOverride: ai.nexola.jarvis.Avatar? = null, quick: Boolean = false) {
@@ -1376,6 +1389,7 @@ class MainActivity : Activity() {
             "EN" -> Locale.US
             else -> localeForText(cleanText)
         }
+        cancelCharacterExit()
         // The visible persona and its locked voice must always use the same avatar selection.
         val selected = voiceAvatarOverride ?: selectedAvatar()
         val voiceAvatar = voiceAvatarFor(selected)
