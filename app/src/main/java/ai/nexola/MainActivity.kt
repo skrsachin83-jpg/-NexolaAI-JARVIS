@@ -19,6 +19,7 @@ import android.os.Looper
 import android.provider.AlarmClock
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Button
@@ -72,6 +73,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var appDiscovery: AppDiscovery
     private lateinit var deviceActions: NexulaDeviceActions
     private lateinit var root: FrameLayout
+    private lateinit var characterOverlay: CharacterOverlayView
+    private var activeCharacter = "NEXULA"
+    private var characterHideRunnable: Runnable? = null
 
     private var homeView: JarvisHomeView? = null
     private var chatView: JarvisChatView? = null
@@ -142,6 +146,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
 
         wakeEnabled = prefs.getBoolean("wake_enabled", false)
+        activeCharacter = prefs.getString("active_character", "NEXULA") ?: "NEXULA"
 
         buildInterface()
         registerWakeReceiver()
@@ -169,6 +174,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         setContentView(root)
+        characterOverlay = CharacterOverlayView(this)
 
         homeView = JarvisHomeView(this).apply {
             listener = object : JarvisHomeView.Listener {
@@ -266,6 +272,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        homeView?.setEmbeddedOrbVisible(false)
+        chatView?.setEmbeddedOrbVisible(false)
+        voiceView?.setEmbeddedOrbVisible(false)
+
         moreView = JarvisMoreView(this).apply {
             listener = object : JarvisMoreView.Listener {
                 override fun onOptionSelected(option: String) {
@@ -300,6 +310,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     FrameLayout.LayoutParams.MATCH_PARENT
                 )
             )
+            attachCharacterOverlay()
             return
         }
 
@@ -397,6 +408,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
+        attachCharacterOverlay()
+    }
+
+    private fun attachCharacterOverlay() {
+        if (!::characterOverlay.isInitialized) return
+        (characterOverlay.parent as? ViewGroup)?.removeView(characterOverlay)
+        root.addView(
+            characterOverlay,
+            FrameLayout.LayoutParams(
+                NexulaTheme.dp(this, 176f),
+                NexulaTheme.dp(this, 196f),
+                android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+            ).apply {
+                topMargin = NexulaTheme.dp(this@MainActivity, 76f)
+            }
+        )
     }
 
     private fun createGlobalNavigation(active: String): LinearLayout {
@@ -462,6 +489,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val ready = state == JarvisHUD.State.IDLE &&
             !(wakeEnabled && WakeWordService.state == WakeWordService.STATE_LISTENING)
         chatView?.setOrbState(orbState, ready)
+
+        if (!::characterOverlay.isInitialized) return
+        val activeInteraction = voiceSession || wakeConversation || isSending || speechRecognizer != null ||
+            state == JarvisHUD.State.THINKING || state == JarvisHUD.State.SPEAKING
+        if (state == JarvisHUD.State.IDLE || (state == JarvisHUD.State.LISTENING && !activeInteraction)) {
+            characterHideRunnable?.let { speechHandler.removeCallbacks(it) }
+            val delay = if (state == JarvisHUD.State.IDLE) 1500L else 0L
+            val hide = Runnable { characterOverlay.hideNow() }
+            characterHideRunnable = hide
+            speechHandler.postDelayed(hide, delay)
+        } else {
+            characterHideRunnable?.let { speechHandler.removeCallbacks(it) }
+            characterHideRunnable = null
+            characterOverlay.showCharacter(activeCharacter, orbState)
+        }
     }
 
     // WAKE WORD
@@ -602,12 +644,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // CHAT
 
     private fun sendMessage(raw: String, allowLocalCommands: Boolean = true) {
-        val message = raw.trim()
+        val originalMessage = raw.trim()
+        if (originalMessage.isEmpty() || isSending) return
 
-        if (message.isEmpty() || isSending) return
+        val invocation = resolveCharacterInvocation(originalMessage)
+        val message = if (invocation != null) {
+            activeCharacter = invocation.first
+            prefs.edit().putString("active_character", activeCharacter).apply()
+            invocation.second
+        } else originalMessage
 
-        chatView?.addMessage("You", message, true)
-        voiceView?.addTranscript("Sir", message, true)
+        chatView?.addMessage("You", originalMessage, true)
+        voiceView?.addTranscript("Sir", originalMessage, true)
+
+        if (invocation != null && message.isBlank()) {
+            finishLocalReply(originalMessage, "$activeCharacter online, Sir. मैं सुन रहा हूँ।")
+            return
+        }
 
         if (allowLocalCommands) {
             val imagePrompt = extractVoiceImagePrompt(message)
@@ -679,8 +732,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     smartCore.saveTurn(message, answer)
                 }
 
-                chatView?.addMessage("Nexula", answer, false)
-                voiceView?.addTranscript("Nexula", answer, false)
+                chatView?.addMessage(activeCharacter, answer, false)
+                voiceView?.addTranscript(activeCharacter, answer, false)
 
                 if (success) {
                     speakText(answer)
@@ -832,8 +885,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun finishLocalReply(message: String, reply: String) {
         smartCore.saveTurn(message, reply)
 
-        chatView?.addMessage("Nexula", reply, false)
-        voiceView?.addTranscript("Nexula", reply, false)
+        chatView?.addMessage(activeCharacter, reply, false)
+        voiceView?.addTranscript(activeCharacter, reply, false)
 
         speakText(reply)
     }
@@ -853,30 +906,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // CLOUD WORKER
 
     private fun getPersonalityInstruction(): String {
+        val characterStyle = when (activeCharacter) {
+            "ULTRON" -> "Use a cool, highly analytical, concise fictional AI persona with controlled intensity; remain respectful and helpful."
+            "FRIDAY" -> "Use a polished, calm, warm and efficient fictional assistant persona; be observant and reassuring."
+            "JARVIS" -> "Use a composed, articulate, lightly witty butler-like AI persona; keep humour subtle and professional."
+            else -> "Use Nexula's intelligent, calm, professional and naturally conversational JARVIS-style personality."
+        }
         return """
-            You are Nexula, Sir's personal AI assistant.
-
+            You are $activeCharacter, Sir's selected fictional AI assistant persona inside the Nexula app.
+            $characterStyle
             LANGUAGE:
             - Respond in the language used by the user.
             - Understand Hindi, English, Hinglish and other languages.
-            - Use natural, easy-to-understand language.\n            - In voice replies, use a calm, measured, confident cadence. Avoid robotic filler, sound-effect words, and repeated greetings.\n            - Use short acknowledgements such as “जी Sir, सुन रहा हूँ” when beginning a live conversation; then listen without unnecessary commentary.
-            - Address the user respectfully as Sir.
-
+            - Use natural, easy-to-understand language.
+            - In voice replies, use a calm, measured, confident cadence. Avoid robotic filler, sound-effect words, and repeated greetings.
+            - Address the user respectfully as Sir, without repeating Sir in every sentence.
             PERSONALITY:
-            JARVIS-style: intelligent, professional, confident, warm and naturally conversational. Avoid robotic menu-like replies.
-            - Use concise natural acknowledgements such as “जी Sir” only when appropriate; do not repeat “Sir” in every sentence.
-            - After answering, smoothly invite the next request only when it feels natural. Do not repeatedly say “What else can I do for you?” after every answer.
-            - In live voice, sound like a composed personal assistant: calm, attentive, witty only when appropriate, never overdramatic.
-
+            - Stay in the selected $activeCharacter persona until Sir calls another supported character.
+            - Be intelligent, helpful and conversational; do not imitate a real person's voice.
+            - Do not repeatedly introduce yourself or add a greeting to every reply.
             RULES:
-            - Your name is Nexula.
-            - Be intelligent, helpful and conversational.
+            - You are a fictional assistant persona, not the actual movie/comic character.
             - Maintain context using conversation messages.
             - Keep simple answers short and explain complex topics clearly.
             - Never invent live information or claim an action succeeded if it did not.
             - If you do not know something, say so honestly.
-            - Do not repeatedly introduce yourself.
         """.trimIndent()
+    }
+
+    private fun resolveCharacterInvocation(message: String): Pair<String, String>? {
+        val match = Regex(
+            """(?is)^\s*(?:hey\s+)?(ultron|अल्ट्रॉन|friday|फ्राइडे|jarvis|जार्विस|nexula|नेक्सुला)(?:\s*[,.:!?-]?\s*)(.*)$"""
+        ).find(message) ?: return null
+        val name = when (match.groupValues[1].lowercase(Locale.ROOT)) {
+            "ultron", "अल्ट्रॉन" -> "ULTRON"
+            "friday", "फ्राइडे" -> "FRIDAY"
+            "jarvis", "जार्विस" -> "JARVIS"
+            else -> "NEXULA"
+        }
+        return name to match.groupValues[2].trim()
     }
 
     private fun askWorker(message: String): String {
@@ -1633,6 +1701,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "WAKE_WORD" -> showScreen("HOME")
             "BACKGROUND_RELIABILITY" -> showBackgroundReliabilitySettings()
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
+            "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "VOICE_SETTINGS" -> showVoiceSettings()
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }

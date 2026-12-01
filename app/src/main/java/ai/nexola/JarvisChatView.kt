@@ -36,6 +36,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
     private val micButton = Button(context)
     private val thinkingText = TextView(context)
     private val orbView = OrbView(context)
+    private lateinit var orbPanel: LinearLayout
     private lateinit var orbStatusText: TextView
     private lateinit var messageScroll: ScrollView
 
@@ -71,7 +72,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
     }
 
     private fun createOrb() {
-        val orbPanel = LinearLayout(context).apply {
+        orbPanel = LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER
             setPadding(0, dp(0), 0, dp(5))
@@ -110,6 +111,10 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
                 LayoutParams.WRAP_CONTENT
             )
         )
+    }
+
+    fun setEmbeddedOrbVisible(visible: Boolean) {
+        if (::orbPanel.isInitialized) orbPanel.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     fun setOrbState(state: OrbView.OrbState, ready: Boolean = false) {

@@ -36,6 +36,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private lateinit var voiceButton: Button
     private lateinit var voiceHud: OrbView
     private lateinit var orbStatusText: TextView
+    private lateinit var voiceCoreContainer: LinearLayout
 
     private var listening = false
 
@@ -90,14 +91,18 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     }
 
     private fun createVoiceCore() {
+        voiceCoreContainer = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER
+        }
+
         voiceHud = OrbView(context).apply {
             setState(OrbView.OrbState.LISTENING)
             contentDescription = "Nexula Arc Reactor. Tap to toggle live voice."
             isClickable = true
             setOnClickListener { listener?.onVoiceToggle() }
         }
-
-        addView(
+        voiceCoreContainer.addView(
             voiceHud,
             LinearLayout.LayoutParams(dp(230), dp(230)).apply {
                 bottomMargin = dp(4)
@@ -113,7 +118,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER
             setPadding(0, dp(1), 0, dp(6))
         }
-        addView(
+        voiceCoreContainer.addView(
             orbStatusText,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -128,9 +133,15 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             setTextColor(purple)
             gravity = Gravity.CENTER
         }
-
-        addView(
+        voiceCoreContainer.addView(
             coreCaption,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        addView(
+            voiceCoreContainer,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -294,6 +305,10 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
     fun setVoiceStatus(status: String) {
         statusText.text = status.uppercase()
+    }
+
+    fun setEmbeddedOrbVisible(visible: Boolean) {
+        if (::voiceCoreContainer.isInitialized) voiceCoreContainer.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     fun setHudState(state: JarvisHUD.State) {
