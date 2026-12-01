@@ -66,6 +66,7 @@ class VoiceTrainingActivity : Activity() {
     private var recording = false
     private var wakeWasActive = false
     private var player: MediaPlayer? = null
+    private var voicePreview: HumanVoice? = null
     private lateinit var prompt: TextView
     private lateinit var progress: TextView
     private lateinit var record: Button
@@ -85,12 +86,15 @@ class VoiceTrainingActivity : Activity() {
         super.onCreate(savedInstanceState)
         wakeWasActive = WakeWordService.isActive()
         if (wakeWasActive) WakeWordService.pause(this)
+        voicePreview = HumanVoice(this, "https://nexolaai.skrsachin83.workers.dev")
         buildScreen()
         refresh()
     }
 
     override fun onDestroy() {
         stopPlayback()
+        voicePreview?.shutdown()
+        voicePreview = null
         if (wakeWasActive && WakeWordService.isActive()) WakeWordService.resume(this)
         super.onDestroy()
     }
@@ -107,7 +111,23 @@ class VoiceTrainingActivity : Activity() {
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("NEXULA VOICE TRAINING STUDIO", 20f, NexulaTheme.CYAN_BRIGHT, true))
         body.addView(label("LOCAL RECORDING • 16 kHz MONO • PRIVATE TO THIS PHONE", 10f, NexulaTheme.TEXT_SECONDARY))
-        body.addView(gap(16))
+        body.addView(gap(14))
+        body.addView(label("VOICE PREVIEW / SOUND CHECK", 14f, NexulaTheme.CYAN_BRIGHT, true))
+        body.addView(label("Tap each character to hear its current Cloud TTS voice. This checks playback; it does not train a voice model.", 11f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(gap(8))
+        val previews = listOf(
+            "JARVIS • DEEP GENTLEMAN" to (Avatar.JARVIS to "Good evening, Sir. I am Jarvis. How may I assist you?"),
+            "FRIDAY • BRIGHT FEMALE" to (Avatar.FRIDAY to "Hello, Boss. Friday is online and ready when you are."),
+            "ULTRON • POWERFUL BARITONE" to (Avatar.ULTRON to "I am Ultron. Systems are online. Let us proceed."),
+            "NEXULA • PREMIUM AI" to (Avatar.NEXULA to "Welcome Sir, Nexula is online.")
+        )
+        previews.forEach { (labelText, sample) ->
+            val previewButton = button("▶  $labelText")
+            previewButton.setOnClickListener { voicePreview?.speak(sample.second, sample.first) }
+            body.addView(previewButton)
+            body.addView(gap(6))
+        }
+        body.addView(gap(12))
         val wakeMode = button("NEXULA WAKE WORD • 20 SAMPLES")
         wakeMode.setOnClickListener { switchMode(Mode.WAKE) }
         body.addView(wakeMode)
@@ -180,6 +200,7 @@ class VoiceTrainingActivity : Activity() {
     }
 
     private fun recordSample() {
+        voicePreview?.stop()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             return
