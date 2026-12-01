@@ -15,6 +15,8 @@ Keep the phone 15–25 cm from the mouth, use a quiet room, speak naturally, and
 
 ## 2. Train on a computer or Google Colab
 
+For phone users, open [Nexula_Voice_Training_Colab.ipynb](Nexula_Voice_Training_Colab.ipynb) in Google Colab, run the cells in order, and upload the exported ZIP when prompted. The notebook downloads a ZIP containing the trained models and validation report.
+
 Python 3.10+ is required. Extract the repository and run:
 
 ```bash
