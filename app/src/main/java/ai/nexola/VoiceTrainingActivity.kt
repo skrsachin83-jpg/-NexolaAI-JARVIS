@@ -188,6 +188,10 @@ class VoiceTrainingActivity : Activity() {
         val export = button("EXPORT VOICE DATASET (.ZIP)")
         export.setOnClickListener { exportDataset() }
         body.addView(export)
+        body.addView(gap(8))
+        val verify = button("TEST OWNER VOICE MODEL")
+        verify.setOnClickListener { testOwnerVoice() }
+        body.addView(verify)
         body.addView(gap(18))
         val warning = label(
             "REQUIRED DATA: Record all four groups. Wake positive = you saying Nexula; non-wake negative = you reading phrases without Nexula; owner positive = your voice; other speaker negative = a different adult. Export the ZIP for model training. Recordings do not change the installed ONNX models until separately trained, validated and installed.",
@@ -362,6 +366,40 @@ class VoiceTrainingActivity : Activity() {
             .put("saved_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())))
         root.put("schema_version", 2).put("samples", fresh)
         manifest.writeText(root.toString(2))
+    }
+
+    private fun testOwnerVoice() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
+            return
+        }
+        if (recording) return
+        recording = true
+        record.isEnabled = false
+        Toast.makeText(this, "Speak naturally for five seconds.", Toast.LENGTH_SHORT).show()
+        thread(name = "nexula-owner-verify") {
+            val message = try {
+                val pcm = capture(5000)
+                val shorts = ShortArray(pcm.size / 2) { i ->
+                    val raw = (pcm[i * 2 + 1].toInt() shl 8) or (pcm[i * 2].toInt() and 0xff)
+                    if (raw > 32767) (raw - 65536).toShort() else raw.toShort()
+                }
+                OwnerVoiceVerifier(this).use { verifier ->
+                    val result = verifier.verifyOwner(shorts)
+                    if (result.modelAvailable) {
+                        result.message + " Score: " + String.format(Locale.US, "%.2f", result.probability)
+                    } else result.message
+                }
+            } catch (e: Exception) {
+                "Owner voice test failed: " + (e.message ?: e.javaClass.simpleName)
+            }
+            runOnUiThread {
+                recording = false
+                record.isEnabled = true
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                refresh()
+            }
+        }
     }
 
     private fun exportDataset() {
