@@ -42,6 +42,11 @@
             android:exported="false"
             android:label="Nexula Wake Test" />
 
+        <activity
+            android:name=".VoiceTrainingActivity"
+            android:exported="false"
+            android:label="Nexula Voice Training" />
+
         <service
             android:name=".WakeWordService"
             android:enabled="true"
