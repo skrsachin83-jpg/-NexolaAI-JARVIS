@@ -10,6 +10,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Requests natural Gemini speech from the Cloudflare Worker, then falls back
@@ -22,6 +23,7 @@ class HumanVoice(
     private val appCtx = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
+    private val warmIo = Executors.newSingleThreadExecutor()
     private val local = AvatarVoice(appCtx)
     private var player: MediaPlayer? = null
     @Volatile private var requestId = 0
@@ -34,21 +36,47 @@ class HumanVoice(
         local.onSpeakDone = { onSpeakDone?.invoke(it) }
     }
 
-    fun speak(text: String, avatar: Avatar) {
+    fun speak(text: String, avatar: Avatar, maxWaitMs: Long = 3000L) {
         if (text.isBlank()) return
         stop()
         val id = ++requestId
+        val started = AtomicBoolean(false)
+        main.postDelayed({
+            if (id == requestId && started.compareAndSet(false, true)) local.speak(text, avatar)
+        }, maxWaitMs)
         io.execute {
             val file = fetchWav(text, avatar)
             main.post {
-                if (id != requestId) {
+                if (id != requestId || started.get()) {
                     file?.delete()
                     return@post
                 }
+                started.set(true)
                 if (file != null) play(file, text, avatar) else local.speak(text, avatar)
             }
         }
     }
+
+    fun speakQuick(text: String, avatar: Avatar) {
+        if (text.isBlank()) return
+        stop()
+        val cached = quickFile(text, avatar)
+        if (cached.exists() && cached.length() > 1000L) play(cached, text, avatar, deleteAfter = false)
+        else {
+            local.speak(text, avatar)
+            prefetchQuick(text, avatar)
+        }
+    }
+
+    fun prefetchQuick(text: String, avatar: Avatar) {
+        if (text.isBlank()) return
+        val target = quickFile(text, avatar)
+        if (target.exists() && target.length() > 1000L) return
+        warmIo.execute { if (!target.exists()) fetchWav(text, avatar, target) }
+    }
+
+    private fun quickFile(text: String, avatar: Avatar): File =
+        File(appCtx.cacheDir, "quick_${avatar.name}_${text.hashCode()}.wav")
 
     fun stop() {
         requestId++
@@ -64,11 +92,12 @@ class HumanVoice(
         stop()
         local.shutdown()
         io.shutdown()
+        warmIo.shutdown()
     }
 
     fun localVoice(): AvatarVoice = local
 
-    private fun fetchWav(text: String, avatar: Avatar): File? {
+    private fun fetchWav(text: String, avatar: Avatar, dest: File? = null): File? {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(workerUrl.trimEnd('/') + "/tts-human").openConnection() as HttpURLConnection).apply {
@@ -87,11 +116,13 @@ class HumanVoice(
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
             if (!(connection.contentType ?: "").contains("audio", ignoreCase = true)) return null
 
-            val file = File(appCtx.cacheDir, "nexola_tts_${System.nanoTime()}.wav")
+            val file = if (dest != null) File(dest.path + ".part") else File(appCtx.cacheDir, "nexola_tts_${System.nanoTime()}.wav")
             connection.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
             if (file.length() < 1000L) {
                 file.delete()
                 null
+            } else if (dest != null) {
+                if (file.renameTo(dest)) dest else { file.delete(); null }
             } else file
         } catch (_: Exception) {
             null
@@ -100,7 +131,7 @@ class HumanVoice(
         }
     }
 
-    private fun play(file: File, text: String, avatar: Avatar) {
+    private fun play(file: File, text: String, avatar: Avatar, deleteAfter: Boolean = true) {
         try {
             val media = MediaPlayer()
             player = media
@@ -114,7 +145,7 @@ class HumanVoice(
             media.setOnPreparedListener {
                 if (player !== it) {
                     it.release()
-                    file.delete()
+                    if (deleteAfter) file.delete()
                     return@setOnPreparedListener
                 }
                 it.start()
@@ -123,7 +154,7 @@ class HumanVoice(
             media.setOnCompletionListener {
                 it.release()
                 if (player === it) player = null
-                file.delete()
+                if (deleteAfter) file.delete()
                 onSpeakDone?.invoke(avatar)
             }
             media.setOnErrorListener { failed, _, _ ->
