@@ -2,7 +2,6 @@ package ai.nexola.jarvis
 
 import android.content.Context
 import android.graphics.Canvas
-import android.provider.Settings
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.View
@@ -61,9 +60,7 @@ class OrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        animate = Settings.Global.getFloat(
-            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
-        ) != 0f
+        animate = true
         start()
     }
 
