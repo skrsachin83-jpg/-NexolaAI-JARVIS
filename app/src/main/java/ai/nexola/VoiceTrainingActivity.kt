@@ -170,8 +170,8 @@ class VoiceTrainingActivity : Activity() {
         body.addView(label("NEXULA VOICE TRAINING STUDIO", 20f, NexulaTheme.CYAN_BRIGHT, true))
         body.addView(label("LOCAL RECORDING • 16 kHz MONO • PRIVATE TO THIS PHONE", 10f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(14))
-        body.addView(label("VOICE PREVIEW / SOUND CHECK", 14f, NexulaTheme.CYAN_BRIGHT, true))
-        body.addView(label("Tap each character to hear its current Cloud TTS voice. This checks playback; it does not train or clone a voice.", 11f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(label("FIVE AVATAR VOICE PREVIEWS / SOUND CHECK", 14f, NexulaTheme.CYAN_BRIGHT, true))
+        body.addView(label("All five characters are listed below, including RIYA. Preview checks the locked Cloud TTS voice; it does not train or clone a voice.", 11f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(8))
         // Five immutable Cloudflare/Gemini voice profiles; keep labels aligned with HUMAN_VOICES.
         val voicePreviews = listOf(
@@ -236,7 +236,7 @@ class VoiceTrainingActivity : Activity() {
         body.addView(verify)
         body.addView(gap(18))
         val warning = label(
-            "REQUIRED DATA: Record all four groups. Wake positive = you saying Nexula; non-wake negative = you reading phrases without Nexula; owner positive = your voice; other speaker negative = a different adult. Export the ZIP for model training. Recordings do not change the installed ONNX models until separately trained, validated and installed.",
+            "DATASET RECORDING (SEPARATE FROM THE FIVE AVATAR VOICES): There are four recording groups. Wake positive = you saying Nexula; non-wake negative = you reading phrases without Nexula; owner positive = your voice; other speaker negative = a different adult. Record only if you are preparing wake-word detection or owner-speaker verification data. Export the ZIP for a separate ML training/validation workflow. These recordings do not train or clone JARVIS, ULTRON, FRIDAY, NEXULA or RIYA, and do not change installed ONNX models.",
             12f, NexulaTheme.WARNING
         )
         warning.setPadding(dp(12), dp(14), dp(12), dp(14))
