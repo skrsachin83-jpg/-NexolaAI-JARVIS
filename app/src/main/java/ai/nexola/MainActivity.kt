@@ -853,12 +853,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val avatar = selectedAvatar()
-        voiceView?.setVoiceStatus("${avatar.displayName.uppercase()} WELCOMES YOU")
+        voiceView?.setVoiceStatus("LISTENING")
         voiceView?.setListening(true)
-        homeView?.setHudState(JarvisHUD.State.SPEAKING)
+        homeView?.setHudState(JarvisHUD.State.IDLE)
+        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
 
-        // The selected avatar introduces itself before listening for the first command.
-        speakText(avatar.bootLine)
+        // Opening the mic is silent: do not play an automatic boot line.
+        // Nexula still speaks normal replies and the wake-word greeting.
+        startSpeech()
     }
 
     private fun stopVoiceSession() {
