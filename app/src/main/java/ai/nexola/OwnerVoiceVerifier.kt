@@ -3,7 +3,6 @@ package ai.nexola
 import android.content.Context
 import org.json.JSONObject
 import kotlin.math.exp
-import kotlin.math.max
 
 /**
  * Optional owner-vs-other voice score using the separately trained owner.onnx.
@@ -51,7 +50,7 @@ class OwnerVoiceVerifier(context: Context) : AutoCloseable {
             message = "Owner model is not installed. Train and install owner.onnx first."
         )
         if (samples.size < WakeDsp.SAMPLE_RATE) {
-            return Result(false, 0f, false, "At least one second of voice audio is required.")
+            return Result(true, 0f, false, "At least one second of voice audio is required.")
         }
         val window = WakeDsp.SAMPLE_RATE
         val step = WakeDsp.SAMPLE_RATE / 4
