@@ -141,7 +141,7 @@ class VoiceTrainingActivity : Activity() {
 
     /** Preserve samples recorded by earlier Studio versions when the dataset layout is upgraded. */
     private fun migrateLegacySamples() {
-        val mappings = listOf("jarvis_wake" to "wake_positive", "owner_enrollment" to "owner_positive")
+        // Legacy Jarvis wake recordings are NOT Nexula positives; never relabel them for this model.\n        // Preserve only owner enrollment samples, whose class remains owner-positive.\n        val mappings = listOf("owner_enrollment" to "owner_positive")
         mappings.forEach { (legacyName, currentName) ->
             val legacy = File(filesDir, "voice_training/" + legacyName)
             val current = File(filesDir, "voice_training/" + currentName)
