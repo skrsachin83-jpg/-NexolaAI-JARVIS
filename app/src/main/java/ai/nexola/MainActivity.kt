@@ -1290,6 +1290,7 @@ class MainActivity : Activity() {
         ai.nexola.jarvis.Avatar.FRIDAY -> Avatar.FRIDAY
         ai.nexola.jarvis.Avatar.ULTRON -> Avatar.ULTRON
         ai.nexola.jarvis.Avatar.NEXULA -> Avatar.NEXULA
+        ai.nexola.jarvis.Avatar.RIYA -> Avatar.RIYA
         else -> Avatar.JARVIS
     }
 
@@ -1660,7 +1661,8 @@ class MainActivity : Activity() {
     }
 
     private fun showAvatarSettings() {
-        val avatars = ai.nexola.jarvis.Avatar.values()
+        // Riya is intentionally hidden from the normal avatar picker; activate by saying "Riya".
+        val avatars = ai.nexola.jarvis.Avatar.values().filter { it != ai.nexola.jarvis.Avatar.RIYA }
         val labels = avatars.map { avatar ->
             when (avatar) {
                 ai.nexola.jarvis.Avatar.JARVIS -> "JARVIS — शांत, प्रोफेशनल, नीला"
