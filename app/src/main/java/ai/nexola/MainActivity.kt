@@ -1363,8 +1363,9 @@ class MainActivity : Activity() {
             "EN" -> Locale.US
             else -> localeForText(cleanText)
         }
-        val selected = selectedAvatar()
-        val voiceAvatar = voiceAvatarFor(voiceAvatarOverride ?: selected)
+        // The visible persona and its locked voice must always use the same avatar selection.
+        val selected = voiceAvatarOverride ?: selectedAvatar()
+        val voiceAvatar = voiceAvatarFor(selected)
         humanVoice?.localVoice()?.locale = language
         ai.nexola.jarvis.OrbStateHolder.setAvatar(selected)
         voiceView?.setAvatar(selected)
