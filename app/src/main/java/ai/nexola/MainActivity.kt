@@ -30,8 +30,6 @@ import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.widget.FrameLayout
 import android.widget.Toast
 import java.io.ByteArrayOutputStream
@@ -42,7 +40,7 @@ import java.util.UUID
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
+class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_SPEECH = 501
@@ -75,8 +73,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var moreView: JarvisMoreView? = null
 
     private var temporaryAvatar: ai.nexola.jarvis.Avatar? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var humanVoice: HumanVoice? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var speechRecognizerActive = false
     private var ttsSpeaking = false
@@ -88,7 +85,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var wakeConversation = false
     private var listenAfterSpeech = false
     private var receiverRegistered = false
-    private var startupGreetingPending = false
     private var resumeWakeAfterSpeech = false
     private var activityResumed = false
     private val orbOverlay by lazy { ai.nexola.jarvis.OrbOverlay(this) }
@@ -149,7 +145,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startupGreetingPending = savedInstanceState == null
 
         smartCore = SmartCore(this)
         phoneControl = PhoneControl(this)
@@ -157,7 +152,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         deviceActions = NexulaDeviceActions(this, appDiscovery, phoneControl)
         smartLifeTools = NexulaSmartLifeTools(this)
 
-        tts = TextToSpeech(this, this)
+        configureHumanVoice()
 
         wakeEnabled = prefs.getBoolean("wake_enabled", false)
         ai.nexola.jarvis.OrbStateHolder.setAvatar(selectedAvatar())
@@ -179,6 +174,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val isUser = role == "user"
                 chatView?.addMessage(if (isUser) "You" else "Nexula", content, isUser)
             }
+        }
+
+        if (savedInstanceState == null) {
+            speakText("Welcome Sir, Nexula is online.")
         }
     }
 
@@ -556,7 +555,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     // Interrupt the current reply and continue listening for the next command.
                     listenAfterSpeech = false
                     ttsSpeaking = false
-                    try { tts?.stop() } catch (_: Exception) {}
+                    try { humanVoice?.stop() } catch (_: Exception) {}
                     if (speechRecognizerActive) {
                         try { speechRecognizer?.cancel() } catch (_: Exception) {}
                         speechRecognizerActive = false
@@ -869,7 +868,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakeConversation = false
         resumeWakeAfterSpeech = false
         listenAfterSpeech = false
-        try { tts?.stop() } catch (_: Exception) {}
+        try { humanVoice?.stop() } catch (_: Exception) {}
         if (speechRecognizerActive) {
             try { speechRecognizer?.cancel() } catch (_: Exception) {}
             speechRecognizerActive = false
@@ -1017,7 +1016,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     bargeInCommandHandled = true
                                     listenAfterSpeech = false
                                     ttsSpeaking = false
-                                    try { tts?.stop() } catch (_: Exception) {}
+                                    try { humanVoice?.stop() } catch (_: Exception) {}
                                     try { speechRecognizer?.cancel() } catch (_: Exception) {}
                                     speechRecognizerActive = false
                                     sendMessage(partial)
@@ -1177,14 +1176,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun voiceAvatarFor(avatar: ai.nexola.jarvis.Avatar): Avatar = when (avatar) {
+        ai.nexola.jarvis.Avatar.FRIDAY -> Avatar.FRIDAY
+        ai.nexola.jarvis.Avatar.ULTRON -> Avatar.ULTRON
+        else -> Avatar.JARVIS
+    }
+
+    private fun configureHumanVoice() {
+        humanVoice = HumanVoice(this, api).apply {
+            onSpeakStart = { voiceAvatar ->
+                ttsSpeaking = true
+                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+                homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} SPEAKING")
+                if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
+            }
+            onSpeakDone = {
+                ttsSpeaking = false
+                if (speechRecognizerActive) {
+                    try { speechRecognizer?.cancel() } catch (_: Exception) {}
+                    speechRecognizerActive = false
+                }
+                homeView?.setHudState(JarvisHUD.State.IDLE)
+                orbOverlay.hide(350)
+
+                if (listenAfterSpeech) {
+                    listenAfterSpeech = false
+                    if (wakeConversation || voiceSession) {
+                        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+                    }
+                    startSpeech()
+                } else {
+                    finishConversationCycle()
+                }
+            }
+        }
+    }
+
     private fun speakText(text: String) {
-        if (!ttsReady || text.isBlank()) {
+        if (text.isBlank()) {
             finishConversationCycle()
             return
         }
 
         val cleanText = smartCore.cleanForSpeech(text)
-
         if (cleanText.isBlank()) {
             finishConversationCycle()
             return
@@ -1196,49 +1231,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "EN" -> Locale.US
             else -> localeForText(cleanText)
         }
-        val avatarVoice = selectedAvatar()
-        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatarVoice)
-        voiceView?.setAvatar(avatarVoice)
-        tts?.setSpeechRate((prefs.getFloat("tts_rate", 1f) * avatarVoice.speechRate).coerceIn(0.5f, 2f))
-        tts?.setPitch((prefs.getFloat("tts_pitch", 1f) * avatarVoice.speechPitch).coerceIn(0.5f, 2f))
-
-        val engine = tts ?: run {
-            finishConversationCycle()
-            return
-        }
-
-        // Resolve the requested language first, then select the best installed voice for it.
-        // Reapply the avatar's rate and pitch AFTER voice selection: Android TTS engines can
-        // reset synthesis parameters when the language/voice changes between utterances.
-        val languageResult = engine.setLanguage(language)
-        val effectiveLanguage = if (
-            languageResult == TextToSpeech.LANG_MISSING_DATA ||
-            languageResult == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-            val fallback = Locale.getDefault()
-            engine.setLanguage(fallback)
-            fallback
-        } else {
-            language
-        }
-
-        try {
-            val preferredVoice = engine.voices
-                ?.asSequence()
-                ?.filter { it.locale.language.equals(effectiveLanguage.language, ignoreCase = true) }
-                ?.filter { !it.isNetworkConnectionRequired }
-                ?.maxByOrNull { it.quality }
-            if (preferredVoice != null) engine.voice = preferredVoice
-        } catch (_: Exception) {
-            // Keep the Android engine's currently selected voice if voice enumeration fails.
-        }
-
-        engine.setSpeechRate(
-            (prefs.getFloat("tts_rate", 1f) * avatarVoice.speechRate).coerceIn(0.5f, 2f)
-        )
-        engine.setPitch(
-            (prefs.getFloat("tts_pitch", 1f) * avatarVoice.speechPitch).coerceIn(0.5f, 2f)
-        )
+        val selected = selectedAvatar()
+        val voiceAvatar = voiceAvatarFor(selected)
+        humanVoice?.localVoice()?.locale = language
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(selected)
+        voiceView?.setAvatar(selected)
 
         if (wakeEnabled &&
             WakeWordService.state != WakeWordService.STATE_OFF &&
@@ -1252,84 +1249,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
             listenAfterSpeech = true
         }
+        ttsSpeaking = true
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
-        voiceView?.setVoiceStatus("${avatarVoice.displayName.uppercase()} SPEAKING")
-
-        val speakResult = engine.speak(
-            cleanText,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "nexula_reply"
-        )
-        if (speakResult == TextToSpeech.ERROR) {
+        voiceView?.setVoiceStatus("${selected.displayName.uppercase()} SPEAKING")
+        humanVoice?.speak(cleanText, voiceAvatar) ?: run {
             ttsSpeaking = false
             listenAfterSpeech = false
-            voiceView?.setVoiceStatus("VOICE OUTPUT ERROR")
+            voiceView?.setVoiceStatus("VOICE OUTPUT UNAVAILABLE")
             finishConversationCycle()
-        }
-        // Start recognition only after TTS completes; simultaneous TTS/mic capture
-        // caused echo, poor recognition and repeated system tones.
-    }
-
-    private fun configureTtsListener() {
-        tts?.setOnUtteranceProgressListener(
-            object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    runOnUiThread {
-                        ttsSpeaking = true
-                        homeView?.setHudState(JarvisHUD.State.SPEAKING)
-                    }
-                }
-
-                override fun onDone(utteranceId: String?) {
-                    runOnUiThread {
-                        ttsSpeaking = false
-                        if (speechRecognizerActive) {
-                            try { speechRecognizer?.cancel() } catch (_: Exception) {}
-                            speechRecognizerActive = false
-                        }
-                        homeView?.setHudState(JarvisHUD.State.IDLE)
-
-                        if (listenAfterSpeech) {
-                            listenAfterSpeech = false
-                            if (wakeConversation || voiceSession) {
-                                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-                            }
-                            startSpeech()
-                        } else {
-                            finishConversationCycle()
-                        }
-                    }
-                }
-
-                @Deprecated("Deprecated by Android")
-                override fun onError(utteranceId: String?) {
-                    runOnUiThread {
-                        ttsSpeaking = false
-                        listenAfterSpeech = false
-                        finishConversationCycle()
-                    }
-                }
-            }
-        )
-    }
-
-    override fun onInit(statusCode: Int) {
-        if (statusCode == TextToSpeech.SUCCESS) {
-            val result = tts?.setLanguage(Locale.getDefault())
-
-            ttsReady =
-                result != TextToSpeech.LANG_MISSING_DATA &&
-                result != TextToSpeech.LANG_NOT_SUPPORTED
-
-            tts?.setSpeechRate(1.0f)
-            tts?.setPitch(1.0f)
-
-            configureTtsListener()
-            if (startupGreetingPending) {
-                startupGreetingPending = false
-                speakText("Welcome Sir, Nexula is online.")
-            }
         }
     }
 
@@ -2001,10 +1928,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        ttsReady = false
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        humanVoice?.shutdown()
+        humanVoice = null
         speechHandler.removeCallbacksAndMessages(null)
         try { speechRecognizer?.cancel(); speechRecognizer?.destroy() } catch (_: Exception) {}
         speechRecognizer = null
