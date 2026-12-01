@@ -1727,16 +1727,16 @@ class MainActivity : Activity() {
             "NEXULA  →  Sadaltager",
             "RIYA  →  Aoede",
             "DEVICE  →  NEXULA / Sadaltager"
-        ).joinToString("\\n")
+        ).joinToString("\n")
 
         AlertDialog.Builder(this)
             .setTitle("Locked Avatar Voices")
             .setMessage(
-                "Active avatar: ${selected.displayName}\\n" +
-                    "Assigned voice: $voiceName\\n\\n" +
-                    "One avatar always uses its one assigned voice.\\n" +
-                    "No random voice, pitch substitution, speed substitution, or Android system TTS fallback.\\n\\n" +
-                    "Fixed voice assignments:\\n$assignments\\n\\n" +
+                "Active avatar: ${selected.displayName}\n" +
+                    "Assigned voice: $voiceName\n\n" +
+                    "One avatar always uses its one assigned voice.\n" +
+                    "No random voice, pitch substitution, speed substitution, or Android system TTS fallback.\n\n" +
+                    "Fixed voice assignments:\n$assignments\n\n" +
                     "Speaking style remains controlled by each avatar's existing persona profile."
             )
             .setPositiveButton("OK", null)
