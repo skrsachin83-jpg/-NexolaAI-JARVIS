@@ -1711,65 +1711,35 @@ class MainActivity : Activity() {
     }
 
     private fun showVoiceSettings() {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8)
+        val selected = selectedAvatar()
+        val activeVoice = voiceAvatarFor(selected)
+        val voiceName = when (activeVoice) {
+            Avatar.JARVIS -> "Charon"
+            Avatar.FRIDAY -> "Kore"
+            Avatar.ULTRON -> "Algenib"
+            Avatar.NEXULA -> "Sadaltager"
+            Avatar.RIYA -> "Aoede"
         }
-        val rateLabel = TextView(this)
-        val rate = SeekBar(this).apply {
-            max = 15
-            progress = ((prefs.getFloat("tts_rate", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
-        }
-        val pitchLabel = TextView(this)
-        val pitch = SeekBar(this).apply {
-            max = 15
-            progress = ((prefs.getFloat("tts_pitch", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
-        }
-        fun refreshLabels() {
-            rateLabel.text = "Speech speed: " + String.format(Locale.US, "%.1f", 0.5f + rate.progress / 10f) + "x"
-            pitchLabel.text = "Voice pitch: " + String.format(Locale.US, "%.1f", 0.5f + pitch.progress / 10f) + "x"
-        }
-        val listener = object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { refreshLabels() }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        }
-        rate.setOnSeekBarChangeListener(listener)
-        pitch.setOnSeekBarChangeListener(listener)
-        refreshLabels()
-        panel.addView(rateLabel)
-        panel.addView(rate)
-        panel.addView(pitchLabel)
-        panel.addView(pitch)
-        val modes = arrayOf("Auto (match reply language)", "Hindi", "English")
-        val keys = arrayOf("AUTO", "HI", "EN")
-        val current = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
-        val selected = keys.indexOf(current).coerceAtLeast(0)
-        val group = android.widget.RadioGroup(this).apply {
-            orientation = android.widget.RadioGroup.VERTICAL
-        }
-        modes.forEachIndexed { index, label ->
-            group.addView(android.widget.RadioButton(this).apply {
-                text = label
-                id = 2000 + index
-                isChecked = index == selected
-            })
-        }
-        panel.addView(TextView(this).apply { text = "Speech language"; textSize = 14f })
-        panel.addView(group)
+        val assignments = listOf(
+            "JARVIS  →  Charon",
+            "FRIDAY  →  Kore",
+            "ULTRON  →  Algenib",
+            "NEXULA  →  Sadaltager",
+            "RIYA  →  Aoede",
+            "DEVICE  →  NEXULA / Sadaltager"
+        ).joinToString("\\n")
+
         AlertDialog.Builder(this)
-            .setTitle("Voice Settings")
-            .setView(panel)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
-                val selectedIndex = (group.checkedRadioButtonId - 2000).coerceIn(0, 2)
-                prefs.edit()
-                    .putFloat("tts_rate", 0.5f + rate.progress / 10f)
-                    .putFloat("tts_pitch", 0.5f + pitch.progress / 10f)
-                    .putString("tts_language_mode", keys[selectedIndex])
-                    .apply()
-                showToast("Voice preferences सेव कर दी गई हैं।")
-            }
+            .setTitle("Locked Avatar Voices")
+            .setMessage(
+                "Active avatar: ${selected.displayName}\\n" +
+                    "Assigned voice: $voiceName\\n\\n" +
+                    "One avatar always uses its one assigned voice.\\n" +
+                    "No random voice, pitch substitution, speed substitution, or Android system TTS fallback.\\n\\n" +
+                    "Fixed voice assignments:\\n$assignments\\n\\n" +
+                    "Speaking style remains controlled by each avatar's existing persona profile."
+            )
+            .setPositiveButton("OK", null)
             .show()
     }
 
