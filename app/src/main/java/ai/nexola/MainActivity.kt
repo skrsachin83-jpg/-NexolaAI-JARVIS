@@ -1291,7 +1291,8 @@ class MainActivity : Activity() {
         ai.nexola.jarvis.Avatar.ULTRON -> Avatar.ULTRON
         ai.nexola.jarvis.Avatar.NEXULA -> Avatar.NEXULA
         ai.nexola.jarvis.Avatar.RIYA -> Avatar.RIYA
-        else -> Avatar.JARVIS
+        // DEVICE is a utility profile, not a sixth speaking persona; it explicitly uses Nexula's core voice.
+        ai.nexola.jarvis.Avatar.DEVICE -> Avatar.NEXULA
     }
 
     private fun configureHumanVoice() {
