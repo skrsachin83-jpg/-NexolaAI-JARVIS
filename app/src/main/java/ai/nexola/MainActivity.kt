@@ -1316,14 +1316,31 @@ class MainActivity : Activity() {
                     if (wakeConversation || voiceSession) {
                         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
                     }
-                    if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
+                    // The character leaves the background overlay after each reply.
+                    // It reappears on the next onSpeakStart event.
+                    orbOverlay.hide(1200)
                     startSpeech()
                 } else {
                     ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
                     ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-                    orbOverlay.hide(2000)
+                    orbOverlay.hide(1200)
                     finishConversationCycle()
                 }
+            }
+            onSpeakError = { voiceAvatar, reason ->
+                ttsSpeaking = false
+                listenAfterSpeech = false
+                if (speechRecognizerActive) {
+                    try { speechRecognizer?.cancel() } catch (_: Exception) {}
+                    speechRecognizerActive = false
+                }
+                homeView?.setHudState(JarvisHUD.State.IDLE)
+                voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} VOICE LOCK ERROR")
+                ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+                orbOverlay.hide(1200)
+                showToast("Strict Voice Lock: ${voiceAvatar.displayName} की निर्धारित आवाज़ उपलब्ध नहीं है। कोई दूसरी आवाज़ नहीं चलाई गई।")
+                finishConversationCycle()
             }
         }
     }
