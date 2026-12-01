@@ -1430,6 +1430,7 @@ class MainActivity : Activity() {
             "VISION" -> showScreen("VISION")
             "AI_CHAT" -> showScreen("CHAT")
             "WAKE_WORD" -> showScreen("HOME")
+            "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "VOICE_SETTINGS" -> showScreen("MORE")
