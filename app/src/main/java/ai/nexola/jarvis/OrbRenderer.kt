@@ -124,7 +124,12 @@ class OrbRenderer {
             target = (0.5f + 0.5f * sin(t * 7f)) * (0.45f + 0.55f * abs(sin(t * 2.3f + 1f)))
         }
         level += (target - level) * (1f - 0.001f.pow(sd))
-        shown += ((if (s.state != OrbState.IDLE) 1f else 0f) - shown) * (1f - 0.02f.pow(sd))
+        val targetShown = when {
+    s.state != OrbState.IDLE -> 1f
+    s.homeAmbient -> 0.24f
+    else -> 0f
+}
+shown += (targetShown - shown) * (1f - 0.02f.pow(sd))
 
         if (s.bootNonce != lastNonce) {
             lastNonce = s.bootNonce
