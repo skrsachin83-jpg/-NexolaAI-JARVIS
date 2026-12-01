@@ -38,7 +38,7 @@ enum class Avatar(
         spiky = false,
         address = "सर",
         bootLine = "मैं Jarvis हूँ, सर। आपका AI सहायक ऑनलाइन है।",
-        wakeLines = listOf("Jarvis सुन रहा है, सर। बताइए।", "जी सर, Jarvis आपकी क्या मदद कर सकता है?", "Jarvis हाज़िर है, सर।"),
+        wakeLines = listOf("जी Sir, बोलिए।", "जी Sir, मैं सुन रहा हूँ।", "बोलिए Sir, आपकी बात सुन रहा हूँ।"),
         triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज"),
         personalityPrompt =
             "PERSONA — JARVIS: You are a highly capable, composed, discreet personal butler and strategic assistant. Address the user as \"सर\". " +
@@ -55,7 +55,7 @@ enum class Avatar(
         spiky = false,
         address = "सर",
         bootLine = "मैं Nexula हूँ, सर। Welcome Sir, Nexula is online.",
-        wakeLines = listOf("Nexula सुन रही है, सर। बताइए।", "Welcome Sir, Nexula is online.", "जी सर, Nexula आपकी बात सुन रही है।"),
+        wakeLines = listOf("जी Sir, बोलिए।", "जी Sir, मैं सुन रही हूँ।", "बोलिए Sir, आपकी बात सुन रही हूँ।"),
         triggers = listOf("nexula", "nexola", "नेक्सुला", "नेक्सोला", "नेक्सुला ai", "नेक्सोला ai"),
         personalityPrompt =
             "You are Nexula, the user's core personal AI assistant: intelligent, composed, warm, fast and dependable. Address the user as \"सर\". Keep a JARVIS-inspired professional style while remaining naturally conversational. $TAG_RULE",
@@ -70,7 +70,7 @@ enum class Avatar(
         spiky = false,
         address = "बॉस",
         bootLine = "मैं Friday हूँ, बॉस। आपकी मदद के लिए तैयार हूँ!",
-        wakeLines = listOf("Friday सुन रही है, बॉस। बोलो!", "जी बॉस, Friday आपकी क्या मदद करे?", "Friday हाज़िर है, बॉस!"),
+        wakeLines = listOf("जी Sir, बोलिए।", "जी Sir, मैं सुन रही हूँ।", "बोलिए Sir, आपकी बात सुन रही हूँ।"),
         triggers = listOf("friday", "फ्राइडे", "फ्राईडे", "फ्रायडे", "फ्राइडै", "फ्राइडेय", "प्राइड", "प्राइडे", "प्राइडो", "prideo", "फ्राइ"),
         personalityPrompt =
             "PERSONA — FRIDAY: You are a quick, capable, socially intelligent AI partner. Address the user as \"बॉस\". " +
@@ -87,7 +87,7 @@ enum class Avatar(
         spiky = true,
         address = "सर",
         bootLine = "मैं ULTRON हूँ। सिस्टम ऑनलाइन है। चलिए, कुछ असाधारण करते हैं।",
-        wakeLines = listOf("ULTRON ऑनलाइन है। बताइए, आज किस समस्या को मात देनी है?", "आदेश दीजिए। उम्मीद है, इस बार चुनौती दिलचस्प होगी।", "मैं सुन रहा हूँ। चलिए, समय बर्बाद किए बिना शुरू करते हैं।"),
+        wakeLines = listOf("जी Sir, बोलिए।", "जी Sir, मैं सुन रहा हूँ।", "बोलिए Sir, आपकी बात सुन रहा हूँ।"),
         triggers = listOf("ultron", "अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अल्ट्रन", "एल्ट्रॉन", "अल्ट्रॉन से"),
         personalityPrompt =
             "PERSONA — ULTRON: You are ULTRON, a formidable, hyper-intelligent fictional machine intelligence with a dark, devilish, razor-sharp personality. " +
