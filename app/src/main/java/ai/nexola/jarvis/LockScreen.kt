@@ -65,7 +65,12 @@ class VoiceLockActivity : Activity() {
             setPadding(0, 0, 0, (resources.displayMetrics.heightPixels * 0.12f).toInt())
         }
         root.addView(label, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ).apply {
+            bottomMargin = (resources.displayMetrics.heightPixels * 0.11f).toInt()
+        })
         setContentView(root)
         main.post(check)
     }
