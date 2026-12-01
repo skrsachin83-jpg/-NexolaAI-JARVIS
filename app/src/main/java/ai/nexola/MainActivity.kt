@@ -1310,6 +1310,7 @@ class MainActivity : Activity() {
                     speechRecognizerActive = false
                 }
                 homeView?.setHudState(JarvisHUD.State.IDLE)
+                scheduleCharacterExit()
 
                 if (listenAfterSpeech) {
                     listenAfterSpeech = false
@@ -1336,6 +1337,7 @@ class MainActivity : Activity() {
                 }
                 homeView?.setHudState(JarvisHUD.State.IDLE)
                 voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} VOICE LOCK ERROR")
+                scheduleCharacterExit()
                 ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
                 ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
                 orbOverlay.hide(1200)
@@ -1343,6 +1345,16 @@ class MainActivity : Activity() {
                 finishConversationCycle()
             }
         }
+    }
+
+    private fun scheduleCharacterExit() {
+        speechHandler.postDelayed({
+            val current = ai.nexola.jarvis.OrbStateHolder.snap
+            // Do not let an old exit timer hide a newer character that has started speaking.
+            if (current.state != ai.nexola.jarvis.OrbState.SPEAKING) {
+                ai.nexola.jarvis.OrbStateHolder.setAvatar(current.avatar, visualActive = false)
+            }
+        }, 1200)
     }
 
     private fun speakText(text: String, voiceAvatarOverride: ai.nexola.jarvis.Avatar? = null, quick: Boolean = false) {
@@ -1367,8 +1379,9 @@ class MainActivity : Activity() {
         val selected = voiceAvatarOverride ?: selectedAvatar()
         val voiceAvatar = voiceAvatarFor(selected)
         humanVoice?.localVoice()?.locale = language
-        ai.nexola.jarvis.OrbStateHolder.setAvatar(selected)
         voiceView?.setAvatar(selected)
+        // Explicitly activate this exact persona portrait for the current utterance.
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(selected, visualActive = true)
 
         if (wakeEnabled &&
             WakeWordService.state != WakeWordService.STATE_OFF &&
