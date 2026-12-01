@@ -1,4 +1,3 @@
-
 package ai.nexola
 
 import android.content.Context
@@ -7,12 +6,16 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
-import android.widget.LinearLayout
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 
+/**
+ * Stark-inspired, compact holographic command centre.
+ * The shared Arc Reactor stays hidden at IDLE and animates only during an active persona session.
+ */
 class JarvisHomeView(context: Context) : FrameLayout(context) {
 
     interface Listener {
@@ -24,38 +27,24 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
     var listener: Listener? = null
 
     private val root = LinearLayout(context)
-    private val cyan = Color.rgb(46, 220, 255)
-    private val muted = Color.rgb(139, 177, 202)
-    private val panelColor = Color.rgb(15, 35, 58)
-
-    private val ambientOrb = ai.nexola.jarvis.OrbView(context).apply { maxFps = 24 }
+    private val cyan = NexulaTheme.CYAN
+    private val white = NexulaTheme.TEXT_PRIMARY
+    private val muted = NexulaTheme.TEXT_MUTED
+    private val reactor = ai.nexola.jarvis.OrbView(context).apply { maxFps = 30 }
     private lateinit var avatarLabel: TextView
     private val wakeSwitch = Switch(context)
 
     init {
-        setBackgroundColor(Color.rgb(5, 15, 30))
+        background = NexulaTheme.screenBackground()
+        addView(NexulaTheme.HolographicGridView(context),
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(ai.nexola.jarvis.AmbientHudView(context),
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(20), dp(28), dp(20), dp(24))
-
-        // Full-screen ambient energy stays behind the existing Home UI and is visible
-        // only while OrbStateHolder is LISTENING / THINKING / SPEAKING.
-        addView(
-            ai.nexola.jarvis.AmbientHudView(context),
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
-        // The Arc Reactor is rendered only during an explicitly activated character session.
-        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(false)
-        addView(
-            ambientOrb,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
+        root.setPadding(dp(18), dp(18), dp(18), dp(20))
+        root.clipChildren = false
+        root.clipToPadding = false
 
         val scroll = ScrollView(context).apply {
             isFillViewport = true
@@ -63,14 +52,9 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
             setBackgroundColor(Color.TRANSPARENT)
             addView(root)
         }
-        addView(
-            scroll,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(false)
         buildHeader()
         buildReactor()
         buildActions()
@@ -89,212 +73,213 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
     }
 
     private fun buildHeader() {
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val brand = TextView(context).apply {
-            text = "N·E·X·U·L·A"
-            textSize = 27f
-            letterSpacing = 0.12f
+            text = "N E X U L A"
+            textSize = 21f
+            letterSpacing = 0.18f
             setTextColor(cyan)
             typeface = Typeface.create("sans-serif-light", Typeface.BOLD)
-            gravity = Gravity.CENTER
         }
-        root.addView(brand, match())
-
-        val subtitle = TextView(context).apply {
-            text = "J.A.R.V.I.S. INTERFACE"
-            textSize = 10f
-            letterSpacing = 0.28f
+        val sub = TextView(context).apply {
+            text = "STARK INTELLIGENCE"
+            textSize = 8f
+            letterSpacing = 0.14f
             setTextColor(muted)
-            gravity = Gravity.CENTER
+            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
         }
-        root.addView(subtitle, match())
+        top.addView(brand, LinearLayout.LayoutParams(0, dp(34), 1f))
+        top.addView(sub, LinearLayout.LayoutParams(0, dp(34), 1f))
+        root.addView(top, match())
 
-        val status = TextView(context).apply {
-            text = "● SYSTEM READY"
-            textSize = 11f
-            letterSpacing = 0.12f
-            setTextColor(cyan)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(18), 0, dp(8))
+        root.addView(View(context).apply {
+            setBackgroundColor(Color.argb(120, 45, 183, 235))
+        }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(1)).apply {
+            topMargin = dp(7); bottomMargin = dp(10)
+        })
+
+        val statusRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        root.addView(status, match())
+        val status = TextView(context).apply {
+            text = "●  ASSISTANT CORE READY"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(NexulaTheme.ONLINE)
+        }
+        val type = TextView(context).apply {
+            text = "PERSONAL AI"
+            textSize = 9f
+            letterSpacing = 0.12f
+            setTextColor(muted)
+            gravity = Gravity.RIGHT
+        }
+        statusRow.addView(status, LinearLayout.LayoutParams(0, dp(26), 1f))
+        statusRow.addView(type, LinearLayout.LayoutParams(0, dp(26), 1f))
+        root.addView(statusRow, match())
     }
 
     private fun buildReactor() {
-        val container = LinearLayout(context).apply {
-            gravity = Gravity.CENTER
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(12), 0, dp(8))
+        val stage = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
         }
+        stage.addView(reactor, FrameLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
+        ))
 
-        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-
+        val overlay = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
         avatarLabel = TextView(context).apply {
-            text = "JARVIS CORE"
+            text = "NEXULA CORE"
             textSize = 12f
             letterSpacing = 0.2f
             setTextColor(cyan)
             gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
         }
-        container.addView(avatarLabel, match())
-
-        val sub = TextView(context).apply {
-            text = "PERSONAL AI ASSISTANT"
-            textSize = 9f
-            letterSpacing = 0.15f
+        val tagline = TextView(context).apply {
+            text = "AT YOUR SERVICE, SIR"
+            textSize = 8f
+            letterSpacing = 0.18f
             setTextColor(muted)
             gravity = Gravity.CENTER
-            setPadding(0, dp(5), 0, dp(10))
         }
-        container.addView(sub, match())
+        overlay.addView(avatarLabel)
+        overlay.addView(tagline, LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(5) })
+        stage.addView(overlay, FrameLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
+        ))
+        root.addView(stage, LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, dp(218)
+        ).apply { topMargin = dp(4); bottomMargin = dp(4) })
 
-        root.addView(container, match())
+        root.addView(TextView(context).apply {
+            text = "VOICE  •  VISION  •  INTELLIGENCE"
+            textSize = 9f
+            letterSpacing = 0.16f
+            setTextColor(Color.rgb(117, 190, 221))
+            gravity = Gravity.CENTER
+        }, match())
     }
 
     private fun buildActions() {
-        val heading = sectionTitle("COMMAND CENTER")
-        root.addView(heading, match())
-
+        root.addView(sectionTitle("COMMAND INTERFACE"), match())
         val actions = listOf(
-            Pair("AI CHAT", "CHAT"),
-            Pair("LIVE VOICE", "VOICE"),
-            Pair("VISION", "VISION"),
-            Pair("PHONE CONTROL", "PHONE")
+            Triple("◉", "AI CHAT", "CHAT"),
+            Triple("⌁", "LIVE VOICE", "VOICE"),
+            Triple("◎", "VISION", "VISION"),
+            Triple("⌘", "PHONE CONTROL", "PHONE")
         )
-
         for (i in actions.indices step 2) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-
-            row.addView(
-                actionButton(actions[i].first, actions[i].second),
-                weightedParams()
-            )
-
+            row.addView(actionPanel(actions[i].first, actions[i].second, actions[i].third), weightedParams())
             if (i + 1 < actions.size) {
-                row.addView(
-                    actionButton(actions[i + 1].first, actions[i + 1].second),
-                    weightedParams()
-                )
+                row.addView(actionPanel(actions[i + 1].first, actions[i + 1].second, actions[i + 1].third), weightedParams())
             }
-
             root.addView(row, match())
         }
     }
 
-    private fun actionButton(title: String, action: String): TextView {
-        return TextView(context).apply {
-            text = title
-            textSize = 12f
-            letterSpacing = 0.08f
-            gravity = Gravity.CENTER
-            setTextColor(cyan)
-            typeface = Typeface.DEFAULT_BOLD
-            background = roundedBackground(panelColor, cyan)
-            setPadding(dp(8), dp(22), dp(8), dp(22))
-            setOnClickListener {
-                listener?.onAction(action)
+    private fun actionPanel(symbol: String, title: String, action: String): LinearLayout {
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = hudPanel(active = action == "VOICE")
+            setPadding(dp(12), dp(10), dp(8), dp(10))
+            isClickable = true
+            isFocusable = true
+            val glyph = TextView(context).apply {
+                text = symbol
+                textSize = 24f
+                setTextColor(if (action == "PHONE") NexulaTheme.WARNING else cyan)
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             }
+            addView(glyph, LinearLayout.LayoutParams(dp(36), dp(42)))
+            addView(TextView(context).apply {
+                text = title
+                textSize = 10f
+                letterSpacing = 0.07f
+                setTextColor(white)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER_VERTICAL
+            }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            setOnClickListener { listener?.onAction(action) }
         }
     }
 
     private fun buildWakeWord() {
-        root.addView(
-            sectionTitle("VOICE ACTIVATION"),
-            match()
-        )
-
-        val panel = LinearLayout(context).apply {
+        root.addView(sectionTitle("VOICE ACTIVATION"), match())
+        val panelRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundedBackground(panelColor, Color.rgb(35, 85, 115))
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = hudPanel()
+            setPadding(dp(14), dp(8), dp(12), dp(8))
         }
-
-        val labels = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        val title = TextView(context).apply {
+        val labels = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        labels.addView(TextView(context).apply {
             text = "WAKE WORD"
-            textSize = 13f
-            setTextColor(Color.WHITE)
+            textSize = 11f
+            letterSpacing = 0.1f
+            setTextColor(white)
             typeface = Typeface.DEFAULT_BOLD
-        }
-
-        val description = TextView(context).apply {
-            text = "Say \"Nexula\" to activate"
-            textSize = 10f
+        })
+        labels.addView(TextView(context).apply {
+            text = "Say “Nexula” to activate"
+            textSize = 9f
             setTextColor(muted)
-            setPadding(0, dp(5), 0, 0)
-        }
-
-        labels.addView(title, match())
-        labels.addView(description, match())
-
-        panel.addView(
-            labels,
-            LinearLayout.LayoutParams(0, dp(48), 1f)
-        )
-
+            setPadding(0, dp(4), 0, 0)
+        })
+        panelRow.addView(labels, LinearLayout.LayoutParams(0, dp(44), 1f))
         wakeSwitch.text = "OFF"
-        wakeSwitch.textSize = 11f
+        wakeSwitch.textSize = 10f
         wakeSwitch.setTextColor(cyan)
         wakeSwitch.isChecked = false
-
         wakeSwitch.setOnCheckedChangeListener { _, enabled ->
             wakeSwitch.text = if (enabled) "ON" else "OFF"
             listener?.onWakeWordChanged(enabled)
         }
-
-        panel.addView(wakeSwitch)
-
-        root.addView(panel, match())
+        panelRow.addView(wakeSwitch)
+        root.addView(panelRow, match())
     }
 
     private fun buildNavigation() {
-        root.addView(
-            sectionTitle("NAVIGATION"),
-            match()
-        )
-
+        root.addView(sectionTitle("SYSTEM NAVIGATION"), match())
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = roundedBackground(panelColor, Color.rgb(35, 85, 115))
+            background = hudPanel()
         }
-
-        val destinations = listOf(
-            "HOME", "CHAT", "VOICE", "TOOLS", "MORE"
-        )
-
-        destinations.forEach { destination ->
-            val item = TextView(context).apply {
+        listOf("HOME", "CHAT", "VOICE", "TOOLS", "MORE").forEach { destination ->
+            row.addView(TextView(context).apply {
                 text = destination
-                textSize = 9f
-                letterSpacing = 0.03f
+                textSize = 8f
+                letterSpacing = 0.02f
                 gravity = Gravity.CENTER
                 setTextColor(if (destination == "HOME") cyan else muted)
-                setPadding(dp(5), dp(17), dp(5), dp(17))
-                setOnClickListener {
-                    listener?.onNavigation(destination)
-                }
-            }
-
-            row.addView(
-                item,
-                LinearLayout.LayoutParams(0, dp(48), 1f)
-            )
+                setPadding(dp(3), dp(14), dp(3), dp(14))
+                setOnClickListener { listener?.onNavigation(destination) }
+            }, LinearLayout.LayoutParams(0, dp(44), 1f))
         }
-
         root.addView(row, match())
     }
 
     fun setAvatar(avatar: ai.nexola.jarvis.Avatar) {
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
         if (::avatarLabel.isInitialized) {
-            avatarLabel.text = "${avatar.displayName.uppercase()} CORE"
+            avatarLabel.text = avatar.displayName.uppercase() + " CORE"
             avatarLabel.setTextColor(avatar.baseColor)
         }
     }
@@ -314,38 +299,33 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         wakeSwitch.text = if (enabled) "ON" else "OFF"
     }
 
-    private fun sectionTitle(value: String): TextView {
-        return TextView(context).apply {
-            text = value
-            textSize = 10f
-            letterSpacing = 0.18f
-            setTextColor(muted)
-            setPadding(0, dp(20), 0, dp(12))
-        }
+    private fun sectionTitle(value: String): TextView = TextView(context).apply {
+        text = value
+        textSize = 9f
+        letterSpacing = 0.16f
+        setTextColor(muted)
+        setPadding(dp(2), dp(15), 0, dp(8))
     }
 
-    private fun roundedBackground(
-        color: Int,
-        strokeColor: Int
-    ): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(14).toFloat()
-            setStroke(dp(1), strokeColor)
+    private fun hudPanel(active: Boolean = false): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                if (active) 0xD91A5276.toInt() else 0xB913304B.toInt(),
+                0xA9092035.toInt()
+            )
+        ).apply {
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(1), if (active) NexulaTheme.CYAN else 0xAA287DA5.toInt())
         }
-    }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun match(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
+        LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
 
     private fun weightedParams(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(0, dp(68), 1f).apply {
-            setMargins(dp(5), dp(5), dp(5), dp(5))
+        LinearLayout.LayoutParams(0, dp(64), 1f).apply {
+            setMargins(dp(4), dp(4), dp(4), dp(4))
         }
 }
