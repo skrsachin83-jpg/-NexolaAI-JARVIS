@@ -22,7 +22,8 @@ enum class Avatar(
     JARVIS("Jarvis", 0.85f, 0.95f, true, 0),
     FRIDAY("Friday", 1.20f, 1.05f, false, 0),
     ULTRON("Ultron", 0.82f, 0.94f, true, 0),
-    NEXULA("Nexula", 0.98f, 1.0f, true, 0)
+    NEXULA("Nexula", 0.98f, 1.0f, true, 0),
+    RIYA("Riya", 1.18f, 1.02f, false, 0)
 }
 
 class AvatarVoice(
@@ -109,6 +110,7 @@ class AvatarVoice(
             Avatar.FRIDAY -> "Namaste, main Friday hoon. Aapka kaam shuru karein?"
             Avatar.ULTRON -> "मैं ULTRON हूँ। मेरी आवाज़ ध्यान से सुनिए — अब बताइए, किस चुनौती का विश्लेषण करना है?"
             Avatar.NEXULA -> "Welcome Sir, Nexula is online."
+            Avatar.RIYA -> "हाय जान, मैं रिया हूँ। बताइए ना, आज आपका दिन कैसा रहा?"
         }
         speak(line, avatar)
     }
