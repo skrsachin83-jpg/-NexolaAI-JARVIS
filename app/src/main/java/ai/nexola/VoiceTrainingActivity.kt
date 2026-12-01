@@ -2,11 +2,13 @@ package ai.nexola
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
@@ -17,29 +19,34 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.RandomAccessFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * Collects local labelled WAV samples. This does not train an ONNX model or
- * perform speaker verification; those require dedicated ML models.
+ * Collects labelled, private WAV samples and exports a user-controlled ZIP dataset.
+ * Exporting samples is not itself model training; a validated model must be trained
+ * and installed separately before wake detection changes.
  */
 class VoiceTrainingActivity : Activity() {
     companion object {
         private const val REQUEST_MIC = 810
+        private const val REQUEST_EXPORT = 811
         private const val RATE = 16000
         private val wakePrompts = listOf(
-            "Jarvis — normal voice", "Jarvis — softer voice", "Jarvis — louder voice",
-            "Jarvis — conversational voice", "Jarvis — usual phone distance",
-            "Jarvis — a little farther away", "Jarvis — clear and steady",
-            "Jarvis — slightly quicker", "Jarvis — slightly slower", "Jarvis — normal voice",
-            "Jarvis — relaxed voice", "Jarvis — confident voice", "Jarvis — quiet room",
-            "Jarvis — normal voice", "Jarvis — softer voice", "Jarvis — louder voice",
-            "Jarvis — conversational voice", "Jarvis — clear and steady",
-            "Jarvis — normal voice", "Jarvis — final natural sample"
+            "Nexula — normal voice", "Nexula — softer voice", "Nexula — louder voice",
+            "Nexula — conversational voice", "Nexula — usual phone distance",
+            "Nexula — a little farther away", "Nexula — clear and steady",
+            "Nexula — slightly quicker", "Nexula — slightly slower", "Nexula — normal voice",
+            "Nexula — relaxed voice", "Nexula — confident voice", "Nexula — quiet room",
+            "Nexula — normal voice", "Nexula — softer voice", "Nexula — louder voice",
+            "Nexula — conversational voice", "Nexula — clear and steady",
+            "Nexula — normal voice", "Nexula — final natural sample"
         )
         private val ownerPrompts = listOf(
             "My voice is being enrolled for Nexula owner recognition.",
@@ -64,12 +71,13 @@ class VoiceTrainingActivity : Activity() {
     private lateinit var record: Button
     private lateinit var playback: Button
     private lateinit var next: Button
+    private lateinit var export: Button
 
     private val prompts: List<String>
         get() = if (mode == Mode.WAKE) wakePrompts else ownerPrompts
 
     private val folder: File
-        get() = File(filesDir, if (mode == Mode.WAKE) "voice_training/jarvis_wake" else "voice_training/owner_enrollment")
+        get() = File(filesDir, if (mode == Mode.WAKE) "voice_training/nexula_wake" else "voice_training/owner_enrollment")
 
     private fun sampleFile(i: Int = index) = File(folder, "sample_%02d.wav".format(Locale.US, i + 1))
 
@@ -100,7 +108,7 @@ class VoiceTrainingActivity : Activity() {
         body.addView(label("NEXULA VOICE TRAINING STUDIO", 20f, NexulaTheme.CYAN_BRIGHT, true))
         body.addView(label("LOCAL RECORDING • 16 kHz MONO • PRIVATE TO THIS PHONE", 10f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(16))
-        val wakeMode = button("JARVIS WAKE WORD • 20 SAMPLES")
+        val wakeMode = button("NEXULA WAKE WORD • 20 SAMPLES")
         wakeMode.setOnClickListener { switchMode(Mode.WAKE) }
         body.addView(wakeMode)
         body.addView(gap(8))
@@ -130,16 +138,20 @@ class VoiceTrainingActivity : Activity() {
         next = button("NEXT SAMPLE")
         next.setOnClickListener { nextSample() }
         body.addView(next)
+        body.addView(gap(8))
+        export = button("⇩  EXPORT TRAINING DATASET (ZIP)")
+        export.setOnClickListener { requestDatasetExport() }
+        body.addView(export)
         body.addView(gap(18))
         val warning = label(
-            "IMPORTANT: These recordings are training data only. They do not instantly change the bundled wake model. The current ONNX model still detects its existing trained phrase. A separately trained JARVIS ONNX model must be installed before JARVIS can activate background listening. Owner samples are collected for a future speaker-verification model; Nexula does NOT authenticate speakers yet.",
+            "TRAINING STATUS: This screen records labelled samples only. It does not train the ONNX wake model or authenticate the owner yet. Export the dataset after recording; model training and validation are a separate step. Do not rely on voice identity alone to authorize sensitive actions.",
             12f, NexulaTheme.WARNING
         )
         warning.setPadding(dp(12), dp(14), dp(12), dp(14))
         warning.background = NexulaTheme.panelBackground(this, false)
         body.addView(warning)
         body.addView(gap(8))
-        body.addView(label("Privacy: recordings stay in Nexula's private app storage. They are not uploaded to the Worker or any server.", 11f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(label("Privacy: recordings remain in private app storage until you explicitly export them. Export opens Android's save picker; nothing is uploaded automatically.", 11f, NexulaTheme.TEXT_SECONDARY))
         setContentView(page)
         NexulaTheme.applyTo(this)
     }
@@ -155,11 +167,13 @@ class VoiceTrainingActivity : Activity() {
     private fun refresh() {
         val total = prompts.size
         val saved = (0 until total).count { sampleFile(it).exists() }
-        progress.text = (if (mode == Mode.WAKE) "JARVIS WAKE WORD" else "OWNER VOICE") +
+        progress.text = (if (mode == Mode.WAKE) "NEXULA WAKE WORD" else "OWNER VOICE") +
             " • SAMPLE " + (index + 1) + "/" + total + " • SAVED " + saved + "/" + total
         prompt.text = prompts[index]
         playback.isEnabled = sampleFile().exists()
         playback.alpha = if (playback.isEnabled) 1f else 0.45f
+        export.isEnabled = saved > 0 && !recording
+        export.alpha = if (export.isEnabled) 1f else 0.45f
         record.isEnabled = !recording
         next.isEnabled = !recording
         next.text = if (index == total - 1) "FINISH / REVIEW SAMPLES" else "NEXT SAMPLE"
@@ -257,8 +271,68 @@ class VoiceTrainingActivity : Activity() {
             .put("channels", 1)
             .put("format", "pcm_s16le_wav")
             .put("saved_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())))
-        root.put("schema_version", 1).put("samples", fresh)
+        root.put("schema_version", 2).put("wake_phrase", "Nexula").put("samples", fresh)
         manifest.writeText(root.toString(2))
+    }
+
+    private fun requestDatasetExport() {
+        val saved = prompts.indices.count { sampleFile(it).exists() }
+        if (saved == 0) {
+            Toast.makeText(this, "Record at least one sample before export.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val name = if (mode == Mode.WAKE) "Nexula-Wake-Training" else "Nexula-Owner-Voice"
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "$name.zip")
+        }
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Could not open Android save picker: " + e.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_EXPORT || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        exportDataset(uri)
+    }
+
+    private fun exportDataset(uri: Uri) {
+        export.isEnabled = false
+        thread(name = "nexula-dataset-export") {
+            val error = try {
+                val files = folder.listFiles()?.filter { it.isFile && (it.extension.equals("wav", true) || it.name == "samples.json") }
+                    ?: emptyList()
+                check(files.isNotEmpty()) { "No recorded samples found" }
+                contentResolver.openOutputStream(uri)?.use { raw ->
+                    ZipOutputStream(raw).use { zip ->
+                        val readme = "Nexula voice dataset\nMode: " + (if (mode == Mode.WAKE) "wake-word positive samples" else "owner voice enrollment") +
+                            "\nFormat: 16 kHz, mono, PCM signed 16-bit WAV\nThese recordings are user-provided training data. They have not been used to train or validate a model.\n"
+                        zip.putNextEntry(ZipEntry("README.txt"))
+                        zip.write(readme.toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
+                        files.sortedBy { it.name }.forEach { file ->
+                            zip.putNextEntry(ZipEntry(file.name))
+                            FileInputStream(file).use { input -> input.copyTo(zip) }
+                            zip.closeEntry()
+                        }
+                    }
+                } ?: throw IllegalStateException("Could not write to selected destination")
+                null
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            }
+            runOnUiThread {
+                export.isEnabled = true
+                Toast.makeText(this, if (error == null) "Training dataset ZIP saved. Share it only where you intend." else "Export failed: " + error, Toast.LENGTH_LONG).show()
+                refresh()
+            }
+        }
     }
 
     private fun playSample() {
