@@ -58,7 +58,12 @@ class OrbOverlay(private val ctx: Context) {
                 setPadding(0, 0, 0, (ctx.resources.displayMetrics.heightPixels * 0.12f).toInt())
             }
             frame.addView(label, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = (ctx.resources.displayMetrics.heightPixels * 0.11f).toInt()
+            })
 
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 else WindowManager.LayoutParams.TYPE_PHONE
