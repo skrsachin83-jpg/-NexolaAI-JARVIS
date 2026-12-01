@@ -22,6 +22,8 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r ml-training/requirements.txt
 python ml-training/train_voice_models.py --dataset /path/to/Nexula-Voice-Training-Dataset.zip --out trained_models
+# Only after reviewing the report and choosing to replace the app models:
+python ml-training/train_voice_models.py --dataset /path/to/Nexula-Voice-Training-Dataset.zip --out trained_models --install-assets
 ```
 
 On Windows, activate with `.venv\\Scripts\\activate`. The script exports:
