@@ -113,8 +113,8 @@ def augment(x):
     return y
 
 def train_model(pos, neg, out_path, label, epochs=35):
-    if len(pos)<8 or len(neg)<8:
-        raise RuntimeError(f"{label}: need at least 8 positive and 8 negative recordings; got {len(pos)} and {len(neg)}")
+    if len(pos)<20 or len(neg)<20:
+        raise RuntimeError(f"{label}: need at least 20 positive and 20 negative recordings; got {len(pos)} and {len(neg)}")
     samples = [(x,1) for x in pos] + [(x,0) for x in neg]
     random.shuffle(samples)
     xs=np.stack([x for x,_ in samples]); ys=np.array([y for _,y in samples],np.float32)
