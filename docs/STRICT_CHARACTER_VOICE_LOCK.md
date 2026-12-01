@@ -65,3 +65,20 @@ These rules are compatibility constraints. Implementations must preserve existin
 5. Verify the character exits within the specified interval after each completed response, including during a continuous listening session.
 6. Restart the app and verify the persona-to-voice mapping remains unchanged.
 7. Run the Android CI build/tests and test on a real Android device; CI alone does not verify the actual sound.
+
+
+## 9. Canonical Gemini voice profiles
+
+The Cloudflare Worker `HUMAN_VOICES` map is the runtime source of truth. The Android Voice Training Studio must expose all five profiles in this order and must send the matching lowercase avatar key to `POST /tts-human`.
+
+| Persona | Fixed Gemini voice | Required audible identity |
+|---|---|---|
+| JARVIS | `Charon` | Mature British gentleman; rich low-mid baritone, measured, precise, quietly authoritative; natural Hindi pronunciation when speaking Hindi. |
+| ULTRON | `Algieba` | Dark commanding masculine baritone; dense low-mid resonance, restrained metallic edge and grit; controlled, never shouting or cartoonish. |
+| FRIDAY | `Kore` | Bright, ringing feminine upper-mid voice; graceful, warm, poised and crisp; lively without becoming shrill. |
+| NEXULA | `Sadaltager` | Warm, mature, reassuring mid-low assistant voice; natural Hindi/English, smooth conversational rhythm and restrained expression. |
+| RIYA | `Aoede` | Adult Indian feminine voice; melodious, warm mid-high register; authentic Indian Hindi/Hinglish pronunciation and affectionate but mature delivery. |
+
+Voice names are fixed provider selections, not guaranteed proof that the provider currently returns playable audio. Keep Strict Voice Lock fail-closed: provider errors must be surfaced, never replaced with a different persona or Android device TTS. A provider/model/voice availability check and real-device playback test are required before declaring audio verified.
+
+The Studio has five persona preview buttons. The voice-training dataset itself intentionally retains four recording groups: wake-positive, non-wake-negative, owner-positive and other-speaker-negative. These are four dataset classes, not four avatar voices.
