@@ -553,35 +553,44 @@ async function handleTtsHuman(request, env, cors) {
     return json({ error: "Strict Voice Lock: unknown avatar; no default voice substitution is allowed." }, 400, cors);
   }
   const avatar = requestedAvatar;
-  const text = String(body.text || "").replace(/\s+/g, " ").trim().slice(0, MAX_TTS_CHARS);
+  const text = String(body.text || "").replace(/\\s+/g, " ").trim().slice(0, MAX_TTS_CHARS);
   if (!text) return json({ error: "text missing" }, 400, cors);
 
   const apiKey = env.GEMINI_API_KEY || env.GEMINI;
   if (!apiKey) return json({ error: "GEMINI_API_KEY is not configured" }, 503, cors);
   const selected = HUMAN_VOICES[avatar];
+  const model = env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL;
 
-  // Gemini 3.8 expects the transcript and delivery style in separate fields.
-  // Putting style instructions in transcript text can cause them to be spoken aloud.
+  // Gemini TTS uses the standard generateContent endpoint. The Interactions API
+  // does not support this TTS model; keep transcript and delivery style separate.
   let upstream;
   try {
-    upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        model: env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL,
-        input: [{
-          type: "user_input",
-          content: [{
-            type: "text",
-            text,
-            annotations: [{ type: "speech_metadata", style: selected.style }]
-          }]
-        }],
-        response_format: { type: "audio" },
-        generation_config: { speech_config: [{ voice: selected.voice }] }
-      }),
-      signal: AbortSignal.timeout(60000)
-    });
+    upstream = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(model) + ":generateContent",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          contents: [{
+            role: "user",
+            parts: [{
+              text,
+              speechMetadata: { style: selected.style }
+            }]
+          }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: selected.voice }
+              }
+            }
+          }
+        }),
+        signal: AbortSignal.timeout(60000)
+      }
+    );
   } catch (e) {
     return json({ error: "Gemini TTS connection failed", detail: scrub(e?.message) }, 502, cors);
   }
@@ -595,22 +604,24 @@ async function handleTtsHuman(request, env, cors) {
   try { result = await upstream.json(); }
   catch { return json({ error: "Gemini TTS returned invalid JSON" }, 502, cors); }
 
-  // Interactions REST response: steps[].content[] contains an audio block.
-  const audioBlock = (result.steps || [])
-    .filter(step => step.type === "model_output")
-    .flatMap(step => step.content || [])
-    .find(part => part.type === "audio" && part.data);
-  const encoded = audioBlock?.data || result.output_audio?.data;
+  const candidate = result.candidates?.[0];
+  const audioPart = (candidate?.content?.parts || [])
+    .find(part => part.inlineData?.data);
+  const encoded = audioPart?.inlineData?.data;
   if (!encoded) {
-    const errText = result.error?.message || result.status || "no audio block";
-    return json({ error: "Gemini TTS returned no audio", detail: scrub(errText) }, 502, cors);
+    const reason = candidate?.finishReason || result.promptFeedback?.blockReason ||
+      result.error?.message || "no inline audio payload";
+    return json({
+      error: "Gemini TTS returned no audio",
+      detail: scrub(String(reason))
+    }, 502, cors);
   }
 
   try {
     const audioBytes = base64ToBytes(encoded);
     if (!audioBytes.length) return json({ error: "Gemini TTS returned empty audio" }, 502, cors);
 
-    // Gemini 3.8 unary TTS returns a complete WAV file by default.
+    // Unary Gemini TTS normally returns a complete WAV file; wrap raw PCM only if needed.
     const isWav = audioBytes.length >= 12 &&
       String.fromCharCode(...audioBytes.slice(0, 4)) === "RIFF" &&
       String.fromCharCode(...audioBytes.slice(8, 12)) === "WAVE";
