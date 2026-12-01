@@ -38,25 +38,27 @@ class VoiceTrainingActivity : Activity() {
         private const val REQUEST_MIC = 810
         private const val REQUEST_EXPORT = 811
         private const val RATE = 16000
-        private val wakePrompts = listOf(
-            "Nexula — normal voice", "Nexula — softer voice", "Nexula — louder voice",
-            "Nexula — conversational voice", "Nexula — usual phone distance",
-            "Nexula — a little farther away", "Nexula — clear and steady",
-            "Nexula — slightly quicker", "Nexula — slightly slower", "Nexula — normal voice",
-            "Nexula — relaxed voice", "Nexula — confident voice", "Nexula — quiet room",
-            "Nexula — normal voice", "Nexula — softer voice", "Nexula — louder voice",
-            "Nexula — conversational voice", "Nexula — clear and steady",
-            "Nexula — normal voice", "Nexula — final natural sample"
+        private val wakePrompts = List(20) { "Nexula" }
+        private val wakeGuidance = listOf(
+            "Normal, natural voice", "Slightly softer voice", "Clear, confident voice",
+            "Normal conversational distance", "A little farther from the phone",
+            "Quiet-room recording", "Slightly louder, without shouting",
+            "Relaxed speaking pace", "A little quicker, still clear",
+            "A little slower, still natural", "Gentle voice", "Firm voice",
+            "Turn slightly left while speaking", "Turn slightly right while speaking",
+            "Phone at your usual distance", "Phone a little farther away",
+            "Normal voice again", "Soft but clear voice",
+            "Confident everyday voice", "Final natural sample"
         )
         private val ownerPrompts = listOf(
-            "My voice is being enrolled for Nexula owner recognition.",
-            "Nexula, this is my voice. Please recognize me as the owner.",
-            "I am speaking naturally so Nexula can learn my voice characteristics.",
-            "I want Nexula to distinguish my voice from other speakers.",
-            "These recordings are stored privately on this phone.",
-            "Nexula should request confirmation before sensitive actions.",
-            "This is my personal voice enrollment sample.",
-            "This is the final sample for my owner voice enrollment."
+            "मेरा नाम नहीं, मेरी आवाज़ पहचानने के लिए यह नमूना रिकॉर्ड हो रहा है।",
+            "Nexula, यह मेरी आवाज़ है। मैं आपका मालिक हूँ।",
+            "मैं सामान्य तरीके से बोल रहा हूँ ताकि मेरी आवाज़ का नमूना साफ़ रिकॉर्ड हो।",
+            "कृपया मेरी आवाज़ और दूसरे लोगों की आवाज़ में अंतर समझने के लिए यह नमूना रखें।",
+            "आज मैं Nexula को अपनी आवाज़ के आठ नमूने दे रहा हूँ।",
+            "Nexula, मेरे निजी काम से पहले ज़रूरी अनुमति ज़रूर लेना।",
+            "This is my natural speaking voice for my personal voice dataset.",
+            "This is my final owner voice sample for Nexula."
         )
     }
 
@@ -189,7 +191,7 @@ class VoiceTrainingActivity : Activity() {
         val saved = (0 until total).count { sampleFile(it).exists() }
         progress.text = (if (mode == Mode.WAKE) "NEXULA WAKE WORD" else "OWNER VOICE") +
             " • SAMPLE " + (index + 1) + "/" + total + " • SAVED " + saved + "/" + total
-        prompt.text = prompts[index]
+        prompt.text = if (mode == Mode.WAKE) "Nexula\\n\\n" + wakeGuidance[index] else prompts[index]
         playback.isEnabled = sampleFile().exists()
         playback.alpha = if (playback.isEnabled) 1f else 0.45f
         export.isEnabled = saved > 0 && !recording
@@ -217,7 +219,7 @@ class VoiceTrainingActivity : Activity() {
                 val pcm = capture(duration)
                 target.parentFile?.mkdirs()
                 writeWav(target, pcm)
-                writeManifest(target, phrase)
+                writeManifest(target, phrase, guidance)
                 null
             } catch (e: Exception) {
                 e.message ?: e.javaClass.simpleName
@@ -276,7 +278,7 @@ class VoiceTrainingActivity : Activity() {
         out.write(v and 255); out.write((v shr 8) and 255)
     }
 
-    private fun writeManifest(file: File, phrase: String) {
+    private fun writeManifest(file: File, phrase: String, guidance: String) {
         val manifest = File(folder, "samples.json")
         val root = if (manifest.exists()) JSONObject(manifest.readText()) else JSONObject()
         val old = root.optJSONArray("samples") ?: JSONArray()
