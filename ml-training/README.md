@@ -8,10 +8,10 @@ Record all four groups, then use **EXPORT VOICE DATASET (.ZIP)**:
 
 - `wake_positive`: 20 recordings; the owner says only **“Nexula”**.
 - `wake_negative`: 20 recordings of ordinary speech that does **not** contain “Nexula”.
-- `owner_positive`: 8 recordings of the owner's voice.
-- `owner_negative`: 8 recordings from a different adult speaker.
+- `owner_positive`: 20 recordings of the owner's voice.
+- `owner_negative`: 20 recordings from a different adult speaker.
 
-Keep the phone 15–25 cm from the mouth, use a quiet room, speak naturally, and avoid clipping. The Studio rejects near-silent and heavily clipped recordings. The ZIP remains under the user's control; the app does not upload it.
+Keep the phone 15–25 cm from the mouth, use a quiet room, speak naturally, and avoid clipping. The Studio rejects near-silent and heavily clipped recordings. Record each category until all 20/20/20/20 samples are saved. The ZIP remains under the user's control; the app does not upload it.
 
 ## 2. Train on a computer or Google Colab
 
@@ -33,6 +33,6 @@ The model input contract is float32 `[1,40,101]`, with one output logit, matchin
 
 ## 3. Important safety and quality limits
 
-This is a starter personal fine-tuning pipeline, not a certified biometric system. Eight owner and eight other-speaker recordings are a small dataset and can overfit. Do not use voice matching as the only factor for payments, unlocking accounts, or other sensitive actions. Keep explicit user confirmation and Android permissions.
+This is a starter personal fine-tuning pipeline, not a certified biometric system. Twenty owner and twenty other-speaker recordings are still a small dataset and can overfit. Do not use voice matching as the only factor for payments, unlocking accounts, or other sensitive actions. Keep explicit user confirmation and Android permissions.
 
 The Studio's ZIP is training data, **not a trained model**. The current app continues to use its bundled ONNX assets until a separately trained and validated model is installed. No model is automatically deployed by this script.
