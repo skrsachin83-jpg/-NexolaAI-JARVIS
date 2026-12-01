@@ -30,7 +30,10 @@ class OrbOverlay(private val ctx: Context) {
             hideTask?.let(main::removeCallbacks)
             hideTask = null
             if (!canShow()) return@post
-            if (root != null) {
+            val existing = root
+            if (existing != null) {
+                existing.animate().cancel()
+                existing.alpha = 1f
                 monitorState()
                 return@post
             }
