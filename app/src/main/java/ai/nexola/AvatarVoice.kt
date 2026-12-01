@@ -34,6 +34,7 @@ class AvatarVoice(
     private var tts: TextToSpeech? = null
     private var ready = false
     private var current = Avatar.JARVIS
+    private var pendingSpeech: Pair<String, Avatar>? = null
 
     var locale: Locale = Locale("hi", "IN")
     var onSpeakStart: ((Avatar) -> Unit)? = null
@@ -61,20 +62,30 @@ class AvatarVoice(
                     }
                 })
                 ready = true
-                main.post { onReady?.invoke() }
+                main.post {
+                    onReady?.invoke()
+                    val pending = pendingSpeech
+                    pendingSpeech = null
+                    pending?.let { speak(it.first, it.second) }
+                }
             }
         }
     }
 
     fun speak(text: String, avatar: Avatar) {
-        val engine = tts ?: return
-        if (!ready || text.isBlank()) return
+        if (text.isBlank()) return
         current = avatar
+        if (!ready) {
+            pendingSpeech = text to avatar
+            return
+        }
+        val engine = tts ?: return
         applyProfile(engine, avatar)
         engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), UUID.randomUUID().toString())
     }
 
     fun stop() {
+        pendingSpeech = null
         try { tts?.stop() } catch (_: Exception) {}
     }
 
