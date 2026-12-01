@@ -2,6 +2,7 @@ package ai.nexola
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -18,6 +19,8 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -130,6 +133,10 @@ class VoiceTrainingActivity : Activity() {
         next = button("NEXT SAMPLE")
         next.setOnClickListener { nextSample() }
         body.addView(next)
+        body.addView(gap(18))
+        val export = button("EXPORT VOICE DATASET (.ZIP)")
+        export.setOnClickListener { exportDataset() }
+        body.addView(export)
         body.addView(gap(18))
         val warning = label(
             "IMPORTANT: These recordings are training data only. They do not instantly change the bundled wake model. The bundled ONNX model is configured for the Nexula wake phrase. These recordings do not update that model; model retraining and validation are a separate step. Owner samples are collected for a future speaker-verification model; Nexula does NOT authenticate speakers yet.",
@@ -259,6 +266,47 @@ class VoiceTrainingActivity : Activity() {
             .put("saved_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())))
         root.put("schema_version", 1).put("samples", fresh)
         manifest.writeText(root.toString(2))
+    }
+
+    private fun exportDataset() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "Nexula-Voice-Training-Dataset.zip")
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, 811)
+    }
+
+    @Deprecated("Deprecated by Android but retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 811 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        thread(name = "nexula-dataset-export") {
+            val message = try {
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    ZipOutputStream(output).use { zip ->
+                        val root = File(filesDir, "voice_training")
+                        val files = root.walkTopDown().filter { it.isFile }.toList()
+                        check(files.isNotEmpty()) { "No voice samples recorded yet." }
+                        for (file in files) {
+                            val name = file.relativeTo(root).invariantSeparatorsPath
+                            zip.putNextEntry(ZipEntry("voice_training/" + name))
+                            file.inputStream().use { it.copyTo(zip) }
+                            zip.closeEntry()
+                        }
+                        zip.putNextEntry(ZipEntry("README.txt"))
+                        zip.write("Nexula wake phrase dataset. 16 kHz mono PCM WAV. These are labelled recordings, not a trained model. Owner samples are not authentication credentials.".toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
+                    }
+                } ?: throw IllegalStateException("Cannot create ZIP output.")
+                "Voice dataset ZIP exported."
+            } catch (e: Exception) {
+                "Export failed: " + (e.message ?: e.javaClass.simpleName)
+            }
+            runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
+        }
     }
 
     private fun playSample() {
