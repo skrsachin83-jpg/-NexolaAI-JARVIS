@@ -29,7 +29,10 @@ class AmbientHudView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val snap = OrbStateHolder.snap
-        if (snap.state == OrbState.IDLE) return
+        if (snap.state == OrbState.IDLE) {
+            postInvalidateDelayed(150)
+            return
+        }
 
         val w = width.toFloat()
         val h = height.toFloat()
