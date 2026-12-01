@@ -11,7 +11,6 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.TextView
 
 /**
  * Full-display cinematic HUD. All overlay windows are non-focusable and non-touchable:
@@ -48,23 +47,6 @@ class OrbOverlay(private val ctx: Context) {
                 animationSpeed = 1.15f
             }, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
 
-            val label = TextView(ctx).apply {
-                text = OrbStateHolder.snap.avatar.displayName.uppercase()
-                textSize = 17f
-                letterSpacing = 0.22f
-                gravity = Gravity.CENTER
-                setTextColor(OrbStateHolder.snap.avatar.baseColor)
-                setShadowLayer(18f, 0f, 0f, OrbStateHolder.snap.avatar.baseColor)
-                setPadding(0, 0, 0, (ctx.resources.displayMetrics.heightPixels * 0.12f).toInt())
-            }
-            frame.addView(label, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                bottomMargin = (ctx.resources.displayMetrics.heightPixels * 0.11f).toInt()
-            })
-
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 else WindowManager.LayoutParams.TYPE_PHONE
             val lp = WindowManager.LayoutParams(
@@ -96,7 +78,7 @@ class OrbOverlay(private val ctx: Context) {
             override fun run() {
                 val v = root ?: return
                 if (OrbStateHolder.snap.state == OrbState.IDLE) {
-                    hide(0)
+                    hide(2000)
                 } else {
                     main.postDelayed(this, 180)
                 }
