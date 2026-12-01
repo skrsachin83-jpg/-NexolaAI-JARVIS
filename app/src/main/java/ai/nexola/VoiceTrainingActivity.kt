@@ -139,7 +139,7 @@ class VoiceTrainingActivity : Activity() {
         body.addView(export)
         body.addView(gap(18))
         val warning = label(
-            "IMPORTANT: These recordings are training data only. They do not instantly change the bundled wake model. The bundled ONNX model is configured for the Nexula wake phrase. These recordings do not update that model; model retraining and validation are a separate step. Owner samples are collected for a future speaker-verification model; Nexula does NOT authenticate speakers yet.",
+            "IMPORTANT: These are labelled training recordings only. Export the ZIP to prepare a dataset. They do not update the bundled ONNX model, and owner samples do not authenticate a speaker. A separately trained and validated wake-word and speaker model is still required.",
             12f, NexulaTheme.WARNING
         )
         warning.setPadding(dp(12), dp(14), dp(12), dp(14))
@@ -162,7 +162,7 @@ class VoiceTrainingActivity : Activity() {
     private fun refresh() {
         val total = prompts.size
         val saved = (0 until total).count { sampleFile(it).exists() }
-        progress.text = (if (mode == Mode.WAKE) "JARVIS WAKE WORD" else "OWNER VOICE") +
+        progress.text = (if (mode == Mode.WAKE) "NEXULA WAKE WORD" else "OWNER VOICE") +
             " • SAMPLE " + (index + 1) + "/" + total + " • SAVED " + saved + "/" + total
         prompt.text = prompts[index]
         playback.isEnabled = sampleFile().exists()
@@ -182,7 +182,7 @@ class VoiceTrainingActivity : Activity() {
         record.text = "●  RECORDING…"
         record.isEnabled = false
         val target = sampleFile()
-        val phrase = prompts[index]
+        val phrase = if (mode == Mode.WAKE) "Nexula" else prompts[index]
         val duration = if (mode == Mode.WAKE) 2500 else 4500
         thread(name = "nexula-voice-training") {
             val error = try {
