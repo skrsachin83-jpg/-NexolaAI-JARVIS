@@ -141,7 +141,18 @@ def train_model(pos, neg, out_path, label, epochs=35):
     with torch.no_grad():
         logits=model(torch.tensor(val_x).to(DEVICE)).cpu().numpy().reshape(-1)
         probs=1/(1+np.exp(-logits))
-        pred=probs>=0.5
+        candidates=np.linspace(0.10,0.95,18)
+        scored=[]
+        for threshold in candidates:
+            pred=probs>=threshold
+            tp=float(((pred==1)&(val_y==1)).sum())
+            tn=float(((pred==0)&(val_y==0)).sum())
+            fp=float(((pred==1)&(val_y==0)).sum())
+            fn=float(((pred==0)&(val_y==1)).sum())
+            tpr=tp/max(1.0,tp+fn); tnr=tn/max(1.0,tn+fp)
+            scored.append((0.5*(tpr+tnr),float(threshold),tpr,tnr,fp/max(1.0,fp+tn)))
+        balanced, chosen, tpr, tnr, fpr=max(scored,key=lambda row:row[0])
+        pred=probs>=chosen
         accuracy=float((pred==val_y).mean())
     out_path.parent.mkdir(parents=True,exist_ok=True)
     torch.onnx.export(model.cpu(),torch.zeros(1,N_MELS,N_FRAMES),str(out_path),
@@ -149,6 +160,10 @@ def train_model(pos, neg, out_path, label, epochs=35):
         dynamic_axes=None)
     return {"samples_positive":len(pos),"samples_negative":len(neg),
             "validation_samples":len(val_y),"validation_accuracy":round(accuracy,4),
+            "balanced_accuracy":round(balanced,4),"threshold":round(chosen,3),
+            "validation_true_positive_rate":round(tpr,4),
+            "validation_true_negative_rate":round(tnr,4),
+            "validation_false_positive_rate":round(fpr,4),
             "warning":"Small personal datasets can overfit; validate with fresh voices/noise before deployment."}
 
 def main():
@@ -177,12 +192,12 @@ def main():
     report["owner"]=train_model(owner_pos,owner_neg,out/"owner.onnx","owner",args.epochs)
     (out/"training_report.json").write_text(json.dumps(report,indent=2))
     (out/"wake.json").write_text(json.dumps({
-        "phrase":"Nexula","threshold":0.70,"sample_rate":SR,"audio_window_samples":SR,
+        "phrase":"Nexula","threshold":report["wake"]["threshold"],"sample_rate":SR,"audio_window_samples":SR,
         "n_mels":N_MELS,"n_fft":N_FFT,"hop_length":HOP,"win_length":WIN,
         "window_frames":100,"model_size":"personal-tiny-cnn",
         "training_report":"training_report.json"},indent=2))
     (out/"owner.json").write_text(json.dumps({
-        "threshold":0.70,"sample_rate":SR,"n_mels":N_MELS,"n_fft":N_FFT,
+        "threshold":report["owner"]["threshold"],"sample_rate":SR,"n_mels":N_MELS,"n_fft":N_FFT,
         "hop_length":HOP,"win_length":WIN,"model":"owner.onnx",
         "warning":"Not suitable as sole authentication for financial, account, or other high-risk actions."},indent=2))
     if args.install_assets:
