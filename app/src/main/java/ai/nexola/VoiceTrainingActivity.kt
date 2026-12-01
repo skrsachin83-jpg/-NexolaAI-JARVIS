@@ -173,11 +173,13 @@ class VoiceTrainingActivity : Activity() {
         body.addView(label("VOICE PREVIEW / SOUND CHECK", 14f, NexulaTheme.CYAN_BRIGHT, true))
         body.addView(label("Tap each character to hear its current Cloud TTS voice. This checks playback; it does not train or clone a voice.", 11f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(8))
+        // Five immutable Cloudflare/Gemini voice profiles; keep labels aligned with HUMAN_VOICES.
         val voicePreviews = listOf(
-            Triple("JARVIS • DEEP GENTLEMAN", Avatar.JARVIS, "Good evening, Sir. I am Jarvis. How may I assist you?"),
-            Triple("FRIDAY • BRIGHT FEMALE", Avatar.FRIDAY, "Hello, Boss. Friday is online and ready when you are."),
-            Triple("ULTRON • POWERFUL BARITONE", Avatar.ULTRON, "I am Ultron. Systems are online. Let us proceed."),
-            Triple("NEXULA • PREMIUM AI", Avatar.NEXULA, "Welcome Sir, Nexula is online.")
+            Triple("JARVIS • BRITISH GENTLEMAN BARITONE", Avatar.JARVIS, "Good evening, Sir. I am Jarvis. How may I assist you?"),
+            Triple("ULTRON • DARK COMMANDING BARITONE", Avatar.ULTRON, "I am Ultron. Systems are online. Let us proceed."),
+            Triple("FRIDAY • BRIGHT, ELEGANT FEMALE", Avatar.FRIDAY, "Hello, Boss. Friday is online and ready when you are."),
+            Triple("NEXULA • WARM, MATURE PERSONAL AI", Avatar.NEXULA, "Welcome Sir, Nexula is online."),
+            Triple("RIYA • NATURAL INDIAN FEMALE", Avatar.RIYA, "हाय जान, मैं रिया हूँ। बताइए ना, आज आपका दिन कैसा रहा?")
         )
         voicePreviews.forEach { (title, avatar, sample) ->
             val previewButton = button("▶  " + title)
