@@ -49,7 +49,7 @@ enum class Avatar(
     ),
     NEXULA(
         displayName = "Nexula",
-        baseColor = 0xFF6C8CFF.toInt(),
+        baseColor = 0xFF168BFF.toInt(),
         rotation = 0.16f,
         breathSeconds = 4.1f,
         spiky = false,
@@ -64,7 +64,7 @@ enum class Avatar(
     ),
     FRIDAY(
         displayName = "Friday",
-        baseColor = 0xFFFF9D4A.toInt(),
+        baseColor = 0xFF83F1FF.toInt(),
         rotation = 0.18f,
         breathSeconds = 3.4f,
         spiky = false,
@@ -81,7 +81,7 @@ enum class Avatar(
     ),
     ULTRON(
         displayName = "Ultron",
-        baseColor = 0xFFFF3B3B.toInt(),
+        baseColor = 0xFFFFA34A.toInt(),
         rotation = 0.10f,
         breathSeconds = 6.0f,
         spiky = true,
@@ -99,7 +99,7 @@ enum class Avatar(
     ),
     DEVICE(
         displayName = "Device",
-        baseColor = 0xFF8B9DFF.toInt(),
+        baseColor = 0xFF168BFF.toInt(),
         rotation = 0.12f,
         breathSeconds = 5.2f,
         spiky = false,
