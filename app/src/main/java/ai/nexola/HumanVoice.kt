@@ -26,6 +26,7 @@ class HumanVoice(
     private val local = AvatarVoice(appCtx)
     private var player: MediaPlayer? = null
     @Volatile private var requestId = 0
+    @Volatile private var lastFailure = "TTS request failed without a provider response."
 
     var onSpeakStart: ((Avatar) -> Unit)? = null
     var onSpeakDone: ((Avatar) -> Unit)? = null
@@ -53,7 +54,7 @@ class HumanVoice(
                     return@post
                 }
                 if (file != null) play(file, text, avatar)
-                else onSpeakError?.invoke(avatar, "Locked voice provider did not return audio.")
+                else onSpeakError?.invoke(avatar, lastFailure)
             }
         }
     }
@@ -114,8 +115,19 @@ class HumanVoice(
                 .toString()
             connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
 
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-            if (!(connection.contentType ?: "").contains("audio", ignoreCase = true)) return null
+            val status = connection.responseCode
+            if (status != HttpURLConnection.HTTP_OK) {
+                val detail = try { (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
+                lastFailure = "TTS provider HTTP " + status + if (detail.isBlank()) "" else ": " + detail.take(320)
+                return null
+            }
+            val contentType = connection.contentType ?: ""
+            if (!contentType.contains("audio", ignoreCase = true)) {
+                val detail = try { connection.inputStream.bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
+                lastFailure = "TTS returned non-audio response (" + contentType + ")" + if (detail.isBlank()) "" else ": " + detail.take(240)
+                return null
+            }
+            lastFailure = "TTS response received but audio could not be saved."
 
             val file = if (dest != null) File(dest.path + ".part") else File(appCtx.cacheDir, "nexola_tts_${System.nanoTime()}.wav")
             connection.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
@@ -125,7 +137,8 @@ class HumanVoice(
             } else if (dest != null) {
                 if (file.renameTo(dest)) dest else { file.delete(); null }
             } else file
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            lastFailure = ("TTS network/read error: " + (e.message ?: e.javaClass.simpleName)).take(360)
             null
         } finally {
             connection?.disconnect()
