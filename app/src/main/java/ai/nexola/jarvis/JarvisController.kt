@@ -30,6 +30,9 @@ interface JarvisHost {
     /** Start listening for the next sentence. Result goes to [JarvisController.onTranscript]. */
     fun startListening()
 
+    /** Stop the current spoken response when the user interrupts. */
+    fun stopSpeaking() {}
+
     fun isAppInForeground(): Boolean
 }
 
@@ -163,6 +166,17 @@ class JarvisController(context: Context, private val host: JarvisHost) {
                 avatar = intent.avatar
                 OrbStateHolder.requestBoot()
                 say(avatar.bootLine, AutoMood.baseMood(app))
+            }
+            VoiceIntent.Silence -> {
+                main.removeCallbacks(timeout)
+                host.stopSpeaking()
+                OrbStateHolder.setState(OrbState.LISTENING)
+                host.startListening()
+                main.postDelayed(timeout, 9000)
+            }
+            VoiceIntent.EndSession -> {
+                host.stopSpeaking()
+                dismiss()
             }
             VoiceIntent.Dismiss -> dismiss()
             VoiceIntent.Time -> {

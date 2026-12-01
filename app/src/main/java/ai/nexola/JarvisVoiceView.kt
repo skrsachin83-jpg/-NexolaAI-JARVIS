@@ -36,6 +36,9 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private lateinit var voiceButton: Button
 
     private var listening = false
+    private lateinit var coreCaption: TextView
+    private lateinit var brandTitle: TextView
+    private lateinit var subtitleText: TextView
 
     init {
         orientation = VERTICAL
@@ -51,7 +54,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     }
 
     private fun createHeader() {
-        val brand = TextView(context).apply {
+        brandTitle = TextView(context).apply {
             text = NexulaTheme.BRAND_NAME
             textSize = 25f
             letterSpacing = 0.16f
@@ -60,8 +63,8 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER
         }
 
-        val subtitle = TextView(context).apply {
-            text = "J.A.R.V.I.S. LIVE VOICE INTERFACE"
+        subtitleText = TextView(context).apply {
+            text = "LIVE VOICE INTERFACE"
             textSize = 10f
             letterSpacing = 0.12f
             setTextColor(muted)
@@ -69,7 +72,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         }
 
         addView(
-            brand,
+            brandTitle,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -77,7 +80,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         )
 
         addView(
-            subtitle,
+            subtitleText,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -88,57 +91,33 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     }
 
     private fun createVoiceCore() {
-        val coreContainer = LinearLayout(context).apply {
-            gravity = Gravity.CENTER
-            orientation = VERTICAL
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    Color.rgb(12, 57, 88),
-                    Color.rgb(21, 37, 78),
-                    Color.rgb(42, 29, 83)
-                )
-            ).apply {
-                shape = GradientDrawable.OVAL
-                setStroke(dp(2), cyan)
-            }
-        }
-
-        val core = TextView(context).apply {
-            text = "N"
-            textSize = 62f
-            typeface = Typeface.DEFAULT_BOLD
+        // Shared avatar-aware reactor, matching Home, ambient and lock-screen visuals.
+        val reactor = ai.nexola.jarvis.OrbView(context).apply { maxFps = 30 }
+        addView(reactor, LinearLayout.LayoutParams(dp(250), dp(250)).apply { bottomMargin = dp(8) })
+        coreCaption = TextView(context).apply {
+            text = "JARVIS CORE"
+            textSize = 10f
+            letterSpacing = 0.15f
             setTextColor(cyan)
             gravity = Gravity.CENTER
         }
+        addView(coreCaption, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        setAvatar(ai.nexola.jarvis.OrbStateHolder.snap.avatar)
+    }
 
-        coreContainer.addView(
-            core,
-            LinearLayout.LayoutParams(dp(150), dp(150))
-        )
-
-        addView(
-            coreContainer,
-            LinearLayout.LayoutParams(dp(170), dp(170)).apply {
-                bottomMargin = dp(18)
-            }
-        )
-
-        val coreCaption = TextView(context).apply {
-            text = "NEXULA VOICE CORE"
-            textSize = 10f
-            letterSpacing = 0.15f
-            setTextColor(purple)
-            gravity = Gravity.CENTER
+    fun setAvatar(avatar: ai.nexola.jarvis.Avatar) {
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+        if (::coreCaption.isInitialized) {
+            coreCaption.text = "${avatar.displayName.uppercase()} ARC REACTOR"
+            coreCaption.setTextColor(avatar.baseColor)
         }
-
-        addView(
-            coreCaption,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
+        if (::brandTitle.isInitialized) {
+            brandTitle.text = avatar.displayName.uppercase()
+            brandTitle.setTextColor(avatar.baseColor)
+        }
+        if (::subtitleText.isInitialized) {
+            subtitleText.text = "${avatar.displayName.uppercase()} — LIVE VOICE"
+        }
     }
 
     private fun createStatus() {
@@ -209,11 +188,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             }
         )
 
-        addTranscript(
-            "NEXULA",
-            "Welcome Sir, Nexula is online.",
-            false
-        )
+        // Transcript starts empty; the selected avatar greets when Live Voice begins.
     }
 
     private fun createControls() {
@@ -308,6 +283,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             "START LIVE VOICE"
         }
 
+        ai.nexola.jarvis.OrbStateHolder.setState(if (active) ai.nexola.jarvis.OrbState.LISTENING else ai.nexola.jarvis.OrbState.IDLE)
         statusText.text = if (active) {
             "LISTENING FOR YOUR VOICE..."
         } else {

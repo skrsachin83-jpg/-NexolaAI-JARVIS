@@ -19,6 +19,9 @@ class OrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** 30 is enough for a calm orb and saves battery. */
     var maxFps = 30
 
+    /** Multiplies animation time without changing the artwork or frame smoothness. */
+    var animationSpeed = 1f
+
     private var running = false
     private var lastNs = 0L
     private var dt = 0f
@@ -29,15 +32,14 @@ class OrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             if (!running) return
             val snap = OrbStateHolder.snap
             if (snap.state == OrbState.IDLE && !renderer.isVisible()) {
-                // fully hidden: poll slowly
                 lastNs = 0L
                 Choreographer.getInstance().postFrameCallbackDelayed(this, 250)
                 return
             }
             if (lastNs == 0L) lastNs = frameTimeNanos
             val gap = frameTimeNanos - lastNs
-            if (gap >= 1_000_000_000L / maxFps) {
-                dt = gap / 1_000_000_000f
+            if (gap >= 1_000_000_000L / maxFps.coerceAtLeast(1)) {
+                dt = (gap / 1_000_000_000f) * animationSpeed.coerceIn(0.1f, 2f)
                 lastNs = frameTimeNanos
                 invalidate()
             }

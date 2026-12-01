@@ -13,7 +13,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.view.WindowManager
 import android.widget.FrameLayout
 
@@ -24,10 +25,15 @@ import android.widget.FrameLayout
 class VoiceLockActivity : Activity() {
 
     private val main = Handler(Looper.getMainLooper())
+    private var avatarLabel: TextView? = null
 
     private val check = object : Runnable {
         override fun run() {
             val s = OrbStateHolder.snap
+            avatarLabel?.apply {
+                text = s.avatar.displayName.uppercase()
+                setTextColor(s.avatar.baseColor)
+            }
             if (s.state == OrbState.IDLE && System.currentTimeMillis() - s.idleSince > 4000) {
                 finish()
             } else {
@@ -49,14 +55,23 @@ class VoiceLockActivity : Activity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        val root = FrameLayout(this)
-        root.setBackgroundColor(Color.argb(235, 5, 10, 18))
-        val side = (resources.displayMetrics.widthPixels * 0.78f).toInt()
-        root.addView(OrbView(this), FrameLayout.LayoutParams(side, side, Gravity.CENTER))
-        root.addView(
-            HoloCardLayer(this),
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        )
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.argb(125, 5, 10, 18))
+        }
+        val avatar = OrbStateHolder.snap.avatar
+        val side = (300f * resources.displayMetrics.density).toInt()
+        root.addView(OrbView(this).apply { animationSpeed = 1.15f; maxFps = 30 }, LinearLayout.LayoutParams(side, side))
+        avatarLabel = TextView(this).apply {
+            text = avatar.displayName.uppercase()
+            textSize = 11f
+            letterSpacing = 0.2f
+            gravity = Gravity.CENTER
+            setTextColor(avatar.baseColor)
+            setPadding(0, (8f * resources.displayMetrics.density).toInt(), 0, 0)
+        }
+        root.addView(avatarLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         setContentView(root)
         main.postDelayed(check, 6000)
     }
