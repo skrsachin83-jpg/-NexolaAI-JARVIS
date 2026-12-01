@@ -132,18 +132,37 @@ async function ensureSchema(env) {
   }
   await schemaReady;
 }
-async function rateLimit(env, ip) {
+async function rateLimit(env, ip, route) {
   if (!env.DB) throw new Error("D1 binding DB is missing");
   const now = Math.floor(Date.now() / 1000);
   const start = now - (now % RATE_WINDOW_SEC);
-  const key = start + "|" + ip;
+  // Keep each endpoint's budget independent. A voice turn can use /stt,
+  // /chat and /tts-human; a shared IP bucket incorrectly made unrelated
+  // endpoints consume one another's quota and caused every avatar to fail.
+  const routeKey = String(route || "unknown").replace(/[^a-z0-9-]/gi, "").toLowerCase();
+  const key = start + "|" + routeKey + "|" + ip;
   const count = await bump(env, "rate", "k", key);
   if (Math.random() < 0.01) {
     env.DB.prepare("DELETE FROM rate WHERE CAST(substr(k, 1, instr(k, '|') - 1) AS INTEGER) < ?")
       .bind(start - RATE_WINDOW_SEC).run().catch(() => {});
   }
-  const limit = Math.max(1, parseInt(env.RATE_LIMIT_PER_HOUR || "", 10) || RATE_LIMIT);
-  return count <= limit;
+  const defaults = {
+    chat: 150,
+    tts: 240,
+    "tts-human": 240,
+    stt: 240,
+    vision: 30,
+    document: 20
+  };
+  const setting = "RATE_LIMIT_" + routeKey.toUpperCase().replace(/-/g, "_") + "_PER_HOUR";
+  const configured = parseInt(env[setting] || "", 10);
+  const legacy = parseInt(env.RATE_LIMIT_PER_HOUR || "", 10);
+  const limit = Math.max(1, Number.isFinite(configured) && configured > 0
+    ? configured
+    : (Number.isFinite(legacy) && legacy > 0 && routeKey === "chat"
+      ? legacy
+      : (defaults[routeKey] || RATE_LIMIT)));
+  return { allowed: count <= limit, count, limit, route: routeKey };
 }
 
 async function tavilySearch(env, query) {
@@ -867,7 +886,16 @@ export default {
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     try {
       await ensureSchema(env);
-      if (!(await rateLimit(env, ip))) return json({ error: "बहुत ज़्यादा रिक्वेस्ट। कुछ देर बाद कोशिश करें।" }, 429, cors);
+      const quota = await rateLimit(env, ip, url.pathname.slice(1));
+      if (!quota.allowed) {
+        return json({
+          error: "इस endpoint की hourly request limit पूरी हो गई है। कुछ देर बाद कोशिश करें।",
+          code: "ENDPOINT_RATE_LIMIT",
+          endpoint: quota.route,
+          limitPerHour: quota.limit,
+          requestsThisHour: quota.count
+        }, 429, cors);
+      }
       switch (url.pathname) {
         case "/chat": return await handleChat(request, env, cors, ctx);
         case "/tts": return await handleTTS(request, env, cors);
