@@ -113,7 +113,7 @@ class VoiceTrainingActivity : Activity() {
         prompt = label("", 22f, NexulaTheme.TEXT_PRIMARY, true).apply {
             gravity = android.view.Gravity.CENTER
             setPadding(dp(12), dp(26), dp(12), dp(26))
-            background = NexulaTheme.panelBackground(this, true)
+            background = NexulaTheme.panelBackground(this@VoiceTrainingActivity, true)
         }
         body.addView(prompt)
         body.addView(gap(8))
@@ -297,7 +297,7 @@ class VoiceTrainingActivity : Activity() {
     private fun button(value: String) = Button(this).apply {
         text = value; isAllCaps = false; textSize = 14f
         setTextColor(NexulaTheme.TEXT_PRIMARY)
-        background = NexulaTheme.actionButtonBackground(this)
+        background = NexulaTheme.actionButtonBackground(this@VoiceTrainingActivity)
         minHeight = dp(52)
     }
 
