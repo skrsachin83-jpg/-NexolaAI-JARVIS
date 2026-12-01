@@ -85,7 +85,7 @@ class OrbOverlay(private val ctx: Context) {
             override fun run() {
                 val v = root ?: return
                 if (OrbStateHolder.snap.state == OrbState.IDLE) {
-                    hide(2000)
+                    hide(1200)
                 } else {
                     main.postDelayed(this, 180)
                 }
