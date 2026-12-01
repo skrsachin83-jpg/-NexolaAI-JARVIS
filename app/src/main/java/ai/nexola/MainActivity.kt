@@ -1288,6 +1288,7 @@ class MainActivity : Activity() {
     }
 
     private fun voiceAvatarFor(avatar: ai.nexola.jarvis.Avatar): Avatar = when (avatar) {
+        ai.nexola.jarvis.Avatar.JARVIS -> Avatar.JARVIS
         ai.nexola.jarvis.Avatar.FRIDAY -> Avatar.FRIDAY
         ai.nexola.jarvis.Avatar.ULTRON -> Avatar.ULTRON
         ai.nexola.jarvis.Avatar.NEXULA -> Avatar.NEXULA
