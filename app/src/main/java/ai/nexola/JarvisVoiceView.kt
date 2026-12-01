@@ -23,11 +23,11 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
     var listener: Listener? = null
 
-    private val navy = Color.rgb(7, 22, 40)
-    private val panel = Color.rgb(15, 43, 68)
-    private val cyan = Color.rgb(0, 220, 255)
-    private val white = Color.rgb(225, 243, 255)
-    private val muted = Color.rgb(135, 174, 200)
+    private val navy = NexulaTheme.BACKGROUND
+    private val panel = NexulaTheme.PANEL
+    private val cyan = NexulaTheme.CYAN
+    private val white = NexulaTheme.TEXT_PRIMARY
+    private val muted = NexulaTheme.TEXT_MUTED
     private val purple = Color.rgb(133, 105, 255)
 
     private lateinit var statusText: TextView
@@ -44,7 +44,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(16), dp(18), dp(16), dp(14))
-        setBackgroundColor(navy)
+        background = NexulaTheme.screenBackground()
 
         createHeader()
         createVoiceCore()
@@ -64,7 +64,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         }
 
         subtitleText = TextView(context).apply {
-            text = "LIVE VOICE INTERFACE"
+            text = "NATURAL VOICE • REAL-TIME INTELLIGENCE"
             textSize = 10f
             letterSpacing = 0.12f
             setTextColor(muted)
@@ -122,7 +122,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
     private fun createStatus() {
         statusText = TextView(context).apply {
-            text = "VOICE SYSTEM STANDBY"
+            text = "VOICE CORE STANDBY"
             textSize = 12f
             letterSpacing = 0.10f
             typeface = Typeface.DEFAULT_BOLD
@@ -142,7 +142,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
     private fun createTranscript() {
         val title = TextView(context).apply {
-            text = "CONVERSATION"
+            text = "LIVE TRANSCRIPT"
             textSize = 10f
             letterSpacing = 0.12f
             typeface = Typeface.DEFAULT_BOLD
