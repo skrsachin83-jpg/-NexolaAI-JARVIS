@@ -1345,7 +1345,7 @@ class MainActivity : Activity() {
                 ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
                 ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
                 orbOverlay.hide(1200)
-                showToast("Strict Voice Lock: ${voiceAvatar.displayName} की निर्धारित आवाज़ उपलब्ध नहीं है। कोई दूसरी आवाज़ नहीं चलाई गई।")
+                showToast("Strict Voice Lock: ${voiceAvatar.displayName} audio failed — ${reason.take(180)}. कोई दूसरी आवाज़ नहीं चलाई गई।")
                 finishConversationCycle()
             }
         }
