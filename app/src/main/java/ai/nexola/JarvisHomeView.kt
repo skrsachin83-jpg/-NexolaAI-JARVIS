@@ -29,6 +29,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     private val panelColor = Color.rgb(15, 35, 58)
 
     private val hud = OrbView(context)
+    private lateinit var reactorContainer: LinearLayout
     private lateinit var orbStatusText: TextView
     private val wakeSwitch = Switch(context)
     private lateinit var systemStatus: TextView
@@ -81,7 +82,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
     }
 
     private fun buildReactor() {
-        val container = LinearLayout(context).apply {
+        reactorContainer = LinearLayout(context).apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, dp(8))
@@ -92,7 +93,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
         hud.contentDescription = "Nexula live voice reactor. Tap to start speaking."
         hud.setOnClickListener { listener?.onCoreTapped() }
 
-        container.addView(
+        reactorContainer.addView(
             hud,
             LinearLayout.LayoutParams(dp(230), dp(230))
         )
@@ -106,7 +107,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             gravity = Gravity.CENTER
             setPadding(0, dp(1), 0, dp(6))
         }
-        container.addView(orbStatusText, match())
+        reactorContainer.addView(orbStatusText, match())
 
         val label = TextView(context).apply {
             text = "NEXULA CORE"
@@ -115,7 +116,7 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             setTextColor(cyan)
             gravity = Gravity.CENTER
         }
-        container.addView(label, match())
+        reactorContainer.addView(label, match())
 
         val sub = TextView(context).apply {
             text = "PERSONAL AI ASSISTANT"
@@ -125,9 +126,9 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             gravity = Gravity.CENTER
             setPadding(0, dp(5), 0, dp(10))
         }
-        container.addView(sub, match())
+        reactorContainer.addView(sub, match())
 
-        root.addView(container, match())
+        root.addView(reactorContainer, match())
     }
 
     private fun buildActions() {
@@ -269,6 +270,10 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
         }
 
         root.addView(row, match())
+    }
+
+    fun setEmbeddedOrbVisible(visible: Boolean) {
+        if (::reactorContainer.isInitialized) reactorContainer.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     fun setHudState(state: JarvisHUD.State) {
