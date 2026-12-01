@@ -32,14 +32,14 @@ class VoiceTrainingActivity : Activity() {
         private const val REQUEST_MIC = 810
         private const val RATE = 16000
         private val wakePrompts = listOf(
-            "Jarvis — normal voice", "Jarvis — softer voice", "Jarvis — louder voice",
-            "Jarvis — conversational voice", "Jarvis — usual phone distance",
-            "Jarvis — a little farther away", "Jarvis — clear and steady",
-            "Jarvis — slightly quicker", "Jarvis — slightly slower", "Jarvis — normal voice",
-            "Jarvis — relaxed voice", "Jarvis — confident voice", "Jarvis — quiet room",
-            "Jarvis — normal voice", "Jarvis — softer voice", "Jarvis — louder voice",
-            "Jarvis — conversational voice", "Jarvis — clear and steady",
-            "Jarvis — normal voice", "Jarvis — final natural sample"
+            "Nexula — normal voice", "Nexula — softer voice", "Nexula — louder voice",
+            "Nexula — conversational voice", "Nexula — usual phone distance",
+            "Nexula — a little farther away", "Nexula — clear and steady",
+            "Nexula — slightly quicker", "Nexula — slightly slower", "Nexula — normal voice",
+            "Nexula — relaxed voice", "Nexula — confident voice", "Nexula — quiet room",
+            "Nexula — normal voice", "Nexula — softer voice", "Nexula — louder voice",
+            "Nexula — conversational voice", "Nexula — clear and steady",
+            "Nexula — normal voice", "Nexula — final natural sample"
         )
         private val ownerPrompts = listOf(
             "My voice is being enrolled for Nexula owner recognition.",
@@ -100,7 +100,7 @@ class VoiceTrainingActivity : Activity() {
         body.addView(label("NEXULA VOICE TRAINING STUDIO", 20f, NexulaTheme.CYAN_BRIGHT, true))
         body.addView(label("LOCAL RECORDING • 16 kHz MONO • PRIVATE TO THIS PHONE", 10f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(16))
-        val wakeMode = button("JARVIS WAKE WORD • 20 SAMPLES")
+        val wakeMode = button("NEXULA WAKE WORD • 20 SAMPLES")
         wakeMode.setOnClickListener { switchMode(Mode.WAKE) }
         body.addView(wakeMode)
         body.addView(gap(8))
@@ -132,7 +132,7 @@ class VoiceTrainingActivity : Activity() {
         body.addView(next)
         body.addView(gap(18))
         val warning = label(
-            "IMPORTANT: These recordings are training data only. They do not instantly change the bundled wake model. The current ONNX model still detects its existing trained phrase. A separately trained JARVIS ONNX model must be installed before JARVIS can activate background listening. Owner samples are collected for a future speaker-verification model; Nexula does NOT authenticate speakers yet.",
+            "IMPORTANT: These recordings are training data only. They do not instantly change the bundled wake model. The bundled ONNX model is configured for the Nexula wake phrase. These recordings do not update that model; model retraining and validation are a separate step. Owner samples are collected for a future speaker-verification model; Nexula does NOT authenticate speakers yet.",
             12f, NexulaTheme.WARNING
         )
         warning.setPadding(dp(12), dp(14), dp(12), dp(14))
