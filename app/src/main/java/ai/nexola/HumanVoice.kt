@@ -10,7 +10,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Requests natural Gemini speech from the Cloudflare Worker, then falls back
@@ -30,29 +29,31 @@ class HumanVoice(
 
     var onSpeakStart: ((Avatar) -> Unit)? = null
     var onSpeakDone: ((Avatar) -> Unit)? = null
+    var onSpeakError: ((Avatar, String) -> Unit)? = null
 
     init {
         local.onSpeakStart = { onSpeakStart?.invoke(it) }
         local.onSpeakDone = { onSpeakDone?.invoke(it) }
     }
 
-    fun speak(text: String, avatar: Avatar, maxWaitMs: Long = 3000L) {
+    /**
+     * Strict voice lock: every spoken line must come from the Worker profile
+     * assigned to this avatar. Network/provider failure is fail-closed; never
+     * substitute Android's device-default TTS voice.
+     */
+    fun speak(text: String, avatar: Avatar) {
         if (text.isBlank()) return
         stop()
         val id = ++requestId
-        val started = AtomicBoolean(false)
-        main.postDelayed({
-            if (id == requestId && started.compareAndSet(false, true)) local.speak(text, avatar)
-        }, maxWaitMs)
         io.execute {
             val file = fetchWav(text, avatar)
             main.post {
-                if (id != requestId || started.get()) {
+                if (id != requestId) {
                     file?.delete()
                     return@post
                 }
-                started.set(true)
-                if (file != null) play(file, text, avatar) else local.speak(text, avatar)
+                if (file != null) play(file, text, avatar)
+                else onSpeakError?.invoke(avatar, "Locked voice provider did not return audio.")
             }
         }
     }
@@ -61,10 +62,10 @@ class HumanVoice(
         if (text.isBlank()) return
         stop()
         val cached = quickFile(text, avatar)
-        if (cached.exists() && cached.length() > 1000L) play(cached, text, avatar, deleteAfter = false)
-        else {
-            local.speak(text, avatar)
-            prefetchQuick(text, avatar)
+        if (cached.exists() && cached.length() > 1000L) {
+            play(cached, text, avatar, deleteAfter = false)
+        } else {
+            speak(text, avatar)
         }
     }
 
@@ -76,7 +77,7 @@ class HumanVoice(
     }
 
     private fun quickFile(text: String, avatar: Avatar): File =
-        File(appCtx.cacheDir, "quick_${avatar.name}_${text.hashCode()}.wav")
+        File(appCtx.cacheDir, "quick_strict_v1_${avatar.name}_${text.hashCode()}.wav")
 
     fun stop() {
         requestId++
@@ -102,8 +103,8 @@ class HumanVoice(
         return try {
             connection = (URL(workerUrl.trimEnd('/') + "/tts-human").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 5000
-                readTimeout = 20000
+                connectTimeout = 10000
+                readTimeout = 65000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
             }
@@ -161,7 +162,7 @@ class HumanVoice(
                 try { failed.release() } catch (_: Exception) {}
                 if (player === failed) player = null
                 file.delete()
-                local.speak(text, avatar)
+                onSpeakError?.invoke(avatar, "Locked voice playback failed.")
                 true
             }
             media.prepareAsync()
@@ -169,7 +170,7 @@ class HumanVoice(
             try { player?.release() } catch (_: Exception) {}
             player = null
             file.delete()
-            local.speak(text, avatar)
+            onSpeakError?.invoke(avatar, "Locked voice playback could not start.")
         }
     }
 }
