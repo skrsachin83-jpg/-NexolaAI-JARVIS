@@ -2,7 +2,7 @@
 
 Status: REQUIRED / STRICT
 Scope: Android app + Cloudflare Worker TTS pipeline
-Applies to the five named speaking personas: JARVIS, ULTRON, FRIDAY, NEXULA and RIYA.
+Applies to the five named speaking personas: JARVIS, ULTRON, FRIDAY, NEXULA and RIYA. The optional DEVICE utility avatar explicitly uses the NEXULA core voice; it is not a sixth persona and must never silently fall back to JARVIS.
 
 These rules are compatibility constraints. Implementations must preserve existing NexolaAI chat, wake-word, microphone permission, background-service, conversation, memory, phone-control and navigation behavior. Do not remove or silently change unrelated features to implement this specification.
 
