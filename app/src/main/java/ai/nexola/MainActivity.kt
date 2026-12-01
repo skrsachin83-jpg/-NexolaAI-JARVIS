@@ -1026,6 +1026,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun handleMoreOption(option: String) {
         when (option) {
             "WAKE_WORD" -> showScreen("HOME")
+            "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
 
             "VOICE_SETTINGS" -> showVoiceSettings()
             "SOUND_SETTINGS" -> {
