@@ -21,7 +21,8 @@ enum class Avatar(
 ) {
     JARVIS("Jarvis", 0.85f, 0.95f, true, 0),
     FRIDAY("Friday", 1.20f, 1.05f, false, 0),
-    ULTRON("Ultron", 0.76f, 0.90f, true, 0)
+    ULTRON("Ultron", 0.82f, 0.94f, true, 0),
+    NEXULA("Nexula", 0.98f, 1.0f, true, 0)
 }
 
 class AvatarVoice(
