@@ -120,6 +120,12 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
 
         addOption(list, "VOICE SETTINGS",
             "Open speech and voice preferences", "VOICE_SETTINGS")
+
+        addOption(list, "VOICE TRAINING STUDIO",
+            "Record 4 voice datasets (20 samples each), review recordings and export the ZIP for model training", "VOICE_TRAINING")
+
+        addOption(list, "WAKE WORD TEST",
+            "Test Nexula wake-word detection and microphone behavior", "WAKE_TEST")
     }
 
     private fun addSection(
