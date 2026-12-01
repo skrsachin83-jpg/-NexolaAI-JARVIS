@@ -94,7 +94,7 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
             "Test microphone, wake detection and sensitivity on this phone", "WAKE_TEST")
 
         addOption(list, "VOICE TRAINING STUDIO",
-            "Record 20 Jarvis wake-word samples and 8 owner voice samples", "VOICE_TRAINING")
+            "Preview all four voices, record 20 Nexula wake-word samples and 8 owner voice samples", "VOICE_TRAINING")
 
         addOption(list, "VOICE & SPEECH",
             "Speech language and voice preferences", "VOICE_SETTINGS")
