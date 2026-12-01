@@ -84,6 +84,8 @@ class MainActivity : Activity() {
     private var wakeEnabled = false
     private var voiceSession = false
     private var wakeConversation = false
+    private var awaitingCommand = false
+    private var sttErrorStreak = 0
     private var listenAfterSpeech = false
     private var receiverRegistered = false
     private var resumeWakeAfterSpeech = false
@@ -123,6 +125,7 @@ class MainActivity : Activity() {
             WakeWordService.start(this)
         }
         if (wakeEnabled && orbOverlay.canShow()) promptBatteryOptimizationIfNeeded()
+        if (wakeEnabled && !orbOverlay.canShow() && overlayPromptDue()) showOverlayPermissionDialog()
         if (wakeEnabled || voiceSession || wakeConversation) orbOverlay.hide(0)
         if (prefs.getBoolean("device_profile_pending", false) && ai.nexola.jarvis.DeviceHabitProfile.hasAccess(this)) {
             prefs.edit().putBoolean("device_profile_pending", false).apply()
@@ -162,6 +165,8 @@ class MainActivity : Activity() {
         homeView?.setAvatar(selectedAvatar())
         voiceView?.setAvatar(selectedAvatar())
         registerWakeReceiver()
+        WakeWordService.uiAttached = true
+        prefetchQuickLines()
 
         homeView?.setWakeWordEnabled(wakeEnabled)
 
@@ -177,10 +182,34 @@ class MainActivity : Activity() {
             }
         }
 
-        if (savedInstanceState == null) {
+        val wakeLaunch = intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_LAUNCH, false) == true
+        if (wakeLaunch) {
+            intent?.removeExtra(WakeWordService.EXTRA_WAKE_LAUNCH)
+            handleWakeLaunch()
+        } else if (savedInstanceState == null) {
             speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA)
         }
     }
+
+    private fun handleWakeLaunch() {
+        root.post {
+            onWakeDetected()
+            val locked = (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
+            if (!locked && orbOverlay.canShow()) moveTaskToBack(true)
+        }
+    }
+
+    private fun prefetchQuickLines() {
+        val voice = humanVoice ?: return
+        listOf(ai.nexola.jarvis.Avatar.NEXULA, selectedAvatar()).distinct().forEach { avatar ->
+            val voiceAvatar = voiceAvatarFor(avatar)
+            avatar.wakeLines.firstOrNull()?.let { voice.prefetchQuick(smartCore.cleanForSpeech(it), voiceAvatar) }
+            voice.prefetchQuick(smartCore.cleanForSpeech(switchLine(avatar)), voiceAvatar)
+        }
+    }
+
+    private fun switchLine(avatar: ai.nexola.jarvis.Avatar): String =
+        "जी ${avatar.address}, ${avatar.displayName} हाज़िर है।"
 
     // MAIN NAVIGATION
 
@@ -420,6 +449,28 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun overlayPromptDue(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("overlay_prompt_at", 0L) < 6L * 60L * 60L * 1000L) return false
+        prefs.edit().putLong("overlay_prompt_at", now).apply()
+        return true
+    }
+
+    private fun openOverlaySettings() {
+        try { startActivity(ai.nexola.jarvis.OrbOverlay.permissionIntent(this)) }
+        catch (_: Exception) { showToast("Overlay Settings नहीं खुलीं।") }
+    }
+
+    private fun showOverlayPermissionDialog() {
+        if (isFinishing) return
+        AlertDialog.Builder(this)
+            .setTitle("Home-screen Arc Reactor")
+            .setMessage("होम स्क्रीन और दूसरी apps के पीछे Arc दिखाने के लिए Display over other apps की अनुमति दें। Arc taps या swipes को नहीं रोकेगा और जवाब के 2 सेकंड बाद अपने आप चला जाएगा।")
+            .setNegativeButton("बाद में", null)
+            .setPositiveButton("अनुमति दें") { _, _ -> openOverlaySettings() }
+            .show()
+    }
+
     private fun promptBatteryOptimizationIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
             prefs.getBoolean("wake_battery_prompted", false)
@@ -508,6 +559,9 @@ class MainActivity : Activity() {
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = true
+        awaitingCommand = true
+        sttErrorStreak = 0
+        temporaryAvatar = ai.nexola.jarvis.Avatar.NEXULA
         val avatar = selectedAvatar()
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar, visualActive = false)
         homeView?.setAvatar(avatar)
@@ -524,7 +578,7 @@ class MainActivity : Activity() {
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("${avatar.displayName.uppercase()} ACTIVATED")
         voiceView?.addTranscript(avatar.displayName, greeting, false)
-        speakText(greeting)
+        speakText(greeting, quick = true)
     }
 
     // CHAT
@@ -533,6 +587,8 @@ class MainActivity : Activity() {
         val message = raw.trim()
 
         if (message.isEmpty() || isSending) return
+        if (!voiceSession) awaitingCommand = false
+        sttErrorStreak = 0
 
         chatView?.addMessage("You", message, true)
         voiceView?.addTranscript("Sir", message, true)
@@ -547,10 +603,11 @@ class MainActivity : Activity() {
                     homeView?.setAvatar(intent.avatar)
                     voiceView?.setAvatar(intent.avatar)
                     ai.nexola.jarvis.OrbStateHolder.requestBoot()
-                    val confirmation = intent.avatar.bootLine
+                    awaitingCommand = true
+                    val confirmation = switchLine(intent.avatar)
                     chatView?.addMessage(intent.avatar.displayName, confirmation, false)
                     voiceView?.addTranscript(intent.avatar.displayName, confirmation, false)
-                    speakText(confirmation)
+                    speakText(confirmation, quick = true)
                     showToast("${intent.avatar.displayName} Avatar सक्रिय है।")
                     return
                 }
@@ -564,6 +621,7 @@ class MainActivity : Activity() {
                         speechRecognizerActive = false
                     }
                     if (wakeConversation || voiceSession) {
+                        awaitingCommand = true
                         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
                         voiceView?.setVoiceStatus("LISTENING - SPEECH MUTED")
                         startSpeech()
@@ -718,10 +776,14 @@ class MainActivity : Activity() {
     private fun restoreDefaultAvatarAfterTask() {
         if (temporaryAvatar == null) return
         temporaryAvatar = null
-        val avatar = selectedAvatar()
-        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
-        homeView?.setAvatar(avatar)
-        voiceView?.setAvatar(avatar)
+        speechHandler.postDelayed({
+            if (!wakeConversation && !voiceSession && temporaryAvatar == null) {
+                val avatar = selectedAvatar()
+                ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+                homeView?.setAvatar(avatar)
+                voiceView?.setAvatar(avatar)
+            }
+        }, 2600L)
     }
 
     private fun getPersonalityInstruction(): String {
@@ -744,8 +806,8 @@ class MainActivity : Activity() {
             - Be intelligent, helpful and conversational.
             - Maintain context using conversation messages.
             - Keep simple answers short and explain complex topics clearly.
-            - Never invent live information or claim an action succeeded if it did not.
-            - If you do not know something, say so honestly.
+            - Answer directly in the first sentence, without preamble or filler. Use 1–2 short sentences unless more detail is requested.
+            - Never guess. If unsure, reply only: "${avatar.address}, मुझे पता नहीं है।"
             - Do not repeatedly introduce yourself.
         """.trimIndent()
     }
@@ -852,8 +914,7 @@ class MainActivity : Activity() {
             return
         }
 
-        if (!orbOverlay.canShow() && !prefs.getBoolean("ambient_orb_prompted", false)) {
-            prefs.edit().putBoolean("ambient_orb_prompted", true).apply()
+        if (!orbOverlay.canShow() && overlayPromptDue()) {
             AlertDialog.Builder(this)
                 .setTitle("Floating Arc Reactor")
                 .setMessage("Background Live Voice में छोटा centered Arc Reactor दिखाने के लिए Display over other apps अनुमति दें। Orb taps या swipes block नहीं करेगा।")
@@ -1111,6 +1172,13 @@ class MainActivity : Activity() {
             finishConversationCycle()
             return
         }
+        sttErrorStreak++
+        if (sttErrorStreak >= 3) {
+            if (voiceSession) stopVoiceSession() else finishConversationCycle()
+            showToast("आवाज़ पहचान नहीं हो सकी। फिर से Nexula बोलकर कोशिश करें।")
+            sttErrorStreak = 0
+            return
+        }
         voiceView?.setVoiceStatus("आवाज़ साफ़ नहीं मिली — फिर से सुन रहा हूँ")
         speechHandler.postDelayed({
             if (voiceSession || wakeConversation) startSpeech()
@@ -1260,7 +1328,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun speakText(text: String, voiceAvatarOverride: ai.nexola.jarvis.Avatar? = null) {
+    private fun speakText(text: String, voiceAvatarOverride: ai.nexola.jarvis.Avatar? = null, quick: Boolean = false) {
         if (text.isBlank()) {
             finishConversationCycle()
             return
@@ -1294,12 +1362,15 @@ class MainActivity : Activity() {
 
         if (wakeConversation || voiceSession) {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
-            listenAfterSpeech = true
+            listenAfterSpeech = voiceSession || awaitingCommand
         }
         ttsSpeaking = true
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("${selected.displayName.uppercase()} SPEAKING")
-        humanVoice?.speak(cleanText, voiceAvatar) ?: run {
+        val voice = humanVoice
+        if (voice != null) {
+            if (quick) voice.speakQuick(cleanText, voiceAvatar) else voice.speak(cleanText, voiceAvatar)
+        } else {
             ttsSpeaking = false
             listenAfterSpeech = false
             voiceView?.setVoiceStatus("VOICE OUTPUT UNAVAILABLE")
@@ -1484,6 +1555,10 @@ class MainActivity : Activity() {
     private fun handleMoreOption(option: String) {
         when (option) {
             "WAKE_WORD" -> showScreen("HOME")
+            "HOME_ARC" -> {
+                if (orbOverlay.canShow()) showToast("Home-screen Arc चालू है। Nexula बोलते ही आर्क आएगा।")
+                else showOverlayPermissionDialog()
+            }
 
             "VOICE_SETTINGS" -> showVoiceSettings()
             "AVATAR_SETTINGS" -> showAvatarSettings()
@@ -1966,6 +2041,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        WakeWordService.uiAttached = false
         voiceSession = false
         listenAfterSpeech = false
 
