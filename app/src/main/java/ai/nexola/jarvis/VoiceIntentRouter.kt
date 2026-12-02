@@ -62,8 +62,12 @@ object VoiceIntentRouter {
             if (alias == null) null else avatar to alias
         }.sortedByDescending { normalize(it.second).length }
 
-        val avatarMatch = matches.firstOrNull()
-        if (avatarMatch != null && (words <= 4 || activationWords.containsMatchIn(t))) {
+        // Prefer an explicitly named non-default character if several names were spoken.
+        val avatarMatch = matches.firstOrNull { it.first != Avatar.NEXULA } ?: matches.firstOrNull()
+        val exactNameOnly = avatarMatch != null && t == normalize(avatarMatch.second)
+        // Saying "Nexula, open WhatsApp" is an ordinary command addressed to Nexula,
+        // not a request to switch personas. Switch only on the exact name or an explicit mode/activation phrase.
+        if (avatarMatch != null && (exactNameOnly || activationWords.containsMatchIn(t))) {
             return VoiceIntent.SwitchAvatar(avatarMatch.first)
         }
 
