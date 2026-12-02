@@ -302,9 +302,7 @@ shown += (targetShown - shown) * (1f - 0.02f.pow(sd))
 
         // Keep the Arc Reactor as a clean Tony Stark-style technical mechanism.
         // A persona hologram appears only after the user speaks that character's name.
-        if (s.avatarVisualActive) {
-            drawCharacter(c, s.avatar, col(0.82f * gl * a8), steel(0x101D2A, a8), level, t)
-        }
+        // Reactor remains a clean mechanism; avatar faces are never drawn.
 
         // speaking ripples
         if (ripple > 0.02f) {
