@@ -649,13 +649,16 @@ async function getGeminiEnterpriseAccessToken(env) {
   return cachedTtsAccessToken;
 }
 
-async function handleTtsHuman(request, env, cors) {
+async function handleTtsHuman(request, env, cors, routeAvatar = null) {
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const body = parsed.body || {};
-  const requestedAvatar = String(body.avatar || "").trim().toLowerCase();
+  const requestedAvatar = String(routeAvatar || body.avatar || "").trim().toLowerCase();
   if (!Object.prototype.hasOwnProperty.call(HUMAN_VOICES, requestedAvatar)) {
     return json({ error: "Strict Voice Lock: unknown avatar; no default voice substitution is allowed." }, 400, cors);
+  }
+  if (routeAvatar && body.avatar && String(body.avatar).trim().toLowerCase() !== routeAvatar) {
+    return json({ error: "Strict Voice Lock: route/avatar mismatch; no voice substitution allowed." }, 400, cors);
   }
   const avatar = requestedAvatar;
   const text = String(body.text || "").replace(/\\s+/g, " ").trim().slice(0, MAX_TTS_CHARS);
@@ -945,7 +948,7 @@ function statusPayload(env) {
     status: "running",
     voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES) },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
-    endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/stt", "/vision", "/document"],
+    endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/document"],
     configured: {
       origin: allowedOrigins(env).length > 0,
       db: !!env.DB,
@@ -1001,6 +1004,11 @@ export default {
         case "/chat": return await handleChat(request, env, cors, ctx);
         case "/tts": return await handleTTS(request, env, cors);
         case "/tts-human": return await handleTtsHuman(request, env, cors);
+        case "/tts-human/jarvis": return await handleTtsHuman(request, env, cors, "jarvis");
+        case "/tts-human/ultron": return await handleTtsHuman(request, env, cors, "ultron");
+        case "/tts-human/friday": return await handleTtsHuman(request, env, cors, "friday");
+        case "/tts-human/nexula": return await handleTtsHuman(request, env, cors, "nexula");
+        case "/tts-human/riya": return await handleTtsHuman(request, env, cors, "riya");
         case "/stt": return await handleSTT(request, env, cors);
         case "/vision": return await handleVision(request, env, cors);
         case "/document": return await handleDocument(request, env, cors);
