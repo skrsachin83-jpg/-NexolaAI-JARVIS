@@ -8,6 +8,21 @@ android {
     namespace = "ai.nexola"
     compileSdk = 35
 
+    signingConfigs {
+        create("ciDebug") {
+            storeFile = rootProject.file("ci-debug.keystore")
+            storePassword = "NexulaCI-Debug-2026"
+            keyAlias = "nexula-debug"
+            keyPassword = "NexulaCI-Debug-2026"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("ciDebug")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
