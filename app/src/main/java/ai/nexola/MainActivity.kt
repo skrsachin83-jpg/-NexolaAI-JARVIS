@@ -696,8 +696,8 @@ class MainActivity : Activity() {
 
     private fun selectedAvatar(): ai.nexola.jarvis.Avatar {
         temporaryAvatar?.let { return it }
-        val saved = prefs.getString("selected_avatar", "JARVIS") ?: "JARVIS"
-        return try { ai.nexola.jarvis.Avatar.valueOf(saved) } catch (_: Exception) { ai.nexola.jarvis.Avatar.JARVIS }
+        val saved = prefs.getString("selected_avatar", "NEXULA") ?: "NEXULA"
+        return try { ai.nexola.jarvis.Avatar.valueOf(saved) } catch (_: Exception) { ai.nexola.jarvis.Avatar.NEXULA }
     }
 
     /** Spoken avatar selection is task-scoped; restore the user's default persona afterwards. */
