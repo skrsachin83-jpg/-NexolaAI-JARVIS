@@ -13,6 +13,9 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.app.AlertDialog
 import android.media.AudioManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.BatteryManager
 import android.provider.AlarmClock
 import android.hardware.camera2.CameraCharacteristics
@@ -27,9 +30,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.RecognitionListener
 import android.widget.FrameLayout
 import android.widget.Toast
 import java.io.ByteArrayOutputStream
@@ -43,7 +43,6 @@ import org.json.JSONObject
 class MainActivity : Activity() {
 
     companion object {
-        private const val REQUEST_SPEECH = 501
         private const val REQUEST_AUDIO = 700
         private const val REQUEST_IMAGE = 701
         private const val REQUEST_CAMERA = 702
@@ -75,14 +74,12 @@ class MainActivity : Activity() {
     private var temporaryAvatar: ai.nexola.jarvis.Avatar? = null
     private var avatarResetTask: Runnable? = null
     private var humanVoice: HumanVoice? = null
-    private var speechRecognizer: SpeechRecognizer? = null
+    @Volatile private var activeAudioRecord: AudioRecord? = null
+    @Volatile private var speechCaptureToken = 0
     private var speechRecognizerActive = false
     private var ttsSpeaking = false
     private var bargeInCommandHandled = false
     private val speechHandler = Handler(Looper.getMainLooper())
-    // Temporarily suppress Android recognizer chimes; restore the user's prior system volume.
-    private var recognizerToneOriginalVolume: Int? = null
-    private var recognizerToneRestoreTask: Runnable? = null
     private var characterExitTask: Runnable? = null
     @Volatile private var isSending = false
     private var wakeEnabled = false
@@ -624,8 +621,8 @@ class MainActivity : Activity() {
                     ttsSpeaking = false
                     try { humanVoice?.stop() } catch (_: Exception) {}
                     if (speechRecognizerActive) {
-                        try { speechRecognizer?.cancel() } catch (_: Exception) {}
-                        speechRecognizerActive = false
+                        stopSpeechCapture()
+speechRecognizerActive = false
                     }
                     if (wakeConversation || voiceSession) {
                         awaitingCommand = true
@@ -943,7 +940,6 @@ class MainActivity : Activity() {
     }
 
     private fun stopVoiceSession() {
-        restoreRecognizerToneVolume()
         restoreDefaultAvatarAfterTask()
         voiceSession = false
         wakeConversation = false
@@ -952,8 +948,8 @@ class MainActivity : Activity() {
         ttsSpeaking = false
         try { humanVoice?.stop() } catch (_: Exception) {}
         if (speechRecognizerActive) {
-            try { speechRecognizer?.cancel() } catch (_: Exception) {}
-            speechRecognizerActive = false
+            stopSpeechCapture()
+speechRecognizerActive = false
         }
 
         voiceView?.setListening(false)
@@ -973,183 +969,111 @@ class MainActivity : Activity() {
 
     // Speech recognition must never modify Android system volume streams.
 
-    // Silence SpeechRecognizer chimes during the complete active recognition cycle.
-    // Restore the user's exact prior system volume when the recognizer releases the mic.
-    private fun muteRecognizerSystemTones() {
-        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        if (recognizerToneOriginalVolume != null) return
-        val current = audio.getStreamVolume(AudioManager.STREAM_SYSTEM)
-        if (current > 0) {
-            recognizerToneOriginalVolume = current
-            try { audio.setStreamVolume(AudioManager.STREAM_SYSTEM, 0, 0) }
-            catch (_: Exception) { recognizerToneOriginalVolume = null }
-        }
-    }
-
-    private fun restoreRecognizerToneVolume() {
-        recognizerToneRestoreTask?.let { speechHandler.removeCallbacks(it) }
-        recognizerToneRestoreTask = null
-        val original = recognizerToneOriginalVolume
-        recognizerToneOriginalVolume = null
-        if (original != null) try {
-            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            if (audio.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0) {
-                audio.setStreamVolume(AudioManager.STREAM_SYSTEM, original, 0)
-            }
-        } catch (_: Exception) {}
+    // Direct AudioRecord capture avoids Android recognizer start/stop chimes.
+    // It does not change system volume or alter any avatar TTS voice.
+    private fun stopSpeechCapture() {
+        speechCaptureToken++
+        speechRecognizerActive = false
+        val recorder = activeAudioRecord
+        activeAudioRecord = null
+        try { if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop() } catch (_: Exception) {}
     }
 
     private fun startSpeech() {
-        // Never run Android SpeechRecognizer over our own TTS audio. This avoids echo,
-        // false transcripts and the recognizer's repeated start/stop tones.
-        if (ttsSpeaking) return
-        bargeInCommandHandled = false
-        if (
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                REQUEST_AUDIO
-            )
-            return
+        if (ttsSpeaking || speechRecognizerActive) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO); return
         }
-
-        // The keyword detector and Android SpeechRecognizer must never own the microphone
-        // simultaneously. Wait for AudioRecord to release it before opening recognition.
-        if (wakeEnabled && WakeWordService.isActive() &&
-            WakeWordService.state != WakeWordService.STATE_PAUSED
-        ) {
-            resumeWakeAfterSpeech = true
-            WakeWordService.pause(this)
-            speechHandler.postDelayed({ startSpeech() }, 350L)
-            return
+        if (wakeEnabled && WakeWordService.isActive() && WakeWordService.state != WakeWordService.STATE_PAUSED) {
+            resumeWakeAfterSpeech = true; WakeWordService.pause(this)
+            speechHandler.postDelayed({ startSpeech() }, 350L); return
         }
-
-        if (wakeConversation || voiceSession) {
-            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+        if (wakeConversation || voiceSession) ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+        val token = ++speechCaptureToken
+        speechRecognizerActive = true
+        voiceView?.setVoiceStatus("LISTENING")
+        thread(name = "nexula-silent-mic-stt") {
+            var recorder: AudioRecord? = null
+            try {
+                val rate = 16000
+                val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                check(minBuffer > 0) { "Microphone unavailable" }
+                recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer, 8192))
+                check(recorder.state == AudioRecord.STATE_INITIALIZED) { "Could not initialize microphone" }
+                if (token != speechCaptureToken) { recorder.release(); return@thread }
+                activeAudioRecord = recorder
+                val pcm = ByteArrayOutputStream()
+                val buffer = ShortArray(2048)
+                var speechStarted = false
+                var silenceStarted = 0L
+                val startedAt = System.currentTimeMillis()
+                recorder.startRecording()
+                while (token == speechCaptureToken && System.currentTimeMillis() - startedAt < 12000L) {
+                    val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                    if (count < 0) throw IllegalStateException("Microphone read error: $count")
+                    if (count == 0) continue
+                    var energy = 0.0
+                    for (i in 0 until count) { val v = buffer[i].toDouble(); energy += v * v }
+                    val now = System.currentTimeMillis()
+                    if (kotlin.math.sqrt(energy / count) >= 280.0) { speechStarted = true; silenceStarted = 0L }
+                    else if (speechStarted && silenceStarted == 0L) silenceStarted = now
+                    val chunk = ByteArray(count * 2)
+                    for (i in 0 until count) { val v = buffer[i].toInt(); chunk[i * 2] = (v and 255).toByte(); chunk[i * 2 + 1] = ((v shr 8) and 255).toByte() }
+                    pcm.write(chunk)
+                    if (speechStarted && silenceStarted != 0L && now - silenceStarted >= 1500L) break
+                    if (!speechStarted && now - startedAt >= 4500L) break
+                }
+                try { recorder.stop() } catch (_: Exception) {}
+                recorder.release()
+                if (activeAudioRecord === recorder) activeAudioRecord = null
+                recorder = null
+                if (token != speechCaptureToken) return@thread
+                if (!speechStarted || pcm.size() < 3200) {
+                    runOnUiThread { if (token == speechCaptureToken) { speechRecognizerActive = false; ai.nexola.jarvis.OrbStateHolder.setLevel(0f); scheduleSpeechRetry() } }
+                    return@thread
+                }
+                runOnUiThread { if (token == speechCaptureToken) voiceView?.setVoiceStatus("PROCESSING VOICE") }
+                val transcript = transcribeWav(pcmToWav(pcm.toByteArray(), rate))
+                runOnUiThread {
+                    if (token != speechCaptureToken) return@runOnUiThread
+                    speechRecognizerActive = false
+                    ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+                    if (transcript.isNotBlank()) { sttErrorStreak = 0; sendMessage(transcript) } else scheduleSpeechRetry()
+                }
+            } catch (e: Exception) {
+                try { recorder?.stop() } catch (_: Exception) {}
+                try { recorder?.release() } catch (_: Exception) {}
+                if (activeAudioRecord === recorder) activeAudioRecord = null
+                runOnUiThread { if (token == speechCaptureToken) { speechRecognizerActive = false; voiceView?.setVoiceStatus("VOICE INPUT ERROR"); showToast("Microphone/STT error: " + (e.message ?: "unknown error")); scheduleSpeechRetry() } }
+            } finally { if (activeAudioRecord === recorder) activeAudioRecord = null }
         }
+    }
 
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            voiceSession = false
-            listenAfterSpeech = false
-            voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
-            finishConversationCycle()
-            return
-        }
+    private fun pcmToWav(pcm: ByteArray, sampleRate: Int): ByteArray {
+        val out = ByteArrayOutputStream(pcm.size + 44)
+        fun wi(v: Int) { out.write(v and 255); out.write((v shr 8) and 255); out.write((v shr 16) and 255); out.write((v shr 24) and 255) }
+        fun ws(v: Int) { out.write(v and 255); out.write((v shr 8) and 255) }
+        out.write("RIFF".toByteArray(Charsets.US_ASCII)); wi(36 + pcm.size)
+        out.write("WAVE".toByteArray(Charsets.US_ASCII)); out.write("fmt ".toByteArray(Charsets.US_ASCII))
+        wi(16); ws(1); ws(1); wi(sampleRate); wi(sampleRate * 2); ws(2); ws(16)
+        out.write("data".toByteArray(Charsets.US_ASCII)); wi(pcm.size); out.write(pcm)
+        return out.toByteArray()
+    }
 
+    private fun transcribeWav(wav: ByteArray): String {
+        val payload = JSONObject().put("mimeType", "audio/wav").put("audio", Base64.encodeToString(wav, Base64.NO_WRAP))
+        val conn = URL("$api/stt").openConnection() as HttpURLConnection
         try {
-            if (speechRecognizer == null) {
-                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-                    setRecognitionListener(object : RecognitionListener {
-                        override fun onReadyForSpeech(params: Bundle?) {
-                            speechRecognizerActive = true
-                            voiceView?.setVoiceStatus(if (ttsSpeaking) "SPEAKING — COMMAND LISTENING" else "LISTENING")
-                            if (!ttsSpeaking && (wakeConversation || voiceSession)) {
-                                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-                            }
-                        }
-                        override fun onBeginningOfSpeech() {
-                            voiceView?.setVoiceStatus("HEARING YOU")
-                        }
-                        override fun onRmsChanged(rmsdB: Float) {
-                            ai.nexola.jarvis.OrbStateHolder.setLevel(((rmsdB + 2f) / 14f).coerceIn(0f, 1f))
-                        }
-                        override fun onBufferReceived(buffer: ByteArray?) {}
-                        override fun onEndOfSpeech() {
-                            restoreRecognizerToneVolume()
-                            voiceView?.setVoiceStatus("PROCESSING VOICE")
-                        }
-                        override fun onError(error: Int) {
-                            restoreRecognizerToneVolume()
-                            speechRecognizerActive = false
-                            ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                            if (error == SpeechRecognizer.ERROR_NO_MATCH ||
-                                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                            ) {
-                                scheduleSpeechRetry()
-                            } else {
-                                voiceView?.setVoiceStatus("VOICE INPUT ERROR — $error")
-                                finishConversationCycle()
-                            }
-                        }
-                        override fun onResults(results: Bundle?) {
-                            restoreRecognizerToneVolume()
-                            speechRecognizerActive = false
-                            ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                            if (bargeInCommandHandled) {
-                                bargeInCommandHandled = false
-                                return
-                            }
-                            val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            if (!words.isNullOrEmpty() && words[0].isNotBlank()) {
-                                sendMessage(words[0])
-                            } else {
-                                scheduleSpeechRetry()
-                            }
-                        }
-                        override fun onPartialResults(partialResults: Bundle?) {
-                            if (bargeInCommandHandled) return
-                            val words = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            val partial = words?.firstOrNull()?.trim().orEmpty()
-                            if (partial.isBlank()) return
-                            val intent = ai.nexola.jarvis.VoiceIntentRouter.route(partial)
-                            val urgentCommand = intent is ai.nexola.jarvis.VoiceIntent.SwitchAvatar
-                            val interruptCommand = intent is ai.nexola.jarvis.VoiceIntent.Silence ||
-                                intent is ai.nexola.jarvis.VoiceIntent.EndSession ||
-                                intent is ai.nexola.jarvis.VoiceIntent.Dismiss
-                            if ((!ttsSpeaking && !urgentCommand) || (!urgentCommand && !interruptCommand)) return
-                            runOnUiThread {
-                                if (bargeInCommandHandled) return@runOnUiThread
-                                bargeInCommandHandled = true
-                                if (ttsSpeaking) {
-                                    listenAfterSpeech = false
-                                    ttsSpeaking = false
-                                    try { humanVoice?.stop() } catch (_: Exception) {}
-                                }
-                                try { speechRecognizer?.cancel() } catch (_: Exception) {}
-                                speechRecognizerActive = false
-                                sendMessage(partial)
-                            }
-                        }
-                        override fun onEvent(eventType: Int, params: Bundle?) {}
-                    })
-                }
-            }
-
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                val speechMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
-                val speechTag = when (speechMode) {
-                    "HI" -> "hi-IN"
-                    "EN" -> "en-IN"
-                    else -> if (Locale.getDefault().country.equals("IN", true)) "hi-IN"
-                            else Locale.getDefault().toLanguageTag()
-                }
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechTag)
-                if (Build.VERSION.SDK_INT >= 34) {
-                    // Permit Hindi/English code-switching on recognizers that support it.
-                    putExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED", true)
-                    putExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED", true)
-                }
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
-                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            }
-            muteRecognizerSystemTones()
-            speechRecognizer?.cancel()
-            speechRecognizerActive = true
-            speechRecognizer?.startListening(intent)
-        } catch (_: Exception) {
-            speechRecognizerActive = false
-            voiceSession = false
-            listenAfterSpeech = false
-            voiceView?.setVoiceStatus("SPEECH RECOGNITION UNAVAILABLE")
-            finishConversationCycle()
-        }
+            conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 40000; conn.doOutput = true
+            conn.setRequestProperty("Origin", origin); conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
+            if (code !in 200..299) throw IllegalStateException(json.optString("error").ifBlank { "STT HTTP $code" })
+            return json.optString("text").trim()
+        } finally { conn.disconnect() }
     }
 
     private fun scheduleSpeechRetry() {
@@ -1179,24 +1103,6 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
 
         when (requestCode) {
-            REQUEST_SPEECH -> {
-                if (resultCode == RESULT_OK) {
-                    val words = data?.getStringArrayListExtra(
-                        RecognizerIntent.EXTRA_RESULTS
-                    )
-
-                    if (!words.isNullOrEmpty()) {
-                        sendMessage(words[0])
-                    } else {
-                        voiceView?.setVoiceStatus("VOICE NOT RECOGNISED")
-                        finishConversationCycle()
-                    }
-                } else {
-                    voiceView?.setVoiceStatus("VOICE INPUT CANCELLED")
-                    finishConversationCycle()
-                }
-            }
-
             REQUEST_IMAGE -> {
                 if (resultCode == RESULT_OK) {
                     val uri = data?.data
@@ -1295,8 +1201,8 @@ class MainActivity : Activity() {
             onSpeakDone = {
                 ttsSpeaking = false
                 if (speechRecognizerActive) {
-                    try { speechRecognizer?.cancel() } catch (_: Exception) {}
-                    speechRecognizerActive = false
+                    stopSpeechCapture()
+speechRecognizerActive = false
                 }
                 homeView?.setHudState(JarvisHUD.State.IDLE)
                 scheduleCharacterExit()
@@ -1321,8 +1227,8 @@ class MainActivity : Activity() {
                 ttsSpeaking = false
                 listenAfterSpeech = false
                 if (speechRecognizerActive) {
-                    try { speechRecognizer?.cancel() } catch (_: Exception) {}
-                    speechRecognizerActive = false
+                    stopSpeechCapture()
+speechRecognizerActive = false
                 }
                 homeView?.setHudState(JarvisHUD.State.IDLE)
                 voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} VOICE LOCK ERROR")
@@ -2051,7 +1957,6 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        restoreRecognizerToneVolume()
         WakeWordService.uiAttached = false
         voiceSession = false
         listenAfterSpeech = false
@@ -2063,13 +1968,10 @@ class MainActivity : Activity() {
             }
         }
 
-        restoreRecognizerToneVolume()
         humanVoice?.shutdown()
         humanVoice = null
         speechHandler.removeCallbacksAndMessages(null)
-        try { speechRecognizer?.cancel(); speechRecognizer?.destroy() } catch (_: Exception) {}
-        speechRecognizer = null
-        speechRecognizerActive = false
+        stopSpeechCapture()
 
         if (wakeEnabled) {
             wakeConversation = false
