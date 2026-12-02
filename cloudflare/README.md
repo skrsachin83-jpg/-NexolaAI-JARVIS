@@ -80,3 +80,27 @@ Use `cloudflare/nexolaai-worker-v5.6.0.js` as the complete single-file Worker so
 This version keeps the ULTRON Algieba voice and restores the classic JARVIS Charon gentleman direction and FRIDAY Kore feminine direction. NEXULA uses its own Sadaltager voice direction and is named only “Nexula” in spoken output. Existing routes, provider routing, CORS, D1 and API fallback logic are preserved.
 
 After deployment, verify `GET /status` reports version `5.6.0`. Then test each persona through `POST /tts-human` and listen on the phone; a configured status alone does not establish voice quality.
+
+## Fix Gemini 3.8 avatar TTS authentication (v5.7.1)
+
+The /tts-human route uses Gemini 3.8 Flash TTS. This model is served by Gemini Enterprise Agent Platform, not the Gemini Developer API endpoint. Do not send GEMINI_API_KEY to generativelanguage.googleapis.com for this model.
+
+### One-time Google Cloud setup
+
+1. In Google Cloud Console, select/create a project and enable Vertex AI API (aiplatform.googleapis.com) and Gemini Enterprise access for the project.
+2. Enable billing for the project (Agent Platform TTS is pay-as-you-go).
+3. Create a service account and grant it Vertex AI User (roles/aiplatform.user).
+4. Create/download a JSON key for that service account. Keep the JSON private; never commit it or paste it into chat.
+5. In Cloudflare Worker > Settings > Variables and Secrets, add the JSON file contents as a secret named GCP_SERVICE_ACCOUNT_JSON.
+6. Optionally set Worker variable GEMINI_TTS_LOCATION=global (default is global). Keep GEMINI_TTS_MODEL=gemini-3.8-flash-tts unless deliberately changing the model.
+
+The Worker signs a short-lived RS256 service-account assertion, exchanges it for an OAuth access token, caches that token in the Worker isolate, and calls the documented Agent Platform generateContent endpoint. The private key is used only inside the Worker and is never sent to the Android app.
+
+### Verify
+
+- Deploy the updated single-file Worker.
+- Check GET /status: configured.geminiTts should be true only when GCP_SERVICE_ACCOUNT_JSON exists.
+- Test POST /tts-human separately for jarvis, ultron, friday, nexula, and riya.
+- Each avatar retains its existing voice ID and style. On provider failure, Strict Voice Lock still fails closed; there is no alternate voice.
+
+Billing note: enabling this route can incur Google Cloud charges. Do not enable billing or deploy it until the account owner approves the expected usage/cost.
