@@ -154,12 +154,17 @@ class KokoroOfflineVoice(context: Context) {
             try {
                 val audio = current.synthesize(text, SynthesisOptions(voiceId = voiceId))
                 check(audio.samples.isNotEmpty()) { "Kokoro returned empty audio." }
+                // Convert Kokoro float PCM to broadly supported signed 16-bit PCM.
+                val pcm16 = ShortArray(audio.samples.size) { index ->
+                    (audio.samples[index].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
+                }
                 val minBytes = AudioTrack.getMinBufferSize(
                     audio.sampleRateHz,
                     AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_FLOAT
+                    AudioFormat.ENCODING_PCM_16BIT
                 )
-                check(minBytes > 0) { "This device does not support the required PCM audio format." }
+                check(minBytes > 0) { "This device rejected PCM 16-bit audio (code $minBytes)." }
+                val streamBufferBytes = maxOf(minBytes, 16 * 1024)
                 track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
@@ -169,25 +174,32 @@ class KokoroOfflineVoice(context: Context) {
                     )
                     .setAudioFormat(
                         AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                             .setSampleRate(audio.sampleRateHz)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
                     )
-                    .setBufferSizeInBytes(maxOf(minBytes, audio.samples.size * Float.SIZE_BYTES))
-                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(streamBufferBytes)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
-                check(track.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack initialization failed." }
+                check(track.state == AudioTrack.STATE_INITIALIZED) {
+                    "AudioTrack PCM16 streaming initialization failed (state ${track.state})."
+                }
                 activeTrack = track
-                val written = track.write(audio.samples, 0, audio.samples.size, AudioTrack.WRITE_BLOCKING)
-                check(written == audio.samples.size) { "Audio output was incomplete." }
                 if (!stopFlag.get()) {
                     track.play()
                     main.post { onSpeakStart?.invoke(requestTag) }
+                    var offset = 0
+                    while (offset < pcm16.size && !stopFlag.get()) {
+                        val count = minOf(4096, pcm16.size - offset)
+                        val written = track.write(pcm16, offset, count, AudioTrack.WRITE_BLOCKING)
+                        check(written > 0) { "Audio output write failed (code $written)." }
+                        offset += written
+                    }
                     val deadline = SystemClock.elapsedRealtime() +
-                        (audio.samples.size * 1000L / audio.sampleRateHz) + 1500L
+                        (pcm16.size * 1000L / audio.sampleRateHz) + 3000L
                     while (!stopFlag.get() &&
-                        track.playbackHeadPosition < audio.samples.size &&
+                        track.playbackHeadPosition < pcm16.size &&
                         SystemClock.elapsedRealtime() < deadline
                     ) {
                         SystemClock.sleep(20)
