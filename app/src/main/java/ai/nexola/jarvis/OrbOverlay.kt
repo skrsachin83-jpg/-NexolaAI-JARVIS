@@ -30,7 +30,10 @@ class OrbOverlay(private val ctx: Context) {
             hideTask?.let(main::removeCallbacks)
             hideTask = null
             if (!canShow()) return@post
-            if (root != null) {
+            val existing = root
+            if (existing != null) {
+                existing.animate().cancel()
+                existing.alpha = 1f
                 monitorState()
                 return@post
             }
@@ -82,7 +85,7 @@ class OrbOverlay(private val ctx: Context) {
             override fun run() {
                 val v = root ?: return
                 if (OrbStateHolder.snap.state == OrbState.IDLE) {
-                    hide(2000)
+                    hide(1200)
                 } else {
                     main.postDelayed(this, 180)
                 }

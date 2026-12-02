@@ -2,7 +2,6 @@ package ai.nexola.jarvis
 
 import android.content.Context
 import android.graphics.Canvas
-import android.provider.Settings
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.View
@@ -31,7 +30,7 @@ class OrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
             val snap = OrbStateHolder.snap
-            if (snap.state == OrbState.IDLE && !renderer.isVisible()) {
+            if (snap.state == OrbState.IDLE && !snap.homeAmbient && !renderer.isVisible()) {
                 lastNs = 0L
                 Choreographer.getInstance().postFrameCallbackDelayed(this, 250)
                 return
@@ -61,9 +60,7 @@ class OrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        animate = Settings.Global.getFloat(
-            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
-        ) != 0f
+        animate = true
         start()
     }
 

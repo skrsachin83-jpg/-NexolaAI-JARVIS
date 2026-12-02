@@ -302,9 +302,7 @@ shown += (targetShown - shown) * (1f - 0.02f.pow(sd))
 
         // Keep the Arc Reactor as a clean Tony Stark-style technical mechanism.
         // A persona hologram appears only after the user speaks that character's name.
-        if (s.avatarVisualActive) {
-            drawCharacter(c, s.avatar, col(0.82f * gl * a8), steel(0x101D2A, a8), level, t)
-        }
+        // Reactor remains a clean mechanism; avatar faces are never drawn.
 
         // speaking ripples
         if (ripple > 0.02f) {
@@ -394,6 +392,27 @@ shown += (targetShown - shown) * (1f - 0.02f.pow(sd))
                 fill(accent); canvas.drawCircle(-16f, -14f, 2.5f, p); canvas.drawCircle(16f, -14f, 2.5f, p)
                 line(0f, -2f, -3f, 17f, accent, 2f); line(-11f, 29f, 11f, 29f, accent, 2.5f)
                 line(-42f, -20f, -32f, 20f, accent, 2f); line(42f, -20f, 32f, 20f, accent, 2f)
+            }
+            Avatar.RIYA -> {
+                // Soft feminine holographic silhouette with a flowing hairline and gentle smile.
+                face.reset()
+                face.moveTo(-34f, -38f)
+                face.cubicTo(-42f, -78f, 34f, -83f, 37f, -35f)
+                face.cubicTo(43f, -5f, 34f, 35f, 14f, 53f)
+                face.lineTo(-14f, 53f)
+                face.cubicTo(-37f, 30f, -43f, -8f, -34f, -38f)
+                fill(shadow); canvas.drawPath(face, p); stroke(accent, 3.2f); canvas.drawPath(face, p)
+                stroke(accent, 4f)
+                canvas.drawArc(RectF(-40f, -76f, 40f, 25f), 190f, 165f, false, p)
+                line(-25f, -20f, -8f, -20f, accent, 3f)
+                line(8f, -20f, 25f, -20f, accent, 3f)
+                fill(accent)
+                canvas.drawCircle(-16f, -20f, 2.8f, p); canvas.drawCircle(16f, -20f, 2.8f, p)
+                line(0f, -8f, -3f, 10f, accent, 2f)
+                stroke(accent, 2.6f)
+                canvas.drawArc(RectF(-13f, 12f, 13f, 31f), 15f, 150f, false, p)
+                line(-34f, -31f, -43f, 14f, accent, 2.5f)
+                line(34f, -31f, 43f, 14f, accent, 2.5f)
             }
             Avatar.DEVICE -> {
                 // Minimal adaptive device intelligence mask.
