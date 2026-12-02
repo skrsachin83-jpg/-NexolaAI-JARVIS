@@ -28,5 +28,7 @@ android {
 
 dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    // On-device Kokoro-82M TTS (MediaPipe Tasks Audio + LiteRT-LM).
+    implementation("com.google.mediapipe:tasks-audio:1.2.3")
     testImplementation("junit:junit:4.13.2")
 }
