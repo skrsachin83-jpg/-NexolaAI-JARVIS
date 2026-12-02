@@ -30,7 +30,7 @@ class OrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
             val snap = OrbStateHolder.snap
-            if (snap.state == OrbState.IDLE && !renderer.isVisible()) {
+            if (snap.state == OrbState.IDLE && !snap.homeAmbient && !renderer.isVisible()) {
                 lastNs = 0L
                 Choreographer.getInstance().postFrameCallbackDelayed(this, 250)
                 return
