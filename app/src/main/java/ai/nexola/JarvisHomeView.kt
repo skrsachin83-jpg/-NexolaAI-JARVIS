@@ -55,7 +55,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         }
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(false)
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(true)
         buildHeader()
         buildReactor()
         buildActions()
