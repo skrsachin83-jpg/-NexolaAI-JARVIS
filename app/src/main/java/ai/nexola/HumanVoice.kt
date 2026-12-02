@@ -108,7 +108,14 @@ class HumanVoice(
             val status = connection.responseCode
             if (status != HttpURLConnection.HTTP_OK) {
                 val detail = try { (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
-                lastFailure = "TTS provider HTTP " + status + if (detail.isBlank()) "" else ": " + detail.take(320)
+                lastFailure = when (status) {
+                    429 -> "Gemini TTS rate limit/quota rejected this avatar's request (HTTP 429)." +
+                        if (detail.isBlank()) " Retry after the provider quota resets." else " " + detail.take(280)
+                    503, 502, 504 -> "Gemini TTS is temporarily unavailable (HTTP $status)." +
+                        if (detail.isBlank()) "" else " " + detail.take(280)
+                    else -> "TTS provider HTTP " + status +
+                        if (detail.isBlank()) "" else ": " + detail.take(320)
+                }
                 return null
             }
             val contentType = connection.contentType ?: ""
