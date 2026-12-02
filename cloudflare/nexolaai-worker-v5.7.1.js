@@ -592,7 +592,7 @@ let cachedTtsAccessTokenExpiry = 0;
 function base64UrlFromBytes(bytes) {
   let binary = "";
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 function base64UrlFromText(value) {
@@ -620,7 +620,7 @@ async function getGeminiEnterpriseAccessToken(env) {
     exp: now + 3600
   }));
   const unsigned = header + "." + claims;
-  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
   const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
   const signingKey = await crypto.subtle.importKey(
     "pkcs8", keyBytes,
