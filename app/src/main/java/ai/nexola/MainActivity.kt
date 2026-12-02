@@ -1089,25 +1089,27 @@ class MainActivity : Activity() {
                             }
                         }
                         override fun onPartialResults(partialResults: Bundle?) {
-                            if (!ttsSpeaking || bargeInCommandHandled) return
+                            if (bargeInCommandHandled) return
                             val words = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             val partial = words?.firstOrNull()?.trim().orEmpty()
                             if (partial.isBlank()) return
                             val intent = ai.nexola.jarvis.VoiceIntentRouter.route(partial)
-                            if (intent is ai.nexola.jarvis.VoiceIntent.Silence ||
+                            val urgentCommand = intent is ai.nexola.jarvis.VoiceIntent.SwitchAvatar
+                            val interruptCommand = intent is ai.nexola.jarvis.VoiceIntent.Silence ||
                                 intent is ai.nexola.jarvis.VoiceIntent.EndSession ||
                                 intent is ai.nexola.jarvis.VoiceIntent.Dismiss
-                            ) {
-                                runOnUiThread {
-                                    if (bargeInCommandHandled) return@runOnUiThread
-                                    bargeInCommandHandled = true
+                            if ((!ttsSpeaking && !urgentCommand) || (!urgentCommand && !interruptCommand)) return
+                            runOnUiThread {
+                                if (bargeInCommandHandled) return@runOnUiThread
+                                bargeInCommandHandled = true
+                                if (ttsSpeaking) {
                                     listenAfterSpeech = false
                                     ttsSpeaking = false
                                     try { humanVoice?.stop() } catch (_: Exception) {}
-                                    try { speechRecognizer?.cancel() } catch (_: Exception) {}
-                                    speechRecognizerActive = false
-                                    sendMessage(partial)
                                 }
+                                try { speechRecognizer?.cancel() } catch (_: Exception) {}
+                                speechRecognizerActive = false
+                                sendMessage(partial)
                             }
                         }
                         override fun onEvent(eventType: Int, params: Bundle?) {}
