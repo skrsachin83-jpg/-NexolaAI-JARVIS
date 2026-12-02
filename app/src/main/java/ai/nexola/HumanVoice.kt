@@ -92,7 +92,7 @@ class HumanVoice(
     private fun fetchWav(text: String, avatar: Avatar, dest: File? = null): File? {
         var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(workerUrl.trimEnd('/') + "/tts-human").openConnection() as HttpURLConnection).apply {
+            connection = (URL(workerUrl.trimEnd('/') + "/tts-human/" + avatar.name.lowercase()).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 10000
                 readTimeout = 65000
