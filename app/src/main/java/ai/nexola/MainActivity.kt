@@ -80,6 +80,9 @@ class MainActivity : Activity() {
     private var ttsSpeaking = false
     private var bargeInCommandHandled = false
     private val speechHandler = Handler(Looper.getMainLooper())
+    // Temporarily suppress Android recognizer chimes; restore the user's prior system volume.
+    private var recognizerToneOriginalVolume: Int? = null
+    private var recognizerToneRestoreTask: Runnable? = null
     private var characterExitTask: Runnable? = null
     @Volatile private var isSending = false
     private var wakeEnabled = false
@@ -971,6 +974,41 @@ class MainActivity : Activity() {
 
     // Speech recognition must never modify Android system volume streams.
 
+    private fun silenceRecognizerToneWindow(durationMs: Long = 1200L) {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val current = audio.getStreamVolume(AudioManager.STREAM_SYSTEM)
+        if (recognizerToneOriginalVolume == null && current > 0) {
+            recognizerToneOriginalVolume = current
+            try { audio.setStreamVolume(AudioManager.STREAM_SYSTEM, 0, 0) }
+            catch (_: Exception) { recognizerToneOriginalVolume = null; return }
+        }
+        recognizerToneRestoreTask?.let { speechHandler.removeCallbacks(it) }
+        val restore = Runnable {
+            val original = recognizerToneOriginalVolume
+            recognizerToneOriginalVolume = null
+            recognizerToneRestoreTask = null
+            if (original != null) try {
+                if (audio.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0) {
+                    audio.setStreamVolume(AudioManager.STREAM_SYSTEM, original, 0)
+                }
+            } catch (_: Exception) {}
+        }
+        recognizerToneRestoreTask = restore
+        speechHandler.postDelayed(restore, durationMs)
+    }
+
+    private fun restoreRecognizerToneVolume() {
+        recognizerToneRestoreTask?.let { speechHandler.removeCallbacks(it) }
+        recognizerToneRestoreTask = null
+        val original = recognizerToneOriginalVolume
+        recognizerToneOriginalVolume = null
+        if (original != null) try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (audio.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0) {
+                audio.setStreamVolume(AudioManager.STREAM_SYSTEM, original, 0)
+            }
+        } catch (_: Exception) {}
+    }
     private fun startSpeech() {
         // Never run Android SpeechRecognizer over our own TTS audio. This avoids echo,
         // false transcripts and the recognizer's repeated start/stop tones.
@@ -1029,10 +1067,11 @@ class MainActivity : Activity() {
                         }
                         override fun onBufferReceived(buffer: ByteArray?) {}
                         override fun onEndOfSpeech() {
+                            silenceRecognizerToneWindow(900L)
                             voiceView?.setVoiceStatus("PROCESSING VOICE")
                         }
                         override fun onError(error: Int) {
-
+                            silenceRecognizerToneWindow(900L)
                             speechRecognizerActive = false
                             ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
                             if (error == SpeechRecognizer.ERROR_NO_MATCH ||
@@ -1045,7 +1084,7 @@ class MainActivity : Activity() {
                             }
                         }
                         override fun onResults(results: Bundle?) {
-
+                            silenceRecognizerToneWindow(900L)
                             speechRecognizerActive = false
                             ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
                             if (bargeInCommandHandled) {
@@ -1108,9 +1147,9 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
+            silenceRecognizerToneWindow(1400L)
             speechRecognizer?.cancel()
             speechRecognizerActive = true
-            // Start recognition without changing any Android volume stream.
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             speechRecognizerActive = false
