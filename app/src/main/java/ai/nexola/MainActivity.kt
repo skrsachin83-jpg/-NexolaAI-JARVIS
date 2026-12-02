@@ -1667,37 +1667,16 @@ speechRecognizerActive = false
             "DEVICE  →  NEXULA / Sadaltager"
         ).joinToString("\n")
 
-        val voiceInfo = TextView(this).apply {
-            text =
+        AlertDialog.Builder(this)
+            .setTitle("Locked Avatar Voices")
+            .setMessage(
                 "Active avatar: ${selected.displayName}\n" +
                     "Assigned voice: $voiceName\n\n" +
                     "One avatar always uses its one assigned voice.\n" +
                     "No random voice, pitch substitution, speed substitution, or Android system TTS fallback.\n\n" +
                     "Fixed voice assignments:\n$assignments\n\n" +
                     "Speaking style remains controlled by each avatar's existing persona profile."
-            textSize = 16f
-            setPadding(24, 16, 24, 12)
-        }
-        val openKokoroStudio = Button(this).apply {
-            text = "Kokoro Offline Studio"
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, KokoroVoiceStudioActivity::class.java))
-            }
-        }
-        val voiceSettingsLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(voiceInfo)
-            addView(openKokoroStudio, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(16, 8, 16, 12)
-            })
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Locked Avatar Voices")
-            .setView(voiceSettingsLayout)
+            )
             .setPositiveButton("OK", null)
             .show()
     }
