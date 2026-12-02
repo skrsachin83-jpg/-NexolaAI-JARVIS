@@ -65,7 +65,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(false)
+        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(true)
     }
 
     override fun onDetachedFromWindow() {
