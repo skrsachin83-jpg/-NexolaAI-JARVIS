@@ -1676,6 +1676,9 @@ speechRecognizerActive = false
                     "Fixed voice assignments:\n$assignments\n\n" +
                     "Speaking style remains controlled by each avatar's existing persona profile."
             )
+            .setNeutralButton("Kokoro Offline Studio") { _, _ ->
+                startActivity(Intent(this, KokoroVoiceStudioActivity::class.java))
+            }
             .setPositiveButton("OK", null)
             .show()
     }
