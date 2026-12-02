@@ -104,3 +104,16 @@ The Worker signs a short-lived RS256 service-account assertion, exchanges it for
 - Each avatar retains its existing voice ID and style. On provider failure, Strict Voice Lock still fails closed; there is no alternate voice.
 
 Billing note: enabling this route can incur Google Cloud charges. Do not enable billing or deploy it until the account owner approves the expected usage/cost.
+## Dedicated Strict Voice Lock TTS routes
+
+The Android client now calls a character-specific route instead of sending every avatar to the generic /tts-human path:
+
+- POST /tts-human/jarvis
+- POST /tts-human/ultron
+- POST /tts-human/friday
+- POST /tts-human/nexula
+- POST /tts-human/riya
+
+Each route pins the avatar server-side and rejects a conflicting avatar in the request body. This prevents cross-avatar routing mistakes and gives each character its own route-level rate-limit bucket and endpoint in logs. The old POST /tts-human route remains for backward compatibility.
+
+Important architecture note: these are five dedicated API routes and locked voice profiles, not five separately provisioned TTS vendors or isolated Google Cloud projects. They still use the same Gemini Enterprise TTS model endpoint and the same GCP_SERVICE_ACCOUNT_JSON secret. Therefore a shared Google authentication, project billing, model availability, or provider outage can still affect all five characters. Keeping the backend provider shared is intentional so the five existing voice identities are not silently changed.
