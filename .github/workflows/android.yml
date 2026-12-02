@@ -31,6 +31,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Restore stable CI debug signing key
+        run: base64 --decode .github/keys/nexula-ci-debug.jks.b64 > ci-debug.keystore
+
       - name: Syntax-check voice model training pipeline
         run: python -m py_compile ml-training/train_voice_models.py
 
