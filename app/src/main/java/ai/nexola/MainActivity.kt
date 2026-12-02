@@ -2070,6 +2070,7 @@ class MainActivity : Activity() {
             }
         }
 
+        restoreRecognizerToneVolume()
         humanVoice?.shutdown()
         humanVoice = null
         speechHandler.removeCallbacksAndMessages(null)
