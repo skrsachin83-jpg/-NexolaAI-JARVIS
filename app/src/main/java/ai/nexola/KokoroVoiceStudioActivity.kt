@@ -59,8 +59,17 @@ class KokoroVoiceStudioActivity : Activity() {
                 engine.initialize()
             }
         }
-        voices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(voices) }
+        voices = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = false
+            isFocusable = false
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isClickable = false
+            isFocusable = false
+            addView(voices)
+        }
 
         root.addView(title)
         root.addView(status)
@@ -129,7 +138,12 @@ class KokoroVoiceStudioActivity : Activity() {
             val button = Button(this).apply {
                 text = "▶  $id — सुनें"
                 gravity = Gravity.CENTER_VERTICAL
+                isEnabled = true
+                isClickable = true
+                isFocusable = true
+                minHeight = (52 * resources.displayMetrics.density).toInt()
                 setOnClickListener {
+                    status.text = "$id चुनी गई — आवाज़ टेस्ट शुरू हो रहा है…"
                     val sample = if (id.startsWith("h")) {
                         "नमस्कार सर। मैं Nexula की ऑफलाइन आवाज़ हूँ।"
                     } else {
