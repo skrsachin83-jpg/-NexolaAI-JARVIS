@@ -46,6 +46,8 @@ class KokoroOfflineVoice(context: Context) {
     val isReady: Boolean
         get() = engine != null
 
+    fun availableVoiceIds(): List<String> = engine?.listVoices()?.map { it.voiceId } ?: emptyList()
+
     /** Download once to app-private storage. Existing complete models are reused. */
     fun downloadModel() {
         if (isModelInstalled) {
