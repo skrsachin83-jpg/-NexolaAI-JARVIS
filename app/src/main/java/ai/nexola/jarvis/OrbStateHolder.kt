@@ -57,7 +57,7 @@ object OrbStateHolder {
     /** Keep a large, low-intensity reactor rotating behind the Home interface while idle. */
     fun setHomeAmbient(enabled: Boolean) = edit { it.copy(homeAmbient = enabled) }
 
-    /** Show a persona portrait only while a spoken character is explicitly active. */
+    /** Preserve selected persona state without rendering character faces in the reactor. */
     fun setAvatar(a: Avatar, visualActive: Boolean = false) = edit {
         it.copy(avatar = a, avatarVisualActive = visualActive)
     }
