@@ -26,8 +26,6 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.widget.FrameLayout
 import android.widget.Toast
 import java.io.ByteArrayOutputStream
@@ -38,7 +36,7 @@ import java.util.UUID
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
+class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_SPEECH = 501
@@ -69,8 +67,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var toolsView: JarvisToolsView? = null
     private var moreView: JarvisMoreView? = null
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var voicePlayer: CustomVoicePlayer? = null
     @Volatile private var isSending = false
     private var wakeEnabled = false
     private var voiceSession = false
@@ -111,7 +108,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         appDiscovery = AppDiscovery(this)
         deviceActions = NexulaDeviceActions(this, appDiscovery, phoneControl)
 
-        tts = TextToSpeech(this, this)
+        voicePlayer = CustomVoicePlayer(this, api, origin)
 
         wakeEnabled = prefs.getBoolean("wake_enabled", false)
 
@@ -130,6 +127,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val isUser = role == "user"
                 chatView?.addMessage(if (isUser) "You" else "Nexula", content, isUser)
             }
+        }
+        if (startupGreetingPending) {
+            startupGreetingPending = false
+            speakText("Welcome Sir, Nexula is online.")
         }
     }
 
@@ -720,63 +721,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // TEXT TO SPEECH
-
-    private fun localeForText(text: String): Locale {
-        val scripts = text.filter { it.isLetter() }
-            .map { Character.UnicodeScript.of(it.code) }
-            .toSet()
-        return when {
-            Character.UnicodeScript.DEVANAGARI in scripts -> Locale("hi", "IN")
-            Character.UnicodeScript.BENGALI in scripts -> Locale("bn", "IN")
-            Character.UnicodeScript.TAMIL in scripts -> Locale("ta", "IN")
-            Character.UnicodeScript.TELUGU in scripts -> Locale("te", "IN")
-            Character.UnicodeScript.KANNADA in scripts -> Locale("kn", "IN")
-            Character.UnicodeScript.MALAYALAM in scripts -> Locale("ml", "IN")
-            Character.UnicodeScript.GUJARATI in scripts -> Locale("gu", "IN")
-            Character.UnicodeScript.GURMUKHI in scripts -> Locale("pa", "IN")
-            Character.UnicodeScript.ARABIC in scripts -> Locale("ar")
-            Character.UnicodeScript.HEBREW in scripts -> Locale("he")
-            Character.UnicodeScript.GREEK in scripts -> Locale("el")
-            Character.UnicodeScript.CYRILLIC in scripts -> Locale("ru")
-            Character.UnicodeScript.HANGUL in scripts -> Locale("ko", "KR")
-            Character.UnicodeScript.HIRAGANA in scripts || Character.UnicodeScript.KATAKANA in scripts -> Locale("ja", "JP")
-            Character.UnicodeScript.HAN in scripts -> Locale.SIMPLIFIED_CHINESE
-            Character.UnicodeScript.THAI in scripts -> Locale("th", "TH")
-            Character.UnicodeScript.LATIN in scripts -> Locale.US
-            else -> Locale.getDefault()
-        }
-    }
+    // STRICT AVATAR CUSTOM VOICE — no Android/system TTS fallback
 
     private fun speakText(text: String) {
-        if (!ttsReady || text.isBlank()) {
-            finishConversationCycle()
-            return
-        }
-
         val cleanText = smartCore.cleanForSpeech(text)
-
         if (cleanText.isBlank()) {
             finishConversationCycle()
             return
-        }
-
-        val languageMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
-        val language = when (languageMode) {
-            "HI" -> Locale("hi", "IN")
-            "EN" -> Locale.US
-            else -> localeForText(cleanText)
-        }
-        tts?.setSpeechRate(prefs.getFloat("tts_rate", 1f).coerceIn(0.5f, 2f))
-        tts?.setPitch(prefs.getFloat("tts_pitch", 1f).coerceIn(0.5f, 2f))
-
-        val result = tts?.setLanguage(language)
-
-        if (
-            result == TextToSpeech.LANG_MISSING_DATA ||
-            result == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-            tts?.setLanguage(Locale.getDefault())
         }
 
         if (wakeEnabled &&
@@ -787,66 +738,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             resumeWakeAfterSpeech = true
         }
 
-        homeView?.setHudState(JarvisHUD.State.SPEAKING)
-        voiceView?.setVoiceStatus("NEXULA SPEAKING")
+        homeView?.setHudState(JarvisHUD.State.THINKING)
+        voiceView?.setVoiceStatus("JARVIS CUSTOM VOICE CONNECTING")
 
-        tts?.speak(
-            cleanText,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "nexula_reply"
-        )
-    }
-
-    private fun configureTtsListener() {
-        tts?.setOnUtteranceProgressListener(
-            object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    runOnUiThread {
-                        homeView?.setHudState(JarvisHUD.State.SPEAKING)
-                    }
+        voicePlayer?.speak(
+            text = cleanText,
+            avatar = "jarvis",
+            onStart = {
+                runOnUiThread {
+                    homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                    voiceView?.setVoiceStatus("JARVIS CUSTOM VOICE SPEAKING")
                 }
-
-                override fun onDone(utteranceId: String?) {
-                    runOnUiThread {
+            },
+            onComplete = { error ->
+                runOnUiThread {
+                    if (error != null) {
                         homeView?.setHudState(JarvisHUD.State.IDLE)
-
-                        if (listenAfterSpeech) {
-                            listenAfterSpeech = false
-                            startSpeech()
-                        } else {
-                            finishConversationCycle()
-                        }
+                        voiceView?.setVoiceStatus("JARVIS CUSTOM VOICE ERROR")
+                        showToast(error)
+                    } else {
+                        homeView?.setHudState(JarvisHUD.State.IDLE)
+                        voiceView?.setVoiceStatus("JARVIS CUSTOM VOICE READY")
                     }
-                }
 
-                @Deprecated("Deprecated by Android")
-                override fun onError(utteranceId: String?) {
-                    runOnUiThread {
+                    if (listenAfterSpeech) {
                         listenAfterSpeech = false
+                        if (error == null) startSpeech() else finishConversationCycle()
+                    } else {
                         finishConversationCycle()
                     }
                 }
             }
-        )
-    }
-
-    override fun onInit(statusCode: Int) {
-        if (statusCode == TextToSpeech.SUCCESS) {
-            val result = tts?.setLanguage(Locale.getDefault())
-
-            ttsReady =
-                result != TextToSpeech.LANG_MISSING_DATA &&
-                result != TextToSpeech.LANG_NOT_SUPPORTED
-
-            tts?.setSpeechRate(1.0f)
-            tts?.setPitch(1.0f)
-
-            configureTtsListener()
-            if (startupGreetingPending) {
-                startupGreetingPending = false
-                speakText("Welcome Sir, Nexula is online.")
-            }
+        ) ?: run {
+            voiceView?.setVoiceStatus("CUSTOM VOICE PLAYER UNAVAILABLE")
+            showToast("Custom Voice player उपलब्ध नहीं है।")
+            finishConversationCycle()
         }
     }
 
@@ -1465,10 +1391,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        ttsReady = false
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        voicePlayer?.stop()
+        voicePlayer = null
 
         if (wakeEnabled) {
             wakeConversation = false
