@@ -58,6 +58,11 @@
             android:label="Nexula Wake Test" />
 
         <activity
+            android:name=".KokoroVoiceStudioActivity"
+            android:exported="false"
+            android:label="Kokoro Offline Voice Studio" />
+
+        <activity
             android:name=".VoiceTrainingActivity"
             android:exported="false"
             android:label="Nexula Voice Training" />
