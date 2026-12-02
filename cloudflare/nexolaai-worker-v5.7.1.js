@@ -583,6 +583,72 @@ function pcmToWav(pcm, sampleRate) {
   return wav;
 }
 
+// Gemini 3.8 TTS is served by Gemini Enterprise Agent Platform, not the
+// Gemini Developer API host. Cloudflare Workers authenticate with a service
+// account OAuth assertion; the ordinary GEMINI_API_KEY is not accepted here.
+let cachedTtsAccessToken = "";
+let cachedTtsAccessTokenExpiry = 0;
+
+function base64UrlFromBytes(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+function base64UrlFromText(value) {
+  return base64UrlFromBytes(new TextEncoder().encode(value));
+}
+
+async function getGeminiEnterpriseAccessToken(env) {
+  if (cachedTtsAccessToken && Date.now() < cachedTtsAccessTokenExpiry - 60000) {
+    return cachedTtsAccessToken;
+  }
+  if (!env.GCP_SERVICE_ACCOUNT_JSON) {
+    throw new Error("GCP_SERVICE_ACCOUNT_JSON secret is required for Gemini Enterprise TTS");
+  }
+  const account = JSON.parse(env.GCP_SERVICE_ACCOUNT_JSON);
+  if (!account.client_email || !account.private_key || !account.project_id) {
+    throw new Error("GCP_SERVICE_ACCOUNT_JSON must include client_email, private_key and project_id");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64UrlFromText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = base64UrlFromText(JSON.stringify({
+    iss: account.client_email,
+    scope: "https://www.googleapis.com/auth/cloud-platform",
+    aud: account.token_uri || "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600
+  }));
+  const unsigned = header + "." + claims;
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+  const signingKey = await crypto.subtle.importKey(
+    "pkcs8", keyBytes,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false, ["sign"]
+  );
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5", signingKey, new TextEncoder().encode(unsigned)
+  );
+  const assertion = unsigned + "." + base64UrlFromBytes(new Uint8Array(signature));
+  const tokenResponse = await fetch(account.token_uri || "https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+  const tokenBody = await tokenResponse.json().catch(() => ({}));
+  if (!tokenResponse.ok || !tokenBody.access_token) {
+    throw new Error("Google OAuth token exchange failed (HTTP " + tokenResponse.status + "): " +
+      scrub(tokenBody.error_description || tokenBody.error || "no access token"));
+  }
+  cachedTtsAccessToken = tokenBody.access_token;
+  cachedTtsAccessTokenExpiry = Date.now() + Number(tokenBody.expires_in || 3600) * 1000;
+  return cachedTtsAccessToken;
+}
+
 async function handleTtsHuman(request, env, cors) {
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
@@ -595,21 +661,36 @@ async function handleTtsHuman(request, env, cors) {
   const text = String(body.text || "").replace(/\\s+/g, " ").trim().slice(0, MAX_TTS_CHARS);
   if (!text) return json({ error: "text missing" }, 400, cors);
 
-  const apiKey = env.GEMINI_API_KEY || env.GEMINI;
-  if (!apiKey) return json({ error: "GEMINI_API_KEY is not configured" }, 503, cors);
   const selected = HUMAN_VOICES[avatar];
   const model = env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL;
+  const location = env.GEMINI_TTS_LOCATION || "global";
+  let accessToken;
+  let serviceAccount;
+  try {
+    if (!env.GCP_SERVICE_ACCOUNT_JSON) {
+      return json({ error: "Gemini Enterprise TTS is not configured: add GCP_SERVICE_ACCOUNT_JSON to Worker secrets." }, 503, cors);
+    }
+    serviceAccount = JSON.parse(env.GCP_SERVICE_ACCOUNT_JSON);
+    if (!serviceAccount.project_id) {
+      return json({ error: "GCP service account JSON is missing project_id." }, 503, cors);
+    }
+    accessToken = await getGeminiEnterpriseAccessToken(env);
+  } catch (e) {
+    return json({ error: "Gemini Enterprise TTS authentication failed", detail: scrub(e?.message) }, 503, cors);
+  }
 
-  // Gemini TTS uses the standard generateContent endpoint. The Interactions API
-  // does not support this TTS model; keep transcript and delivery style separate.
+  // Gemini 3.8 Flash TTS is a Gemini Enterprise Agent Platform model.
+  // Keep each avatar's locked voice and style unchanged; never substitute.
   let upstream;
   try {
     upstream = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
+      "https://aiplatform.googleapis.com/v1/projects/" +
+        encodeURIComponent(serviceAccount.project_id) + "/locations/" +
+        encodeURIComponent(location) + "/publishers/google/models/" +
         encodeURIComponent(model) + ":generateContent",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + accessToken },
         body: JSON.stringify({
           contents: [{
             role: "user",
@@ -874,7 +955,7 @@ function statusPayload(env) {
       openai: !!env.OPENAI_API_KEY,
       gemini: !!(env.GEMINI_API_KEY || env.GEMINI),
       tts: !!(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
-      geminiTts: !!(env.GEMINI_API_KEY || env.GEMINI),
+      geminiTts: !!env.GCP_SERVICE_ACCOUNT_JSON,
       search: !!env.TAVILY_API_KEY
     }
   };
