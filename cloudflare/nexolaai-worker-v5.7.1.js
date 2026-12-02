@@ -598,45 +598,59 @@ async function handleTtsHuman(request, env, cors) {
   const apiKey = env.GEMINI_API_KEY || env.GEMINI;
   if (!apiKey) return json({ error: "GEMINI_API_KEY is not configured" }, 503, cors);
   const selected = HUMAN_VOICES[avatar];
-  const model = env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL;
-
-  // Gemini TTS uses the standard generateContent endpoint. The Interactions API
-  // does not support this TTS model; keep transcript and delivery style separate.
+  // Retry quota/temporary failures with Gemini Flash-Lite while keeping the
+  // exact same avatar voice identity and style. Never substitute another voice.
+  const models = [...new Set([
+    env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL,
+    "gemini-3.8-flash-lite-tts"
+  ])];
   let upstream;
-  try {
-    upstream = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(model) + ":generateContent",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          contents: [{
-            role: "user",
-            parts: [{
-              text,
-              speechMetadata: { style: selected.style }
-            }]
-          }],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: selected.voice }
+  const ttsErrors = [];
+  for (const model of models) {
+    try {
+      upstream = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(model) + ":generateContent",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            contents: [{
+              role: "user",
+              parts: [{
+                text,
+                speechMetadata: { style: selected.style }
+              }]
+            }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: selected.voice }
+                }
               }
             }
-          }
-        }),
-        signal: AbortSignal.timeout(60000)
-      }
-    );
-  } catch (e) {
-    return json({ error: "Gemini TTS connection failed", detail: scrub(e?.message) }, 502, cors);
+          }),
+          signal: AbortSignal.timeout(60000)
+        }
+      );
+    } catch (e) {
+      ttsErrors.push(model + ": " + scrub(e?.message));
+      continue;
+    }
+    if (upstream.ok) break;
+    const err = await apiError("Gemini TTS (" + model + ")", upstream);
+    ttsErrors.push(err.message);
+    // Retry only for quota, rate-limit or temporary upstream failures.
+    if (![408, 429, 500, 502, 503, 504].includes(upstream.status)) break;
   }
-
-  if (!upstream.ok) {
-    const err = await apiError("Gemini TTS", upstream);
-    return json({ error: err.message }, upstream.status, cors);
+  if (!upstream || !upstream.ok) {
+    const status = upstream?.status || 502;
+    console.error("Gemini TTS failed for avatar " + avatar + ": " + ttsErrors.join(" ; "));
+    return json({
+      error: "Gemini TTS unavailable; the avatar's locked voice was not changed.",
+      detail: env.HIDE_ERRORS === "1" ? undefined : ttsErrors.join(" ; ").slice(0, 600)
+    }, status, cors);
   }
 
   let result;
