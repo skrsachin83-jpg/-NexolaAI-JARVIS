@@ -71,9 +71,9 @@ class JarvisController(context: Context, private val host: JarvisHost) {
 
     var avatar: Avatar
         get() = try {
-            Avatar.valueOf(prefs.getString("avatar", Avatar.JARVIS.name) ?: Avatar.JARVIS.name)
+            Avatar.valueOf(prefs.getString("avatar", Avatar.NEXULA.name) ?: Avatar.NEXULA.name)
         } catch (e: Exception) {
-            Avatar.JARVIS
+            Avatar.NEXULA
         }
         set(v) {
             prefs.edit().putString("avatar", v.name).apply()

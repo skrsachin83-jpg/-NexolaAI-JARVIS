@@ -7,7 +7,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 data class OrbSnapshot(
     val state: OrbState = OrbState.IDLE,
     val mood: OrbMood = OrbMood.CALM,
-    val avatar: Avatar = Avatar.JARVIS,
+    val avatar: Avatar = Avatar.NEXULA,
     val avatarVisualActive: Boolean = false,
     val level: Float = 0f,
     val bootNonce: Int = 0,
