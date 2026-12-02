@@ -972,9 +972,10 @@ class MainActivity : Activity() {
     // Speech recognition must never modify Android system volume streams.
 
     private fun startSpeech() {
-        // Never run Android SpeechRecognizer over our own TTS audio. This avoids echo,
-        // false transcripts and the recognizer's repeated start/stop tones.
-        if (ttsSpeaking) return
+        // Never start a second recognition cycle while the current one is still active.
+        // Repeated cancel()->startListening() calls make some Android recognizers emit
+        // duplicate microphone start/stop chimes.
+        if (ttsSpeaking || speechRecognizerActive) return
         bargeInCommandHandled = false
         if (
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
@@ -1108,9 +1109,9 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
-            speechRecognizer?.cancel()
+            // Do not cancel an idle recognizer immediately before every start. Several
+            // Android recognition services play a pair of tones for cancel/start cycles.
             speechRecognizerActive = true
-            // Start recognition without changing any Android volume stream.
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             speechRecognizerActive = false
