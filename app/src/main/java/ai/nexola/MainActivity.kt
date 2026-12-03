@@ -1653,20 +1653,14 @@ speechRecognizerActive = false
     private fun showVoiceSettings() {
         val selected = selectedAvatar()
         val activeVoice = voiceAvatarFor(selected)
-        val voiceName = when (activeVoice) {
-            Avatar.JARVIS -> "Charon"
-            Avatar.FRIDAY -> "Kore"
-            Avatar.ULTRON -> "Algenib"
-            Avatar.NEXULA -> "Sadaltager"
-            Avatar.RIYA -> "Aoede"
-        }
+        val voiceName = "Voice Studio saved assignment"
         val assignments = listOf(
-            "JARVIS  →  Charon",
-            "FRIDAY  →  Kore",
-            "ULTRON  →  Algenib",
-            "NEXULA  →  Sadaltager",
-            "RIYA  →  Aoede",
-            "DEVICE  →  NEXULA / Sadaltager"
+            "JARVIS  →  Voice Studio assignment",
+            "FRIDAY  →  Voice Studio assignment",
+            "ULTRON  →  Voice Studio assignment",
+            "NEXULA  →  Voice Studio assignment",
+            "RIYA  →  Voice Studio assignment",
+            "DEVICE  →  NEXULA / same Voice Studio assignment"
         ).joinToString("\n")
 
         AlertDialog.Builder(this)
@@ -1674,9 +1668,10 @@ speechRecognizerActive = false
             .setMessage(
                 "Active avatar: ${selected.displayName}\n" +
                     "Assigned voice: $voiceName\n\n" +
-                    "One avatar always uses its one assigned voice.\n" +
-                    "No random voice, pitch substitution, speed substitution, or Android system TTS fallback.\n\n" +
-                    "Fixed voice assignments:\n$assignments\n\n" +
+                    "Every avatar uses only its own saved Voice Studio voice ID.\n" +
+                    "DEVICE uses the NEXULA assignment.\n" +
+                    "No stock/prebuilt voice, random voice, pitch/speed substitution, or Android system TTS fallback is allowed.\n\n" +
+                    "Voice assignments:\n$assignments\n\n" +
                     "Speaking style remains controlled by each avatar's existing persona profile."
             )
             .setPositiveButton("OK", null)
