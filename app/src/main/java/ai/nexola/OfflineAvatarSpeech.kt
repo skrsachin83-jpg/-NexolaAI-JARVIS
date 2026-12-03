@@ -15,9 +15,9 @@ object OfflineAvatarSpeech {
         context: Context,
         avatar: Avatar,
         text: String,
-        onStart: () -> Unit,
-        onDone: () -> Unit,
-        onError: (String) -> Unit
+        started: () -> Unit,
+        completed: () -> Unit,
+        failed: (String) -> Unit
     ) {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences("nexolaai", Context.MODE_PRIVATE)
@@ -33,7 +33,7 @@ object OfflineAvatarSpeech {
             val tts = engine ?: return@TextToSpeech
             if (status != TextToSpeech.SUCCESS) {
                 tts.shutdown()
-                onError("Offline Text-to-Speech engine शुरू नहीं हुआ।")
+                failed("Offline Text-to-Speech engine शुरू नहीं हुआ।")
                 return@TextToSpeech
             }
             val voice: Voice? = tts.voices?.firstOrNull {
@@ -41,22 +41,22 @@ object OfflineAvatarSpeech {
             }
             if (voice == null || tts.setVoice(voice) == TextToSpeech.ERROR) {
                 tts.shutdown()
-                onError("सेव की हुई offline आवाज़ इस फोन पर उपलब्ध नहीं है। Voice Studio में दोबारा चुनें।")
+                failed("सेव की हुई offline आवाज़ इस फोन पर उपलब्ध नहीं है। Voice Studio में दोबारा चुनें।")
                 return@TextToSpeech
             }
             tts.setPitch(prefs.getFloat("offline_voice_pitch_${avatar.name}", 1f))
             tts.setSpeechRate(prefs.getFloat("offline_voice_rate_${avatar.name}", 1f))
             tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) { onStart() }
-                override fun onDone(utteranceId: String?) { tts.shutdown(); onDone() }
+                override fun onStart(utteranceId: String?) { started() }
+                override fun onDone(utteranceId: String?) { tts.shutdown(); completed() }
                 @Deprecated("Deprecated by Android")
-                override fun onError(utteranceId: String?) { tts.shutdown(); onError("Offline voice playback failed.") }
-                override fun onError(utteranceId: String?, errorCode: Int) { tts.shutdown(); onError("Offline voice playback failed ($errorCode).") }
+                override fun onError(utteranceId: String?) { tts.shutdown(); failed("Offline voice playback failed.") }
+                override fun onError(utteranceId: String?, errorCode: Int) { tts.shutdown(); failed("Offline voice playback failed ($errorCode).") }
             })
             val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "offline_${avatar.name}_${System.nanoTime()}")
             if (result == TextToSpeech.ERROR) {
                 tts.shutdown()
-                onError("Offline voice playback शुरू नहीं हो सका।")
+                failed("Offline voice playback शुरू नहीं हो सका।")
             }
         }
     }
