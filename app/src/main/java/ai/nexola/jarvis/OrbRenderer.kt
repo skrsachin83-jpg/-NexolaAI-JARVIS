@@ -124,7 +124,12 @@ class OrbRenderer {
             target = (0.5f + 0.5f * sin(t * 7f)) * (0.45f + 0.55f * abs(sin(t * 2.3f + 1f)))
         }
         level += (target - level) * (1f - 0.001f.pow(sd))
-        shown += ((if (s.state != OrbState.IDLE) 1f else 0f) - shown) * (1f - 0.02f.pow(sd))
+        val targetShown = when {
+    s.state != OrbState.IDLE -> 1f
+    s.homeAmbient -> 0.24f
+    else -> 0f
+}
+shown += (targetShown - shown) * (1f - 0.02f.pow(sd))
 
         if (s.bootNonce != lastNonce) {
             lastNonce = s.bootNonce
@@ -295,6 +300,10 @@ class OrbRenderer {
         )
         c.drawCircle(0f, 0f, cr * 2.3f, paint)
 
+        // Keep the Arc Reactor as a clean Tony Stark-style technical mechanism.
+        // A persona hologram appears only after the user speaks that character's name.
+        // Reactor remains a clean mechanism; avatar faces are never drawn.
+
         // speaking ripples
         if (ripple > 0.02f) {
             for (q in 0 until 3) {
@@ -305,5 +314,119 @@ class OrbRenderer {
             }
         }
         c.restore()
+    }
+
+    private fun drawCharacter(
+        canvas: Canvas,
+        avatar: Avatar,
+        accent: Int,
+        shadow: Int,
+        voiceLevel: Float,
+        time: Float
+    ) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val face = Path()
+        val pulse = 1f + 0.025f * sin(time * 5f) + voiceLevel.coerceIn(0f, 1f) * 0.06f
+        canvas.save()
+        canvas.scale(pulse, pulse)
+        fun fill(color: Int) {
+            p.reset(); p.isAntiAlias = true; p.style = Paint.Style.FILL; p.color = color
+        }
+        fun stroke(color: Int, width: Float) {
+            p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE
+            p.strokeWidth = width; p.strokeCap = Paint.Cap.ROUND
+            p.strokeJoin = Paint.Join.ROUND; p.color = color
+        }
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float, color: Int, width: Float = 3f) {
+            stroke(color, width); canvas.drawLine(x1, y1, x2, y2, p)
+        }
+        when (avatar) {
+            Avatar.ULTRON -> {
+                // Angular mechanical skull, crown ridges and segmented jaw.
+                face.reset()
+                face.moveTo(-35f, -44f); face.lineTo(-22f, -66f); face.lineTo(0f, -74f)
+                face.lineTo(22f, -66f); face.lineTo(35f, -44f); face.lineTo(31f, 26f)
+                face.lineTo(16f, 53f); face.lineTo(0f, 62f); face.lineTo(-16f, 53f)
+                face.lineTo(-31f, 26f); face.close()
+                fill(shadow); canvas.drawPath(face, p); stroke(accent, 3.5f); canvas.drawPath(face, p)
+                line(-29f, -28f, -8f, -18f, accent, 5f); line(8f, -18f, 29f, -28f, accent, 5f)
+                fill(accent); canvas.drawOval(-24f, -27f, -7f, -17f, p); canvas.drawOval(7f, -27f, 24f, -17f, p)
+                line(0f, -12f, -8f, 22f, accent, 3f); line(-8f, 22f, 8f, 22f, accent, 3f)
+                line(-18f, 39f, 18f, 39f, accent, 2f)
+                line(-22f, -61f, -36f, -79f, accent, 3f); line(22f, -61f, 36f, -79f, accent, 3f)
+            }
+            Avatar.FRIDAY -> {
+                // Smooth, warm holographic assistant with a swept crown and soft visor.
+                face.reset()
+                face.moveTo(-34f, -39f); face.cubicTo(-42f, -77f, 14f, -87f, 37f, -49f)
+                face.cubicTo(48f, -22f, 35f, 31f, 17f, 48f)
+                face.lineTo(-14f, 48f); face.cubicTo(-40f, 23f, -44f, -12f, -34f, -39f)
+                fill(shadow); canvas.drawPath(face, p); stroke(accent, 3.5f); canvas.drawPath(face, p)
+                stroke(accent, 4f); canvas.drawArc(RectF(-31f, -45f, 31f, 20f), 205f, 130f, false, p)
+                line(-24f, -12f, -7f, -12f, accent, 4f); line(7f, -12f, 24f, -12f, accent, 4f)
+                fill(accent); canvas.drawCircle(-15f, -12f, 3f, p); canvas.drawCircle(15f, -12f, 3f, p)
+                line(-9f, 18f, 9f, 18f, accent, 2.5f)
+                line(24f, -51f, 43f, -66f, accent, 3f)
+            }
+            Avatar.JARVIS -> {
+                // Formal, clean-lined holographic butler face with a precise brow.
+                face.reset()
+                face.moveTo(-31f, -45f); face.cubicTo(-29f, -75f, 27f, -75f, 31f, -43f)
+                face.lineTo(27f, 28f); face.lineTo(12f, 51f); face.lineTo(-12f, 51f)
+                face.lineTo(-27f, 28f); face.close()
+                fill(shadow); canvas.drawPath(face, p); stroke(accent, 3f); canvas.drawPath(face, p)
+                line(-23f, -24f, -7f, -24f, accent, 3f); line(7f, -24f, 23f, -24f, accent, 3f)
+                line(-19f, -10f, -7f, -10f, accent, 2.5f); line(7f, -10f, 19f, -10f, accent, 2.5f)
+                line(0f, -5f, -3f, 15f, accent, 2f); line(-10f, 28f, 10f, 28f, accent, 2.5f)
+                line(-38f, -46f, 38f, -46f, accent, 2f)
+            }
+            Avatar.NEXULA -> {
+                // Electric-blue, luminous feminine-coded synthetic hologram.
+                face.reset()
+                face.moveTo(-33f, -37f); face.cubicTo(-44f, -75f, 34f, -83f, 37f, -37f)
+                face.lineTo(29f, 30f); face.lineTo(13f, 53f); face.lineTo(-13f, 53f)
+                face.lineTo(-29f, 30f); face.close()
+                fill(shadow); canvas.drawPath(face, p); stroke(accent, 3f); canvas.drawPath(face, p)
+                stroke(accent, 3f); canvas.drawArc(RectF(-38f, -68f, 38f, 8f), 190f, 160f, false, p)
+                line(-24f, -14f, -8f, -14f, accent, 3f); line(8f, -14f, 24f, -14f, accent, 3f)
+                fill(accent); canvas.drawCircle(-16f, -14f, 2.5f, p); canvas.drawCircle(16f, -14f, 2.5f, p)
+                line(0f, -2f, -3f, 17f, accent, 2f); line(-11f, 29f, 11f, 29f, accent, 2.5f)
+                line(-42f, -20f, -32f, 20f, accent, 2f); line(42f, -20f, 32f, 20f, accent, 2f)
+            }
+            Avatar.RIYA -> {
+                // Soft feminine holographic silhouette with a flowing hairline and gentle smile.
+                face.reset()
+                face.moveTo(-34f, -38f)
+                face.cubicTo(-42f, -78f, 34f, -83f, 37f, -35f)
+                face.cubicTo(43f, -5f, 34f, 35f, 14f, 53f)
+                face.lineTo(-14f, 53f)
+                face.cubicTo(-37f, 30f, -43f, -8f, -34f, -38f)
+                fill(shadow); canvas.drawPath(face, p); stroke(accent, 3.2f); canvas.drawPath(face, p)
+                stroke(accent, 4f)
+                canvas.drawArc(RectF(-40f, -76f, 40f, 25f), 190f, 165f, false, p)
+                line(-25f, -20f, -8f, -20f, accent, 3f)
+                line(8f, -20f, 25f, -20f, accent, 3f)
+                fill(accent)
+                canvas.drawCircle(-16f, -20f, 2.8f, p); canvas.drawCircle(16f, -20f, 2.8f, p)
+                line(0f, -8f, -3f, 10f, accent, 2f)
+                stroke(accent, 2.6f)
+                canvas.drawArc(RectF(-13f, 12f, 13f, 31f), 15f, 150f, false, p)
+                line(-34f, -31f, -43f, 14f, accent, 2.5f)
+                line(34f, -31f, 43f, 14f, accent, 2.5f)
+            }
+            Avatar.DEVICE -> {
+                // Minimal adaptive device intelligence mask.
+                face.reset()
+                face.moveTo(-34f, -42f); face.lineTo(-23f, -65f); face.lineTo(23f, -65f)
+                face.lineTo(34f, -42f); face.lineTo(29f, 34f); face.lineTo(0f, 54f)
+                face.lineTo(-29f, 34f); face.close()
+                fill(shadow); canvas.drawPath(face, p); stroke(accent, 3f); canvas.drawPath(face, p)
+                stroke(accent, 3f); canvas.drawRoundRect(RectF(-25f, -24f, 25f, 7f), 10f, 10f, p)
+                fill(accent); canvas.drawCircle(-13f, -10f, 3f, p); canvas.drawCircle(13f, -10f, 3f, p)
+                line(-10f, 26f, 10f, 26f, accent, 3f)
+                line(0f, -65f, 0f, -78f, accent, 2f); canvas.drawCircle(0f, -81f, 4f, p)
+            }
+        }
+        canvas.restore()
     }
 }

@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
@@ -43,6 +44,7 @@ class WakeWordService : Service() {
         private const val TAG = "NexolaWake"
 
         const val ACTION_START = "ai.nexola.action.WAKE_START"
+        const val ACTION_START_PAUSED = "ai.nexola.action.WAKE_START_PAUSED"
         const val ACTION_STOP = "ai.nexola.action.WAKE_STOP"
         const val ACTION_PAUSE = "ai.nexola.action.WAKE_PAUSE"
         const val ACTION_RESUME = "ai.nexola.action.WAKE_RESUME"
@@ -52,6 +54,7 @@ class WakeWordService : Service() {
         const val EXTRA_STATE = "state"
         const val EXTRA_MESSAGE = "message"
         const val EXTRA_PROB = "prob"
+        const val EXTRA_WAKE_LAUNCH = "ai.nexola.extra.WAKE_LAUNCH"
 
         const val STATE_OFF = "OFF"
         const val STATE_LOADING = "LOADING"
@@ -61,8 +64,10 @@ class WakeWordService : Service() {
 
         const val PREFS = "nexola_wake"
         const val PREF_THRESHOLD = "threshold"
+        private const val PREF_SERVICE_WAKE_ENABLED = "service_wake_enabled"
 
-        private const val CHANNEL_ID = "nexola_wake_channel"
+        private const val CHANNEL_ID = "nexula_wake_silent_v2"
+        private val OLD_CHANNEL_IDS = listOf("nexola_wake_channel", "nexula_wake_channel")
         private const val NOTIF_ID = 4101
         private const val SAMPLE_RATE = 16000
         private const val CHUNK_SAMPLES = 1600 // 100 ms
@@ -75,6 +80,9 @@ class WakeWordService : Service() {
         @Volatile
         var message: String = ""
             private set
+
+        @Volatile
+        var uiAttached: Boolean = false
 
         /** Number of wake words heard since the app process started. */
         @Volatile
@@ -95,12 +103,35 @@ class WakeWordService : Service() {
 
         fun isActive(): Boolean = state != STATE_OFF
 
+        /**
+         * Starts the microphone foreground-service host for an explicitly started Live Voice
+         * session without starting the Nexula wake-word detector.
+         */
+        fun startPaused(ctx: Context): Boolean {
+            if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                message = "Microphone permission is not granted"
+                return false
+            }
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(PREF_SERVICE_WAKE_ENABLED, false).apply()
+            return try {
+                ctx.startForegroundService(Intent(ctx, WakeWordService::class.java).setAction(ACTION_START_PAUSED))
+                true
+            } catch (e: Exception) {
+                message = "Could not start voice foreground service: " + e.javaClass.simpleName
+                Log.e(TAG, "startPaused failed", e)
+                false
+            }
+        }
+
         /** Turn listening ON. Returns false (and sets [message]) if it cannot start. */
         fun start(ctx: Context): Boolean {
             if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 message = "Microphone permission is not granted"
                 return false
             }
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(PREF_SERVICE_WAKE_ENABLED, true).apply()
             return try {
                 ctx.startForegroundService(Intent(ctx, WakeWordService::class.java).setAction(ACTION_START))
                 true
@@ -113,6 +144,8 @@ class WakeWordService : Service() {
 
         /** Turn listening OFF: microphone, model, notification and service are all released. */
         fun stop(ctx: Context) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(PREF_SERVICE_WAKE_ENABLED, false).apply()
             try {
                 ctx.stopService(Intent(ctx, WakeWordService::class.java))
             } catch (e: Exception) {
@@ -153,11 +186,20 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> shutdown()
+            ACTION_START_PAUSED -> handleStartPaused()
             ACTION_PAUSE -> pauseDetector("Paused")
             ACTION_RESUME -> resumeDetector()
+            ACTION_START -> handleStart()
+            // START_STICKY restarts with a null intent. Restore the last explicitly
+            // requested mode; never turn a Live Voice-only host into a wake listener.
+            null -> if (getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+            ) handleStart() else handleStartPaused()
             else -> handleStart()
         }
-        return START_NOT_STICKY
+        // Keep the explicitly enabled foreground wake service alive if Android reclaims
+        // the process. A null restart intent follows the default branch and reloads detector.
+        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -178,6 +220,31 @@ class WakeWordService : Service() {
     }
 
     // ---------------------------------------------------------------- commands
+
+    private fun handleStartPaused() {
+        // Live Voice owns the speech recognizer/TTS microphone path; make sure a
+        // previously running keyword AudioRecord is fully released first.
+        stopDetector()
+        createChannel()
+        if (!foregroundActive) {
+            try {
+                val n = buildNotification("Live Voice active - microphone ready")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                } else {
+                    startForeground(NOTIF_ID, n)
+                }
+                foregroundActive = true
+            } catch (e: Exception) {
+                Log.e(TAG, "startPaused foreground failed", e)
+                setState(STATE_ERROR, "Android did not allow microphone service: " + e.javaClass.simpleName)
+                stopSelf()
+                return
+            }
+        }
+        acquireWakeLock()
+        setState(STATE_PAUSED, "Live Voice active")
+    }
 
     private fun handleStart() {
         createChannel()
@@ -208,7 +275,8 @@ class WakeWordService : Service() {
             return
         }
         stopDetector()
-        releaseWakeLock()
+        // Keep CPU awake while SpeechRecognizer/TTS is handling a background conversation.
+        acquireWakeLock()
         setState(STATE_PAUSED, text)
     }
 
@@ -222,6 +290,8 @@ class WakeWordService : Service() {
     }
 
     private fun shutdown() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(PREF_SERVICE_WAKE_ENABLED, false).apply()
         stopDetector()
         releaseWakeLock()
         foregroundActive = false
@@ -332,6 +402,7 @@ class WakeWordService : Service() {
             i.setPackage(packageName)
             i.putExtra(EXTRA_PROB, wakeProb)
             sendBroadcast(i)
+            if (!uiAttached) recoverWakeWithoutUi()
 
             val delay = autoResumeMs
             if (delay > 0L) {
@@ -370,6 +441,24 @@ class WakeWordService : Service() {
             Log.e(TAG, "openRecorder failed", e)
             null
         }
+    }
+
+    private fun recoverWakeWithoutUi() {
+        val canLaunch = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+        if (canLaunch) {
+            try {
+                val launch = Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    .putExtra(EXTRA_WAKE_LAUNCH, true)
+                startActivity(launch)
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "could not reopen app after wake: " + e.javaClass.simpleName)
+            }
+        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (foregroundActive && state == STATE_PAUSED && !uiAttached) resumeDetector()
+        }, 1500L)
     }
 
     /** Loads wake.json + wake.onnx from assets (once) and builds the detector. */
@@ -453,8 +542,15 @@ class WakeWordService : Service() {
 
     private fun createChannel() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        OLD_CHANNEL_IDS.forEach { old ->
+            try { nm.deleteNotificationChannel(old) } catch (_: Exception) {}
+        }
         val ch = NotificationChannel(CHANNEL_ID, "Nexula wake word", NotificationManager.IMPORTANCE_LOW)
         ch.description = "Shown while Nexula is listening for its wake word"
+        ch.setSound(null, null)
+        ch.enableVibration(false)
+        ch.enableLights(false)
+        ch.setShowBadge(false)
         nm.createNotificationChannel(ch)
     }
 

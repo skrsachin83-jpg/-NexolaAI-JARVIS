@@ -2,7 +2,6 @@ package ai.nexola.jarvis
 
 import android.content.Context
 import android.graphics.Canvas
-import android.provider.Settings
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.View
@@ -19,6 +18,9 @@ class OrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** 30 is enough for a calm orb and saves battery. */
     var maxFps = 30
 
+    /** Multiplies animation time without changing the artwork or frame smoothness. */
+    var animationSpeed = 1f
+
     private var running = false
     private var lastNs = 0L
     private var dt = 0f
@@ -28,16 +30,15 @@ class OrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
             val snap = OrbStateHolder.snap
-            if (snap.state == OrbState.IDLE && !renderer.isVisible()) {
-                // fully hidden: poll slowly
+            if (snap.state == OrbState.IDLE && !snap.homeAmbient && !renderer.isVisible()) {
                 lastNs = 0L
                 Choreographer.getInstance().postFrameCallbackDelayed(this, 250)
                 return
             }
             if (lastNs == 0L) lastNs = frameTimeNanos
             val gap = frameTimeNanos - lastNs
-            if (gap >= 1_000_000_000L / maxFps) {
-                dt = gap / 1_000_000_000f
+            if (gap >= 1_000_000_000L / maxFps.coerceAtLeast(1)) {
+                dt = (gap / 1_000_000_000f) * animationSpeed.coerceIn(0.1f, 2f)
                 lastNs = frameTimeNanos
                 invalidate()
             }
@@ -59,9 +60,7 @@ class OrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        animate = Settings.Global.getFloat(
-            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
-        ) != 0f
+        animate = true
         start()
     }
 

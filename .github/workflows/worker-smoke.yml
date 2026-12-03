@@ -1,0 +1,17 @@
+name: Worker smoke check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check live Worker status
+        run: |
+          curl -fsS https://nexolaai.skrsachin83.workers.dev/status -o /tmp/status.json
+          node -e 'const s=require("/tmp/status.json"); if(s.voiceLock?.mode!=="strict" || s.configured?.voiceStudio!==true) { console.error("Strict Voice Lock / Voice Studio status failed"); process.exit(1); }'
+      - name: Check live Voice Studio page
+        run: |
+          curl -fsS https://nexolaai.skrsachin83.workers.dev/voice-studio -o /tmp/voice-studio.html
+          grep -q "VOICE STUDIO" /tmp/voice-studio.html
