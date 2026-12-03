@@ -658,7 +658,7 @@ async function upstreamDetail(response) {
 }
 
 // One Gemini TTS call. `voice` is a prebuilt voice name or a designed voice id.
-// The Custom Voice ID is sent once. No alternate voice format or retry is attempted.
+// The exact saved Custom Voice ID is retained across the same-provider model retry.
 async function geminiSpeak(env, voice, style, text) {
   const apiKey = env.GEMINI_API_KEY || env.GEMINI;
   if (!apiKey) return { ok: false, status: 503, error: "GEMINI_API_KEY is not configured" };
