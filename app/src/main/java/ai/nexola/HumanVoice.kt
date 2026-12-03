@@ -20,12 +20,25 @@ class HumanVoice(
     private val workerUrl: String
 ) {
     private val appCtx = context.applicationContext
+    private val voicePrefs = appCtx.getSharedPreferences("human_voice_cache", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val warmIo = Executors.newSingleThreadExecutor()
     private var player: MediaPlayer? = null
     @Volatile private var requestId = 0
     @Volatile private var lastFailure = "TTS request failed without a provider response."
+    @Volatile private var quotaBlockedUntil = 0L
+
+    init {
+        val now = System.currentTimeMillis()
+        appCtx.cacheDir.listFiles()?.forEach { file ->
+            val name = file.name
+            if (name.startsWith("quick_strict_v1_") ||
+                (name.startsWith("nexola_tts_") && name.endsWith(".wav")) ||
+                (name.startsWith("quick_strict_v2_") && now - file.lastModified() > QUICK_CACHE_MAX_AGE_MS)
+            ) file.delete()
+        }
+    }
 
     var onSpeakStart: ((Avatar) -> Unit)? = null
     var onSpeakDone: ((Avatar) -> Unit)? = null
@@ -56,23 +69,38 @@ class HumanVoice(
     fun speakQuick(text: String, avatar: Avatar) {
         if (text.isBlank()) return
         stop()
-        val cached = quickFile(text, avatar)
-        if (cached.exists() && cached.length() > 1000L) {
+        val voiceId = latestVoiceId(avatar)
+        val cached = voiceId?.let { quickFile(text, avatar, it) }
+        if (cached != null && isFreshQuickFile(cached)) {
             play(cached, text, avatar, deleteAfter = false)
         } else {
+            // A user-initiated utterance is always attempted, even during the
+            // prefetch cooldown. It never substitutes another voice.
             speak(text, avatar)
         }
     }
 
     fun prefetchQuick(text: String, avatar: Avatar) {
-        if (text.isBlank()) return
-        val target = quickFile(text, avatar)
-        if (target.exists() && target.length() > 1000L) return
-        warmIo.execute { if (!target.exists()) fetchWav(text, avatar, target) }
+        if (text.isBlank() || System.currentTimeMillis() < quotaBlockedUntil) return
+        val cached = latestVoiceId(avatar)?.let { quickFile(text, avatar, it) }
+        if (cached != null && isFreshQuickFile(cached)) return
+        warmIo.execute {
+            if (System.currentTimeMillis() >= quotaBlockedUntil) {
+                val latest = latestVoiceId(avatar)?.let { quickFile(text, avatar, it) }
+                if (latest == null || !isFreshQuickFile(latest)) fetchWav(text, avatar, quickCache = true)
+            }
+        }
     }
 
-    private fun quickFile(text: String, avatar: Avatar): File =
-        File(appCtx.cacheDir, "quick_strict_v1_${avatar.name}_${text.hashCode()}.wav")
+    private fun latestVoiceId(avatar: Avatar): String? =
+        voicePrefs.getString("voice_id_${avatar.name}", null)?.takeIf { VOICE_ID_PATTERN.matches(it) }
+
+    private fun quickFile(text: String, avatar: Avatar, voiceId: String): File =
+        File(appCtx.cacheDir, "quick_strict_v2_${avatar.name}_${voiceId}_${text.hashCode()}.wav")
+
+    private fun isFreshQuickFile(file: File): Boolean =
+        file.exists() && file.length() > 1000L &&
+            System.currentTimeMillis() - file.lastModified() <= QUICK_CACHE_MAX_AGE_MS
 
     fun stop() {
         requestId++
@@ -89,7 +117,7 @@ class HumanVoice(
         warmIo.shutdown()
     }
 
-    private fun fetchWav(text: String, avatar: Avatar, dest: File? = null): File? {
+    private fun fetchWav(text: String, avatar: Avatar, dest: File? = null, quickCache: Boolean = false): File? {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(workerUrl.trimEnd('/') + "/tts-human/" + avatar.name.lowercase()).openConnection() as HttpURLConnection).apply {
@@ -107,9 +135,27 @@ class HumanVoice(
 
             val status = connection.responseCode
             if (status != HttpURLConnection.HTTP_OK) {
-                val detail = try { (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
-                lastFailure = "TTS provider HTTP " + status + if (detail.isBlank()) "" else ": " + detail.take(320)
+                val body = try { (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
+                if (status == 429) {
+                    val detail = try {
+                        val json = JSONObject(body)
+                        json.optString("detail").ifBlank { json.optString("error") }.ifBlank { "Gemini voice quota reached" }
+                    } catch (_: Exception) { body.take(320).ifBlank { "Gemini voice quota reached" } }
+                    quotaBlockedUntil = System.currentTimeMillis() + QUOTA_PREFETCH_COOLDOWN_MS
+                    lastFailure = "Gemini voice quota पूरी है (HTTP 429): ${detail}. करीब 13:30 IST पर reset होगी।"
+                } else {
+                    val json = try { JSONObject(body) } catch (_: Exception) { null }
+                    val reason = json?.optString("detail")?.takeIf { it.isNotBlank() }
+                        ?: json?.optString("error")?.takeIf { it.isNotBlank() }
+                        ?: body.take(320)
+                    lastFailure = "TTS provider HTTP " + status + if (reason.isBlank()) "" else ": " + reason
+                }
                 return null
+            }
+            val voiceId = connection.getHeaderField("X-NexolaAI-Voice")
+                ?.trim()?.takeIf { VOICE_ID_PATTERN.matches(it) }
+            if (voiceId != null) {
+                voicePrefs.edit().putString("voice_id_${avatar.name}", voiceId).apply()
             }
             val contentType = connection.contentType ?: ""
             if (!contentType.contains("audio", ignoreCase = true)) {
@@ -119,13 +165,23 @@ class HumanVoice(
             }
             lastFailure = "TTS response received but audio could not be saved."
 
-            val file = if (dest != null) File(dest.path + ".part") else File(appCtx.cacheDir, "nexola_tts_${System.nanoTime()}.wav")
+            val finalDest = when {
+                quickCache -> voiceId?.let { quickFile(text, avatar, it) }
+                dest != null -> dest
+                else -> null
+            }
+            if (quickCache && finalDest == null) {
+                lastFailure = "Quick voice cache requires the X-NexolaAI-Voice response header."
+                return null
+            }
+            val file = if (finalDest != null) File(finalDest.path + ".part")
+                else File(appCtx.cacheDir, "nexola_tts_${System.nanoTime()}.wav")
             connection.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
             if (file.length() < 1000L) {
                 file.delete()
                 null
-            } else if (dest != null) {
-                if (file.renameTo(dest)) dest else { file.delete(); null }
+            } else if (finalDest != null) {
+                if (file.renameTo(finalDest)) finalDest else { file.delete(); null }
             } else file
         } catch (e: Exception) {
             lastFailure = ("TTS network/read error: " + (e.message ?: e.javaClass.simpleName)).take(360)
@@ -176,5 +232,11 @@ class HumanVoice(
             file.delete()
             onSpeakError?.invoke(avatar, "Locked voice playback could not start.")
         }
+    }
+
+    companion object {
+        private const val QUICK_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+        private const val QUOTA_PREFETCH_COOLDOWN_MS = 10L * 60L * 1000L
+        private val VOICE_ID_PATTERN = Regex("^voice_[A-Za-z0-9_-]{3,160}$")
     }
 }
