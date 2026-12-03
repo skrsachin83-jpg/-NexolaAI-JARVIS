@@ -36,7 +36,7 @@ jobs:
           curl -fsS https://nexolaai.skrsachin83.workers.dev/status -o /tmp/nexola-status.json
           node -e 'const s=require("/tmp/nexola-status.json"); if(s.voiceLock?.mode!=="strict" || s.configured?.voiceStudio!==true) { console.error("Worker strict Voice Lock or Voice Studio is not configured"); process.exit(1); }'
           curl -fsS https://nexolaai.skrsachin83.workers.dev/voice-studio -o /tmp/voice-studio.html
-          node -e 'const fs=require("fs"); const h=fs.readFileSync("/tmp/voice-studio.html","utf8"); const m=h.match(/<script>([\\s\\S]*?)<\\/script>/); if(!m) throw new Error("Live Voice Studio script tag not found"); fs.writeFileSync("/tmp/voice-studio.js",m[1]);'
+          node -e 'const fs=require("fs"); const h=fs.readFileSync("/tmp/voice-studio.html","utf8"); const m=h.match(/<script>([\s\S]*?)<\/script>/); if(!m) throw new Error("Live Voice Studio script tag not found"); fs.writeFileSync("/tmp/voice-studio.js",m[1]);'
           node --check /tmp/voice-studio.js
 
       - name: Verify wake-word model assets
