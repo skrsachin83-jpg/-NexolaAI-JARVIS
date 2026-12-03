@@ -162,7 +162,9 @@ async function rateLimit(env, ip, route) {
     vision: 30,
     document: 20
   };
-  const setting = "RATE_LIMIT_" + routeKey.toUpperCase().replace(/-/g, "_") + "_PER_HOUR";
+  const setting = routeKey.startsWith("tts-human")
+    ? "RATE_LIMIT_TTS_HUMAN_PER_HOUR"
+    : "RATE_LIMIT_" + routeKey.toUpperCase().replace(/-/g, "_") + "_PER_HOUR";
   const configured = parseInt(env[setting] || "", 10);
   const legacy = parseInt(env.RATE_LIMIT_PER_HOUR || "", 10);
   const limit = Math.max(1, Number.isFinite(configured) && configured > 0
