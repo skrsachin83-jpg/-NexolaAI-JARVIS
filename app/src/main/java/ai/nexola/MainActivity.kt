@@ -619,7 +619,7 @@ class MainActivity : Activity() {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                val speechMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+                val speechMode = prefs.getString("speech_recognition_language_mode", "AUTO") ?: "AUTO"
                 val speechTag = when (speechMode) {
                     "HI" -> "hi-IN"
                     "EN" -> "en-US"
@@ -730,6 +730,17 @@ class MainActivity : Activity() {
             return
         }
 
+        val selectedAvatar = try {
+            val stored = getSharedPreferences("nexola_jarvis", MODE_PRIVATE)
+                .getString("avatar", ai.nexola.jarvis.Avatar.JARVIS.name)
+                ?: ai.nexola.jarvis.Avatar.JARVIS.name
+            ai.nexola.jarvis.Avatar.valueOf(stored).name.lowercase(Locale.ROOT)
+        } catch (_: IllegalArgumentException) {
+            showToast("Selected avatar invalid hai; voice request cancel kar di.")
+            finishConversationCycle()
+            return
+        }
+
         if (wakeEnabled &&
             WakeWordService.state != WakeWordService.STATE_OFF &&
             WakeWordService.state != WakeWordService.STATE_PAUSED
@@ -738,27 +749,28 @@ class MainActivity : Activity() {
             resumeWakeAfterSpeech = true
         }
 
+        val label = selectedAvatar.uppercase(Locale.ROOT)
         homeView?.setHudState(JarvisHUD.State.THINKING)
-        voiceView?.setVoiceStatus("JARVIS CUSTOM VOICE CONNECTING")
+        voiceView?.setVoiceStatus("$label CUSTOM VOICE CONNECTING")
 
         voicePlayer?.speak(
             text = cleanText,
-            avatar = "jarvis",
+            avatar = selectedAvatar,
             onStart = {
                 runOnUiThread {
                     homeView?.setHudState(JarvisHUD.State.SPEAKING)
-                    voiceView?.setVoiceStatus("JARVIS CUSTOM VOICE SPEAKING")
+                    voiceView?.setVoiceStatus("$label CUSTOM VOICE SPEAKING")
                 }
             },
             onComplete = { error ->
                 runOnUiThread {
                     if (error != null) {
                         homeView?.setHudState(JarvisHUD.State.IDLE)
-                        voiceView?.setVoiceStatus("JARVIS CUSTOM VOICE ERROR")
+                        voiceView?.setVoiceStatus("$label CUSTOM VOICE ERROR")
                         showToast(error)
                     } else {
                         homeView?.setHudState(JarvisHUD.State.IDLE)
-                        voiceView?.setVoiceStatus("JARVIS CUSTOM VOICE READY")
+                        voiceView?.setVoiceStatus("$label CUSTOM VOICE READY")
                     }
 
                     if (listenAfterSpeech) {
@@ -1044,39 +1056,9 @@ class MainActivity : Activity() {
     }
 
     private fun showVoiceSettings() {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8)
-        }
-        val rateLabel = TextView(this)
-        val rate = SeekBar(this).apply {
-            max = 15
-            progress = ((prefs.getFloat("tts_rate", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
-        }
-        val pitchLabel = TextView(this)
-        val pitch = SeekBar(this).apply {
-            max = 15
-            progress = ((prefs.getFloat("tts_pitch", 1f) - 0.5f) * 10f).toInt().coerceIn(0, 15)
-        }
-        fun refreshLabels() {
-            rateLabel.text = "Speech speed: " + String.format(Locale.US, "%.1f", 0.5f + rate.progress / 10f) + "x"
-            pitchLabel.text = "Voice pitch: " + String.format(Locale.US, "%.1f", 0.5f + pitch.progress / 10f) + "x"
-        }
-        val listener = object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { refreshLabels() }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        }
-        rate.setOnSeekBarChangeListener(listener)
-        pitch.setOnSeekBarChangeListener(listener)
-        refreshLabels()
-        panel.addView(rateLabel)
-        panel.addView(rate)
-        panel.addView(pitchLabel)
-        panel.addView(pitch)
-        val modes = arrayOf("Auto (match reply language)", "Hindi", "English")
+        val modes = arrayOf("Auto (match spoken language)", "Hindi", "English")
         val keys = arrayOf("AUTO", "HI", "EN")
-        val current = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
+        val current = prefs.getString("speech_recognition_language_mode", "AUTO") ?: "AUTO"
         val selected = keys.indexOf(current).coerceAtLeast(0)
         val group = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
@@ -1088,20 +1070,16 @@ class MainActivity : Activity() {
                 isChecked = index == selected
             })
         }
-        panel.addView(TextView(this).apply { text = "Speech language"; textSize = 14f })
-        panel.addView(group)
         AlertDialog.Builder(this)
-            .setTitle("Voice Settings")
-            .setView(panel)
+            .setTitle("Speech Recognition Language")
+            .setView(group)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save") { _, _ ->
                 val selectedIndex = (group.checkedRadioButtonId - 2000).coerceIn(0, 2)
                 prefs.edit()
-                    .putFloat("tts_rate", 0.5f + rate.progress / 10f)
-                    .putFloat("tts_pitch", 0.5f + pitch.progress / 10f)
-                    .putString("tts_language_mode", keys[selectedIndex])
+                    .putString("speech_recognition_language_mode", keys[selectedIndex])
                     .apply()
-                showToast("Voice preferences सेव कर दी गई हैं।")
+                showToast("Speech recognition language सेव हो गई।")
             }
             .show()
     }
