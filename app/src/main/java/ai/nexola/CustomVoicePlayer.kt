@@ -13,7 +13,7 @@ import kotlin.concurrent.thread
 
 /**
  * Plays only the avatar's assigned Google Custom Voice from the Nexola Worker.
- * No Android TextToSpeech or alternate voice fallback is used.
+ * No alternate voice provider or system voice fallback is used.
  */
 class CustomVoicePlayer(
     private val context: Context,
