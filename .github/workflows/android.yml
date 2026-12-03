@@ -53,7 +53,7 @@ jobs:
             throw new Error('Unexpected nested template syntax in STUDIO_HTML');
           }
           const html = new Function('return `' + template + '`;')();
-          const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+          const match = html.match(/<script>([\s\S]*?)<\/script>/);
           if (!match) throw new Error('STUDIO_HTML script block not found');
           fs.writeFileSync('/tmp/voice-studio.js', match[1]);
           NODE
