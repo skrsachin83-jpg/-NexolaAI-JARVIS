@@ -663,17 +663,61 @@ async function geminiSpeak(env, voice, style, text) {
   const apiKey = env.GEMINI_API_KEY || env.GEMINI;
   if (!apiKey) return { ok: false, status: 503, error: "GEMINI_API_KEY is not configured" };
   if (!VOICE_ID_RE.test(String(voice || ""))) return { ok: false, status: 409, error: "Strict Voice Lock: a valid Voice Studio voice is required." };
-  const model = env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL;
-  const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-  let upstream;
-  try { upstream = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text, speech_metadata: { style } }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice } } } }), signal: AbortSignal.timeout(60000) }); }
-  catch (e) { return { ok: false, status: 502, error: "Gemini TTS connection failed", detail: scrub(e?.message) }; }
-  if (!upstream.ok) { const detail = await upstreamDetail(upstream); return { ok: false, status: upstream.status, error: "Gemini TTS HTTP " + upstream.status + (detail ? " - " + detail : "") }; }
-  let result; try { result = await upstream.json(); } catch { return { ok: false, status: 502, error: "Gemini TTS returned invalid JSON" }; }
-  const candidate = result.candidates?.[0], audioPart = (candidate?.content?.parts || []).find(part => part.inlineData?.data), encoded = audioPart?.inlineData?.data;
-  if (!encoded) { const reason = candidate?.finishReason || result.promptFeedback?.blockReason || result.error?.message || "no inline audio payload"; return { ok: false, status: 502, error: "Gemini TTS returned no audio", detail: scrub(String(reason)) }; }
-  try { const audioBytes = base64ToBytes(encoded); if (!audioBytes.length) return { ok: false, status: 502, error: "Gemini TTS returned empty audio" }; const isWav = audioBytes.length >= 12 && String.fromCharCode(...audioBytes.slice(0,4)) === "RIFF" && String.fromCharCode(...audioBytes.slice(8,12)) === "WAVE"; const rate = parseInt(/rate=(\d+)/i.exec(String(audioPart.inlineData.mimeType || ""))?.[1] || "",10) || 24000; return { ok:true, bytes:isWav ? audioBytes : pcmToWav(audioBytes,rate) }; }
-  catch(e) { return { ok:false, status:502, error:"Gemini TTS audio conversion failed", detail:scrub(e?.message) }; }
+
+  const primaryModel = String(env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL);
+  // A 429 can be model-specific. Retry once on Gemini Flash-Lite, using the
+  // exact same saved Voice Studio ID and the same Gemini provider.
+  const fallbackModel = String(env.GEMINI_TTS_FALLBACK_MODEL || "gemini-3.8-flash-lite-tts");
+  const models = primaryModel === fallbackModel ? [primaryModel] : [primaryModel, fallbackModel];
+  let lastFailure = null;
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+    let upstream;
+    try {
+      upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text, speech_metadata: { style } }] }],
+          generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice } } }
+        }),
+        signal: AbortSignal.timeout(60000)
+      });
+    } catch (e) {
+      return { ok: false, status: 502, error: "Gemini TTS connection failed", detail: scrub(e?.message) };
+    }
+
+    if (!upstream.ok) {
+      const detail = await upstreamDetail(upstream);
+      lastFailure = { ok: false, status: upstream.status, error: "Gemini TTS HTTP " + upstream.status + (detail ? " - " + detail : "") };
+      // Only retry a rate-limited primary model. Never change provider or voice.
+      if (upstream.status === 429 && i === 0 && models.length > 1) continue;
+      return lastFailure;
+    }
+
+    let result;
+    try { result = await upstream.json(); }
+    catch { return { ok: false, status: 502, error: "Gemini TTS returned invalid JSON" }; }
+    const candidate = result.candidates?.[0];
+    const audioPart = (candidate?.content?.parts || []).find(part => part.inlineData?.data);
+    const encoded = audioPart?.inlineData?.data;
+    if (!encoded) {
+      const reason = candidate?.finishReason || result.promptFeedback?.blockReason || result.error?.message || "no inline audio payload";
+      return { ok: false, status: 502, error: "Gemini TTS returned no audio", detail: scrub(String(reason)) };
+    }
+    try {
+      const audioBytes = base64ToBytes(encoded);
+      if (!audioBytes.length) return { ok: false, status: 502, error: "Gemini TTS returned empty audio" };
+      const isWav = audioBytes.length >= 12 && String.fromCharCode(...audioBytes.slice(0,4)) === "RIFF" && String.fromCharCode(...audioBytes.slice(8,12)) === "WAVE";
+      const rate = parseInt(/rate=(\\d+)/i.exec(String(audioPart.inlineData.mimeType || ""))?.[1] || "",10) || 24000;
+      return { ok:true, bytes:isWav ? audioBytes : pcmToWav(audioBytes,rate), model };
+    } catch(e) {
+      return { ok:false, status:502, error:"Gemini TTS audio conversion failed", detail:scrub(e?.message) };
+    }
+  }
+  return lastFailure || { ok: false, status: 502, error: "Gemini TTS failed" };
 }
 /* ---- Gemini speech-to-text fallback for /stt ---- */
 async function geminiTranscribe(env, mime, b64) {
