@@ -6,7 +6,7 @@
 // Routes: GET /, GET /status, POST /chat, /tts, /tts-human, /stt, /vision, /document,
 //         GET /voice-studio and POST /voice-state|design|test|save (admin token only)
 
-const VERSION = "5.8.6";
+const VERSION = "5.8.7";
 const MAX_MSG_CHARS = 6000;
 const MAX_HISTORY = 20;
 const MAX_TTS_CHARS = 800;
@@ -169,7 +169,7 @@ async function rateLimit(env, ip, route) {
     ? configured
     : (Number.isFinite(legacy) && legacy > 0 && routeKey === "chat"
       ? legacy
-      : (defaults[routeKey] || RATE_LIMIT)));
+      : (routeKey.startsWith("tts-human") ? 240 : (defaults[routeKey] || RATE_LIMIT))));
   return { allowed: count <= limit, count, limit, route: routeKey };
 }
 
@@ -611,7 +611,10 @@ async function handleTtsHuman(request, env, cors, routeAvatar = null) {
   if (!designed) return json({ error: "इस अवतार की Voice Studio voice सेव नहीं है।" }, 409, cors);
   const out = await geminiSpeak(env, designed, selected.style, text);
   if (!out.ok) {
-    return json(out.detail ? { error: out.error, detail: out.detail } : { error: out.error }, out.status || 502, cors);
+    const payload = { error: out.error };
+    if (out.detail) payload.detail = out.detail;
+    if (out.code) payload.code = out.code;
+    return json(payload, out.status || 502, cors);
   }
   return new Response(out.bytes, {
     status: 200,
@@ -638,9 +641,13 @@ async function designedVoiceId(env, avatar) {
   let id = "";
   try {
     const row = await env.DB.prepare("SELECT voice_id FROM avatar_voice WHERE avatar = ?").bind(avatar).first();
-    if (row && VOICE_ID_RE.test(String(row.voice_id || ""))) id = String(row.voice_id);
-  } catch {}
-  voiceIdCache.set(avatar, { id, at: Date.now() });
+    if (row && VOICE_ID_RE.test(String(row.voice_id || ""))) {
+      id = String(row.voice_id);
+      voiceIdCache.set(avatar, { id, at: Date.now() });
+    }
+  } catch (error) {
+    console.error("Voice Studio D1 lookup failed:", scrub(error?.message));
+  }
   return id;
 }
 
@@ -692,10 +699,16 @@ async function geminiSpeak(env, voice, style, text) {
 
     if (!upstream.ok) {
       const detail = await upstreamDetail(upstream);
-      lastFailure = { ok: false, status: upstream.status, error: "Gemini TTS HTTP " + upstream.status + (detail ? " - " + detail : "") };
-      // Only retry a rate-limited primary model. Never change provider or voice.
-      if (upstream.status === 429 && i === 0 && models.length > 1) continue;
-      return lastFailure;
+      // Retry the primary-model quota once on Flash-Lite, preserving the exact
+      // saved Voice Studio ID. Only report quota after that same-voice retry fails.
+      if (upstream.status === 429 && i === 0 && models.length > 1) {
+        lastFailure = { ok: false, status: 429, code: "GEMINI_QUOTA", error: "Gemini voice quota reached", detail };
+        continue;
+      }
+      if (upstream.status === 429) {
+        return { ok: false, status: 429, code: "GEMINI_QUOTA", error: "Gemini voice quota reached", detail };
+      }
+      return { ok: false, status: upstream.status, error: "Gemini TTS HTTP " + upstream.status + (detail ? " - " + detail : ""), detail };
     }
 
     let result;
