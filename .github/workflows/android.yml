@@ -37,6 +37,28 @@ jobs:
       - name: Validate Colab notebook JSON
         run: python -c "import json; json.load(open('ml-training/Nexula_Voice_Training_Colab.ipynb', encoding='utf-8'))"
 
+      - name: Offline Voice Studio script syntax check
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const source = fs.readFileSync('cloudflare/worker.js', 'utf8');
+          const marker = 'const STUDIO_HTML = `';
+          const start = source.indexOf(marker);
+          if (start < 0) throw new Error('STUDIO_HTML template not found');
+          const bodyStart = start + marker.length;
+          const end = source.indexOf('`;\n', bodyStart);
+          if (end < 0) throw new Error('STUDIO_HTML template terminator not found');
+          const template = source.slice(bodyStart, end);
+          if (template.includes('`') || template.includes('${')) {
+            throw new Error('Unexpected nested template syntax in STUDIO_HTML');
+          }
+          const html = new Function('return `' + template + '`;')();
+          const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+          if (!match) throw new Error('STUDIO_HTML script block not found');
+          fs.writeFileSync('/tmp/voice-studio.js', match[1]);
+          NODE
+          node --check /tmp/voice-studio.js
+
       - name: Verify wake-word model assets
         run: test -s app/src/main/assets/wake.json && test -s app/src/main/assets/wake.onnx
 
