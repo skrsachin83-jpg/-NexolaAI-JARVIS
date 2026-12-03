@@ -1652,7 +1652,6 @@ speechRecognizerActive = false
 
     private fun showVoiceSettings() {
         val selected = selectedAvatar()
-        val activeVoice = voiceAvatarFor(selected)
         val voiceName = "Voice Studio saved assignment"
         val assignments = listOf(
             "JARVIS  →  Voice Studio assignment",
