@@ -57,6 +57,7 @@ jobs:
           if (!match) throw new Error('STUDIO_HTML script block not found');
           fs.writeFileSync('/tmp/voice-studio.js', match[1]);
           NODE
+          node --input-type=module --check < cloudflare/worker.js
           node --check /tmp/voice-studio.js
 
       - name: Verify wake-word model assets
