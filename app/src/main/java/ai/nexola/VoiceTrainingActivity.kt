@@ -170,16 +170,16 @@ class VoiceTrainingActivity : Activity() {
         body.addView(label("NEXULA VOICE TRAINING STUDIO", 20f, NexulaTheme.CYAN_BRIGHT, true))
         body.addView(label("LOCAL RECORDING • 16 kHz MONO • PRIVATE TO THIS PHONE", 10f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(14))
-        body.addView(label("FIVE AVATAR VOICE PREVIEWS / SOUND CHECK", 14f, NexulaTheme.CYAN_BRIGHT, true))
-        body.addView(label("All five characters are listed below, including RIYA. Preview checks the locked Cloud TTS voice; it does not train or clone a voice.", 11f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(label("VOICE STUDIO • SAVED AVATAR VOICE CHECK", 14f, NexulaTheme.CYAN_BRIGHT, true))
+        body.addView(label("Each button requests only that avatar’s saved Voice Studio assignment from the Worker. No stock voice or device TTS fallback is used.", 11f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(8))
-        // Five immutable Cloudflare/Gemini voice profiles; keep labels aligned with HUMAN_VOICES.
+        // Preview buttons call the Worker with each avatar key; the Worker resolves its saved Voice Studio ID.
         val voicePreviews = listOf(
-            Triple("JARVIS • BRITISH GENTLEMAN BARITONE", Avatar.JARVIS, "Good evening, Sir. I am Jarvis. How may I assist you?"),
-            Triple("ULTRON • DARK COMMANDING BARITONE", Avatar.ULTRON, "I am Ultron. Systems are online. Let us proceed."),
-            Triple("FRIDAY • BRIGHT, ELEGANT FEMALE", Avatar.FRIDAY, "Hello, Boss. Friday is online and ready when you are."),
-            Triple("NEXULA • WARM, MATURE PERSONAL AI", Avatar.NEXULA, "Welcome Sir, Nexula is online."),
-            Triple("RIYA • NATURAL INDIAN FEMALE", Avatar.RIYA, "हाय जान, मैं रिया हूँ। बताइए ना, आज आपका दिन कैसा रहा?")
+            Triple("JARVIS • SAVED VOICE", Avatar.JARVIS, "Good evening, Sir. I am Jarvis. How may I assist you?"),
+            Triple("ULTRON • SAVED VOICE", Avatar.ULTRON, "I am Ultron. Systems are online. Let us proceed."),
+            Triple("FRIDAY • SAVED VOICE", Avatar.FRIDAY, "Hello, Boss. Friday is online and ready when you are."),
+            Triple("NEXULA • SAVED VOICE", Avatar.NEXULA, "Welcome Sir, Nexula is online."),
+            Triple("RIYA • SAVED VOICE", Avatar.RIYA, "हाय जान, मैं रिया हूँ। बताइए ना, आज आपका दिन कैसा रहा?")
         )
         voicePreviews.forEach { (title, avatar, sample) ->
             val previewButton = button("▶  " + title)
