@@ -103,11 +103,12 @@ class CustomVoicePlayer(
                             return@post
                         }
                         releaseCurrent()
-                        mp = MediaPlayer()
-                        player = mp
+                        val created = MediaPlayer()
+                        mp = created
+                        player = created
                         activeAudioFile = file
-                        mp.setDataSource(file.absolutePath)
-                        mp.setOnPreparedListener { prepared ->
+                        created.setDataSource(file.absolutePath)
+                        created.setOnPreparedListener { prepared ->
                             if (generation.get() != requestGeneration) {
                                 releaseSpecific(prepared, file)
                                 return@setOnPreparedListener
@@ -122,18 +123,18 @@ class CustomVoicePlayer(
                                 }
                             }
                         }
-                        mp.setOnCompletionListener { completed ->
+                        created.setOnCompletionListener { completed ->
                             releaseSpecific(completed, file)
                             if (generation.get() == requestGeneration) onComplete(null)
                         }
-                        mp.setOnErrorListener { failed, what, extra ->
+                        created.setOnErrorListener { failed, what, extra ->
                             releaseSpecific(failed, file)
                             if (generation.get() == requestGeneration) {
                                 onComplete("Audio playback error ($what/$extra)")
                             }
                             true
                         }
-                        mp.prepareAsync()
+                        created.prepareAsync()
                     } catch (e: Exception) {
                         mp?.let { releaseSpecific(it, file) } ?: file.delete()
                         if (generation.get() == requestGeneration) {
