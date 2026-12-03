@@ -711,7 +711,7 @@ async function geminiSpeak(env, voice, style, text) {
       const audioBytes = base64ToBytes(encoded);
       if (!audioBytes.length) return { ok: false, status: 502, error: "Gemini TTS returned empty audio" };
       const isWav = audioBytes.length >= 12 && String.fromCharCode(...audioBytes.slice(0,4)) === "RIFF" && String.fromCharCode(...audioBytes.slice(8,12)) === "WAVE";
-      const rate = parseInt(/rate=(\\d+)/i.exec(String(audioPart.inlineData.mimeType || ""))?.[1] || "",10) || 24000;
+      const rate = parseInt(/rate=(\d+)/i.exec(String(audioPart.inlineData.mimeType || ""))?.[1] || "",10) || 24000;
       return { ok:true, bytes:isWav ? audioBytes : pcmToWav(audioBytes,rate), model };
     } catch(e) {
       return { ok:false, status:502, error:"Gemini TTS audio conversion failed", detail:scrub(e?.message) };
