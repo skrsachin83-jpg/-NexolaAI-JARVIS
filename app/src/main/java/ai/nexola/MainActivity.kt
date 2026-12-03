@@ -1340,11 +1340,11 @@ speechRecognizerActive = false
             }
             OfflineAvatarSpeech.speak(
                 this, voiceAvatar, cleanText,
-                onStart = {
+                started = {
                     ttsSpeaking = true
                     ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
                 },
-                onDone = {
+                completed = {
                     ttsSpeaking = false
                     homeView?.setHudState(JarvisHUD.State.IDLE)
                     scheduleCharacterExit()
@@ -1359,7 +1359,7 @@ speechRecognizerActive = false
                         finishConversationCycle()
                     }
                 },
-                onError = { reason ->
+                failed = { reason ->
                     ttsSpeaking = false
                     listenAfterSpeech = false
                     voiceView?.setVoiceStatus("OFFLINE VOICE ERROR")
