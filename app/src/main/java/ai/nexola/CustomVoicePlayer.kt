@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -20,8 +21,9 @@ class CustomVoicePlayer(
     private val origin: String
 ) {
     private val main = Handler(Looper.getMainLooper())
+    private val generation = AtomicInteger(0)
     @Volatile private var player: MediaPlayer? = null
-    @Volatile private var audioFile: File? = null
+    @Volatile private var activeAudioFile: File? = null
 
     fun speak(
         text: String,
@@ -29,8 +31,14 @@ class CustomVoicePlayer(
         onStart: () -> Unit,
         onComplete: (String?) -> Unit
     ) {
-        stop()
-        thread(name = "nexola-custom-voice") {
+        val requestGeneration = generation.incrementAndGet()
+        val file = File(context.cacheDir, "nexola_voice_${requestGeneration}.wav")
+
+        main.post {
+            if (generation.get() == requestGeneration) releaseCurrent()
+        }
+
+        thread(name = "nexola-custom-voice-${requestGeneration}") {
             var connection: HttpURLConnection? = null
             try {
                 val payload = JSONObject()
@@ -65,6 +73,10 @@ class CustomVoicePlayer(
                 }
 
                 val bytes = connection.inputStream.use { it.readBytes() }
+                if (generation.get() != requestGeneration) {
+                    file.delete()
+                    return@thread
+                }
                 if (bytes.size < 44 ||
                     String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF" ||
                     String(bytes, 8, 4, Charsets.US_ASCII) != "WAVE"
@@ -72,42 +84,71 @@ class CustomVoicePlayer(
                     throw IllegalStateException("Worker ने valid WAV audio नहीं लौटाया।")
                 }
 
-                val file = File(context.cacheDir, "nexola_custom_voice.wav")
                 file.writeBytes(bytes)
-                audioFile = file
+                if (generation.get() != requestGeneration) {
+                    file.delete()
+                    return@thread
+                }
 
                 main.post {
+                    if (generation.get() != requestGeneration) {
+                        file.delete()
+                        return@post
+                    }
+
+                    var mp: MediaPlayer? = null
                     try {
-                        val mp = MediaPlayer()
+                        if (generation.get() != requestGeneration) {
+                            file.delete()
+                            return@post
+                        }
+                        releaseCurrent()
+                        mp = MediaPlayer()
                         player = mp
+                        activeAudioFile = file
                         mp.setDataSource(file.absolutePath)
-                        mp.setOnPreparedListener {
+                        mp.setOnPreparedListener { prepared ->
+                            if (generation.get() != requestGeneration) {
+                                releaseSpecific(prepared, file)
+                                return@setOnPreparedListener
+                            }
                             try {
                                 onStart()
-                                it.start()
+                                prepared.start()
                             } catch (e: Exception) {
-                                release()
-                                onComplete("Audio playback शुरू नहीं हो सका: ${e.message}")
+                                releaseSpecific(prepared, file)
+                                if (generation.get() == requestGeneration) {
+                                    onComplete("Audio playback शुरू नहीं हो सका: ${e.message}")
+                                }
                             }
                         }
-                        mp.setOnCompletionListener {
-                            release()
-                            onComplete(null)
+                        mp.setOnCompletionListener { completed ->
+                            releaseSpecific(completed, file)
+                            if (generation.get() == requestGeneration) onComplete(null)
                         }
-                        mp.setOnErrorListener { _, what, extra ->
-                            release()
-                            onComplete("Audio playback error ($what/$extra)")
+                        mp.setOnErrorListener { failed, what, extra ->
+                            releaseSpecific(failed, file)
+                            if (generation.get() == requestGeneration) {
+                                onComplete("Audio playback error ($what/$extra)")
+                            }
                             true
                         }
                         mp.prepareAsync()
                     } catch (e: Exception) {
-                        release()
-                        onComplete("Audio player error: ${e.message}")
+                        mp?.let { releaseSpecific(it, file) } ?: file.delete()
+                        if (generation.get() == requestGeneration) {
+                            onComplete("Audio player error: ${e.message}")
+                        }
                     }
                 }
             } catch (e: Exception) {
+                file.delete()
                 val message = e.message ?: "Custom Voice request failed"
-                main.post { onComplete(message) }
+                if (generation.get() == requestGeneration) {
+                    main.post {
+                        if (generation.get() == requestGeneration) onComplete(message)
+                    }
+                }
             } finally {
                 connection?.disconnect()
             }
@@ -115,13 +156,39 @@ class CustomVoicePlayer(
     }
 
     fun stop() {
-        main.post { release() }
+        generation.incrementAndGet()
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            releaseCurrent()
+        } else {
+            main.post { releaseCurrent() }
+        }
     }
 
-    private fun release() {
-        try { player?.setOnCompletionListener(null); player?.setOnErrorListener(null); player?.release() } catch (_: Exception) {}
+    private fun releaseSpecific(mp: MediaPlayer, file: File) {
+        try {
+            mp.setOnPreparedListener(null)
+            mp.setOnCompletionListener(null)
+            mp.setOnErrorListener(null)
+            mp.release()
+        } catch (_: Exception) {
+        }
+        if (player === mp) player = null
+        if (activeAudioFile == file) activeAudioFile = null
+        file.delete()
+    }
+
+    private fun releaseCurrent() {
+        val current = player
         player = null
-        try { audioFile?.delete() } catch (_: Exception) {}
-        audioFile = null
+        try {
+            current?.setOnPreparedListener(null)
+            current?.setOnCompletionListener(null)
+            current?.setOnErrorListener(null)
+            current?.stop()
+            current?.release()
+        } catch (_: Exception) {
+        }
+        activeAudioFile?.delete()
+        activeAudioFile = null
     }
 }
