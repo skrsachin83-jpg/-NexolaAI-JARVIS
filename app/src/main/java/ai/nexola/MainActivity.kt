@@ -1246,11 +1246,15 @@ speechRecognizerActive = false
                 val now = System.currentTimeMillis()
                 if (now - lastVoiceErrorDialogAt >= 60_000L) {
                     lastVoiceErrorDialogAt = now
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("${voiceAvatar.displayName} Voice Error")
-                        .setMessage("Strict Voice Lock audio generation/playback failed.\n\n$reason\n\nNo substitute voice was played.")
-                        .setPositiveButton("OK", null)
-                        .show()
+                    if (!isFinishing && !isDestroyed) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("${voiceAvatar.displayName} Voice Error")
+                            .setMessage("Strict Voice Lock audio generation/playback failed.\n\n$reason\n\nNo substitute voice was played.")
+                            .setPositiveButton("OK", null)
+                            .show()
+                    } else {
+                        showToast(reason.take(180))
+                    }
                 }
                 finishConversationCycle()
             }
