@@ -1326,6 +1326,49 @@ speechRecognizerActive = false
         ttsSpeaking = true
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("${selected.displayName.uppercase()} SPEAKING")
+        val offlineEnabled = prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)
+        if (offlineEnabled) {
+            val configured = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+                !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+            if (!configured) {
+                ttsSpeaking = false
+                listenAfterSpeech = false
+                showToast("Offline voice अभी सेट नहीं है। Voice Studio में पहले आवाज़ चुनें।")
+                voiceView?.setVoiceStatus("OFFLINE VOICE NOT SET")
+                finishConversationCycle()
+                return
+            }
+            OfflineAvatarSpeech.speak(
+                this, voiceAvatar, cleanText,
+                onStart = {
+                    ttsSpeaking = true
+                    ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+                },
+                onDone = {
+                    ttsSpeaking = false
+                    homeView?.setHudState(JarvisHUD.State.IDLE)
+                    scheduleCharacterExit()
+                    if (listenAfterSpeech) {
+                        listenAfterSpeech = false
+                        orbOverlay.hide(1200)
+                        startSpeech()
+                    } else {
+                        ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+                        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+                        orbOverlay.hide(1200)
+                        finishConversationCycle()
+                    }
+                },
+                onError = { reason ->
+                    ttsSpeaking = false
+                    listenAfterSpeech = false
+                    voiceView?.setVoiceStatus("OFFLINE VOICE ERROR")
+                    if (!reason.startsWith("Offline voice is not configured")) showToast(reason)
+                    finishConversationCycle()
+                }
+            )
+            return
+        }
         val voice = humanVoice
         if (voice != null) {
             if (quick) voice.speakQuick(cleanText, voiceAvatar) else voice.speak(cleanText, voiceAvatar)
