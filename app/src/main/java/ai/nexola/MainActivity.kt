@@ -1546,6 +1546,7 @@ speechRecognizerActive = false
             "VISION" -> showScreen("VISION")
             "AI_CHAT" -> showScreen("CHAT")
             "WAKE_WORD" -> showScreen("HOME")
+            "OFFLINE_VOICE_STUDIO" -> startActivity(Intent(this, OfflineAvatarVoiceStudioActivity::class.java))
             "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
