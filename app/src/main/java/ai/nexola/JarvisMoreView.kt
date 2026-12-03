@@ -96,8 +96,11 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "HOME SCREEN ARC",
             "Show the Arc Reactor over the home screen and other apps (needs overlay permission)", "HOME_ARC")
 
+        addOption(list, "OFFLINE AVATAR VOICE STUDIO",
+            "हर किरदार के लिए offline आवाज़ चुनें, pitch/rate सेट करें और सेव करें", "OFFLINE_VOICE_STUDIO")
+
         addOption(list, "VOICE TRAINING STUDIO",
-            "Preview all four voices, record 20 Nexula wake-word samples and 8 owner voice samples", "VOICE_TRAINING")
+            "Record local wake-word and owner voice samples for model training", "VOICE_TRAINING")
 
         addOption(list, "VOICE & SPEECH",
             "Speech language and voice preferences", "VOICE_SETTINGS")
