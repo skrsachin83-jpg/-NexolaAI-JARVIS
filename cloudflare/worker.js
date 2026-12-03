@@ -528,6 +528,9 @@ async function handleTTS(request, env, cors) {
 // existing ElevenLabs endpoint and its response format remain unchanged.
 // Gemini 3.8 Flash TTS: current production TTS model. Override with GEMINI_TTS_MODEL if needed.
 const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
+ // TEMPORARY DIAGNOSTIC ONLY. Stored Voice Studio IDs remain unchanged.
+const TEMP_DISABLE_STRICT_VOICE_LOCK = true;
+const TEMP_TEST_VOICES = { jarvis: "Charon", ultron: "Fenrir", friday: "Kore", nexula: "Puck", riya: "Aoede" };
 const HUMAN_VOICES = {
   jarvis: { style: "Calm, measured and quietly confident, with dry understated warmth and natural pauses between thoughts. Unhurried and human, never an announcer." },
   ultron: { style: "A commanding masculine baritone, darker and more forceful than JARVIS, with dense low-mid resonance, controlled metallic edge and a trace of restrained grit. Keep the voice natural, articulate and dynamically expressive in Hindi and English; use deliberate pauses and precise consonants. Convey formidable intelligence and calm authority, not shouting. Never distorted, gravelly, muffled, monotone or cartoonish." },
@@ -605,12 +608,12 @@ async function handleTtsHuman(request, env, cors, routeAvatar = null) {
   if (!text) return json({ error: "text missing" }, 400, cors);
 
   const selected = HUMAN_VOICES[avatar];
-  // Strict Voice Lock: the voice comes only from this avatar's own entry. If a designed
-  // voice is assigned to this avatar and fails, the request fails; it never falls back to
-  // another voice, another avatar's voice, or the stock voice.
+  // TEMPORARY DIAGNOSTIC: use a Gemini prebuilt voice to isolate custom Voice Studio ID failures.
+  // Existing saved Voice Studio IDs are not modified.
   const designed = await designedVoiceId(env, avatar);
-  if (!designed) return json({ error: "Strict Voice Lock: इस अवतार की Voice Studio voice सेव नहीं है।" }, 409, cors);
-  const out = await geminiSpeak(env, designed, selected.style, text);
+  const voiceForTest = TEMP_DISABLE_STRICT_VOICE_LOCK ? TEMP_TEST_VOICES[avatar] : designed;
+  if (!voiceForTest) return json({ error: "इस अवतार की Voice Studio voice सेव नहीं है।" }, 409, cors);
+  const out = await geminiSpeak(env, voiceForTest, selected.style, text);
   if (!out.ok) {
     return json(out.detail ? { error: out.error, detail: out.detail } : { error: out.error }, out.status || 502, cors);
   }
@@ -662,7 +665,10 @@ async function upstreamDetail(response) {
 async function geminiSpeak(env, voice, style, text) {
   const apiKey = env.GEMINI_API_KEY || env.GEMINI;
   if (!apiKey) return { ok: false, status: 503, error: "GEMINI_API_KEY is not configured" };
-  if (!VOICE_ID_RE.test(String(voice || ""))) return { ok: false, status: 409, error: "Strict Voice Lock: a valid Voice Studio voice is required." };
+  if (!VOICE_ID_RE.test(String(voice || "")) &&
+      !(TEMP_DISABLE_STRICT_VOICE_LOCK && Object.values(TEMP_TEST_VOICES).includes(String(voice || "")))) {
+    return { ok: false, status: 409, error: "A valid voice assignment is required." };
+  }
 
   const primaryModel = String(env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL);
   // A 429 can be model-specific. Retry once on Gemini Flash-Lite, using the
@@ -1173,7 +1179,7 @@ function statusPayload(env) {
     service: "NexolaAI",
     version: VERSION,
     status: "running",
-    voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES) },
+    voiceLock: { mode: TEMP_DISABLE_STRICT_VOICE_LOCK ? "temporary-diagnostic-bypass" : "strict", avatars: Object.keys(HUMAN_VOICES) },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
     endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/document"],
     configured: {
