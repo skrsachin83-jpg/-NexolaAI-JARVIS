@@ -222,7 +222,12 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private fun sliderListener(onValue: (Float) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-            onValue(progress.coerceIn(25, 200) / 100f)
+            if (progress < 25) {
+                seekBar?.progress = 25
+                onValue(0.25f)
+            } else {
+                onValue(progress.coerceAtMost(200) / 100f)
+            }
         }
         override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
         override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
