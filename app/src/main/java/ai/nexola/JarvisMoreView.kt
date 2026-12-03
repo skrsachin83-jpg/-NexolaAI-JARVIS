@@ -93,6 +93,12 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "WAKE WORD TEST",
             "Test microphone, wake detection and sensitivity on this phone", "WAKE_TEST")
 
+        addOption(list, "HOME SCREEN ARC",
+            "Show the Arc Reactor over the home screen and other apps (needs overlay permission)", "HOME_ARC")
+
+        addOption(list, "VOICE TRAINING STUDIO",
+            "Preview all four voices, record 20 Nexula wake-word samples and 8 owner voice samples", "VOICE_TRAINING")
+
         addOption(list, "VOICE & SPEECH",
             "Speech language and voice preferences", "VOICE_SETTINGS")
 
