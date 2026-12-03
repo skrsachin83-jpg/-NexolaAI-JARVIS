@@ -703,17 +703,20 @@ speechRecognizerActive = false
 
                 val success = !answer.startsWith("Connection Error:") &&
                     !answer.startsWith("API Error:")
+                val parsedReply = ai.nexola.jarvis.MoodTagParser.parse(answer)
+                val cleanAnswer = parsedReply.cleanText
+                parsedReply.mood?.let { ai.nexola.jarvis.OrbStateHolder.setMood(it) }
 
                 if (success) {
-                    smartCore.saveTurn(message, answer)
+                    smartCore.saveTurn(message, cleanAnswer)
                 }
 
                 val speakerName = selectedAvatar().displayName
-                chatView?.addMessage(speakerName, answer, false)
-                voiceView?.addTranscript(speakerName, answer, false)
+                chatView?.addMessage(speakerName, cleanAnswer, false)
+                voiceView?.addTranscript(speakerName, cleanAnswer, false)
 
-                if (success) {
-                    speakText(answer)
+                if (success && cleanAnswer.isNotBlank()) {
+                    speakText(cleanAnswer)
                 } else {
                     finishConversationCycle()
                 }
