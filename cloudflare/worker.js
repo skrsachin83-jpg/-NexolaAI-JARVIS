@@ -6,7 +6,7 @@
 // Routes: GET /, GET /status, POST /chat, /tts, /tts-human, /stt, /vision, /document,
 //         GET /voice-studio and POST /voice-state|design|test|save (admin token only)
 
-const VERSION = "5.8.7";
+const VERSION = "5.8.8";
 const MAX_MSG_CHARS = 6000;
 const MAX_HISTORY = 20;
 const MAX_TTS_CHARS = 800;
@@ -746,7 +746,7 @@ async function geminiTranscribe(env, mime, b64) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [
-          { text: "Transcribe this audio exactly as spoken. The speaker uses Hindi, English or Hinglish: write Hindi in Devanagari and English words in Latin letters. Return ONLY the transcript, nothing else. If there is no clear human speech, return exactly: NO_SPEECH" },
+          { text: "Transcribe this audio exactly as spoken. The speaker is an Indian user speaking only Hindi, English or Hinglish. Write Hindi words in Devanagari and English words in Latin letters. NEVER output Urdu, Arabic or Persian script; if a word is unclear, write it phonetically in Devanagari. Return ONLY the transcript. If there is no clear human speech, return exactly: NO_SPEECH" },
           { inlineData: { mimeType: mime, data: b64 } }
         ] }],
         generationConfig: { temperature: 0, maxOutputTokens: 400 }
