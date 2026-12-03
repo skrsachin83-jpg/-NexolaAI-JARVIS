@@ -84,7 +84,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         offlineSwitch = Switch(this).apply {
             text = "इस किरदार के लिए Offline mode चालू करें"
             setTextColor(0xFFFFFFFF.toInt())
-            isEnabled = false
+            isEnabled = true
         }
         body.addView(offlineSwitch)
         body.addView(label("Offline mode तभी चालू होगा जब इस avatar की चुनी हुई आवाज़ सेव हो।", 11f))
@@ -147,7 +147,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         pitch.progress = (pitchStart * 100).toInt().coerceIn(25, 200)
         rate.progress = (rateStart * 100).toInt().coerceIn(25, 200)
         offlineSwitch.isChecked = saved && prefs.getBoolean(key("offline_enabled"), false)
-        offlineSwitch.isEnabled = saved
+        offlineSwitch.isEnabled = true
         updating = false
         updateVoiceLabel()
         save.isEnabled = voices.isNotEmpty()
