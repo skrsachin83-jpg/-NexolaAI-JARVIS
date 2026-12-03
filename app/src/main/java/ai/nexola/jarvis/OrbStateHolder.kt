@@ -8,6 +8,8 @@ data class OrbSnapshot(
     val state: OrbState = OrbState.IDLE,
     val mood: OrbMood = OrbMood.CALM,
     val avatar: Avatar = Avatar.JARVIS,
+    val avatarVisualActive: Boolean = false,
+    val homeAmbient: Boolean = false,
     val level: Float = 0f,
     val bootNonce: Int = 0,
     val idleSince: Long = System.currentTimeMillis()
@@ -52,7 +54,13 @@ object OrbStateHolder {
 
     fun setMood(m: OrbMood) = edit { it.copy(mood = m) }
 
-    fun setAvatar(a: Avatar) = edit { it.copy(avatar = a) }
+    /** Keep a large, low-intensity reactor rotating behind the Home interface while idle. */
+    fun setHomeAmbient(enabled: Boolean) = edit { it.copy(homeAmbient = enabled) }
+
+    /** Preserve selected persona state without rendering character faces in the reactor. */
+    fun setAvatar(a: Avatar, visualActive: Boolean = false) = edit {
+        it.copy(avatar = a, avatarVisualActive = visualActive)
+    }
 
     fun setLevel(l: Float) = edit { it.copy(level = l.coerceIn(0f, 1f)) }
 
