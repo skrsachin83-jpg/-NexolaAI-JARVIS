@@ -188,7 +188,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         val newPitch = pitch.progress / 100f
         val newRate = rate.progress / 100f
         for (other in avatars.filter { it != currentAvatar }) {
-            val otherName = prefs.getString("offline_voice_name_${other}", null)
+            val otherName = prefs.getString("offline_voice_voice_name_${other}", null)
             val otherPitch = prefs.getFloat("offline_voice_pitch_${other}", Float.NaN)
             if (otherName == selected.name && (otherPitch.isNaN() || kotlin.math.abs(newPitch - otherPitch) < 0.25f)) {
                 toast("ये आवाज़ किसी दूसरे किरदार जैसी है")
