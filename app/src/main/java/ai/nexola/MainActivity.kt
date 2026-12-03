@@ -78,6 +78,7 @@ class MainActivity : Activity() {
     @Volatile private var speechCaptureToken = 0
     private var speechRecognizerActive = false
     private var ttsSpeaking = false
+    private var lastVoiceErrorDialogAt = 0L
     private var bargeInCommandHandled = false
     private val speechHandler = Handler(Looper.getMainLooper())
     private var characterExitTask: Runnable? = null
@@ -191,7 +192,7 @@ class MainActivity : Activity() {
             intent?.removeExtra(WakeWordService.EXTRA_WAKE_LAUNCH)
             handleWakeLaunch()
         } else if (savedInstanceState == null) {
-            speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA)
+            speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA, quick = true)
         }
     }
 
@@ -207,6 +208,9 @@ class MainActivity : Activity() {
         val voice = humanVoice ?: return
         listOf(ai.nexola.jarvis.Avatar.NEXULA, selectedAvatar()).distinct().forEach { avatar ->
             val voiceAvatar = voiceAvatarFor(avatar)
+            if (avatar == ai.nexola.jarvis.Avatar.NEXULA) {
+                voice.prefetchQuick(smartCore.cleanForSpeech("Welcome Sir, Nexula is online."), voiceAvatar)
+            }
             avatar.wakeLines.firstOrNull()?.let { voice.prefetchQuick(smartCore.cleanForSpeech(it), voiceAvatar) }
             voice.prefetchQuick(smartCore.cleanForSpeech(switchLine(avatar)), voiceAvatar)
         }
@@ -1239,7 +1243,19 @@ speechRecognizerActive = false
                 ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
                 ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
                 orbOverlay.hide(1200)
-                showToast("Strict Voice Lock: ${voiceAvatar.displayName} audio failed — ${reason.take(180)}. कोई दूसरी आवाज़ नहीं चलाई गई।")
+                val now = System.currentTimeMillis()
+                if (now - lastVoiceErrorDialogAt >= 60_000L) {
+                    lastVoiceErrorDialogAt = now
+                    if (!isFinishing && !isDestroyed) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("${voiceAvatar.displayName} Voice Error")
+                            .setMessage("Strict Voice Lock audio generation/playback failed.\n\n$reason\n\nNo substitute voice was played.")
+                            .setPositiveButton("OK", null)
+                            .show()
+                    } else {
+                        showToast(reason.take(180))
+                    }
+                }
                 finishConversationCycle()
             }
         }
@@ -1652,21 +1668,14 @@ speechRecognizerActive = false
 
     private fun showVoiceSettings() {
         val selected = selectedAvatar()
-        val activeVoice = voiceAvatarFor(selected)
-        val voiceName = when (activeVoice) {
-            Avatar.JARVIS -> "Charon"
-            Avatar.FRIDAY -> "Kore"
-            Avatar.ULTRON -> "Algenib"
-            Avatar.NEXULA -> "Sadaltager"
-            Avatar.RIYA -> "Aoede"
-        }
+        val voiceName = "Voice Studio saved assignment"
         val assignments = listOf(
-            "JARVIS  →  Charon",
-            "FRIDAY  →  Kore",
-            "ULTRON  →  Algenib",
-            "NEXULA  →  Sadaltager",
-            "RIYA  →  Aoede",
-            "DEVICE  →  NEXULA / Sadaltager"
+            "JARVIS  →  Voice Studio assignment",
+            "FRIDAY  →  Voice Studio assignment",
+            "ULTRON  →  Voice Studio assignment",
+            "NEXULA  →  Voice Studio assignment",
+            "RIYA  →  Voice Studio assignment",
+            "DEVICE  →  NEXULA / same Voice Studio assignment"
         ).joinToString("\n")
 
         AlertDialog.Builder(this)
@@ -1674,9 +1683,10 @@ speechRecognizerActive = false
             .setMessage(
                 "Active avatar: ${selected.displayName}\n" +
                     "Assigned voice: $voiceName\n\n" +
-                    "One avatar always uses its one assigned voice.\n" +
-                    "No random voice, pitch substitution, speed substitution, or Android system TTS fallback.\n\n" +
-                    "Fixed voice assignments:\n$assignments\n\n" +
+                    "Every avatar uses only its own saved Voice Studio voice ID.\n" +
+                    "DEVICE uses the NEXULA assignment.\n" +
+                    "No stock/prebuilt voice, random voice, pitch/speed substitution, or Android system TTS fallback is allowed.\n\n" +
+                    "Voice assignments:\n$assignments\n\n" +
                     "Speaking style remains controlled by each avatar's existing persona profile."
             )
             .setPositiveButton("OK", null)

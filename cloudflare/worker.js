@@ -6,7 +6,7 @@
 // Routes: GET /, GET /status, POST /chat, /tts, /tts-human, /stt, /vision, /document,
 //         GET /voice-studio and POST /voice-state|design|test|save (admin token only)
 
-const VERSION = "5.8.5";
+const VERSION = "5.8.8";
 const MAX_MSG_CHARS = 6000;
 const MAX_HISTORY = 20;
 const MAX_TTS_CHARS = 800;
@@ -162,14 +162,16 @@ async function rateLimit(env, ip, route) {
     vision: 30,
     document: 20
   };
-  const setting = "RATE_LIMIT_" + routeKey.toUpperCase().replace(/-/g, "_") + "_PER_HOUR";
+  const setting = routeKey.startsWith("tts-human")
+    ? "RATE_LIMIT_TTS_HUMAN_PER_HOUR"
+    : "RATE_LIMIT_" + routeKey.toUpperCase().replace(/-/g, "_") + "_PER_HOUR";
   const configured = parseInt(env[setting] || "", 10);
   const legacy = parseInt(env.RATE_LIMIT_PER_HOUR || "", 10);
   const limit = Math.max(1, Number.isFinite(configured) && configured > 0
     ? configured
     : (Number.isFinite(legacy) && legacy > 0 && routeKey === "chat"
       ? legacy
-      : (defaults[routeKey] || RATE_LIMIT)));
+      : (routeKey.startsWith("tts-human") ? 240 : (defaults[routeKey] || RATE_LIMIT))));
   return { allowed: count <= limit, count, limit, route: routeKey };
 }
 
@@ -529,12 +531,11 @@ async function handleTTS(request, env, cors) {
 // Gemini 3.8 Flash TTS: current production TTS model. Override with GEMINI_TTS_MODEL if needed.
 const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
 const HUMAN_VOICES = {
-  // Preserve the original Charon/Kore voice identities the user preferred.
-  jarvis: { voice: "Charon", style: "Calm, measured and quietly confident, with dry understated warmth and natural pauses between thoughts. Unhurried and human, never an announcer." },
-  ultron: { voice: "Algieba", style: "A commanding masculine baritone, darker and more forceful than JARVIS, with dense low-mid resonance, controlled metallic edge and a trace of restrained grit. Keep the voice natural, articulate and dynamically expressive in Hindi and English; use deliberate pauses and precise consonants. Convey formidable intelligence and calm authority, not shouting. Never distorted, gravelly, muffled, monotone or cartoonish." },
-  friday: { voice: "Kore", style: "Restore the distinctive bright, ringing feminine voice: clear and luminous with a graceful upper-mid register, a gentle bell-like resonance and smooth musical intonation. Keep it warm, poised, intelligent and naturally expressive, with crisp articulation and a confident friendly cadence. The voice should sparkle without becoming shrill, thin, breathy, sugary, robotic or overly formal." },
-  nexula: { voice: "Sadaltager", style: "A distinct premium personal-assistant voice, warm, mature and reassuring with a smooth resonant mid-low register. Natural Hindi and English pronunciation, clear consonants, expressive but restrained pitch variation, fluid conversational rhythm and short natural pauses. Say the assistant name as Nexula, never Nexula AI." },
-  riya: { voice: "Aoede", style: "A natural, melodious adult Indian woman voice with a soft, sweet, feminine timbre, warm mid-to-high register and gentle musical resonance. Speak fluent Indian Hindi and natural Hinglish with authentic Indian pronunciation; English words should sound naturally Indian, not American or artificially accented. Her delivery is affectionate, bright, caring and emotionally expressive, like a kind, playful Indian girlfriend speaking privately to someone she cares about. Use varied natural intonation, gentle smiles in the voice, soft warmth and clear articulation; keep it intimate but not breathy, childish, shrill, seductive or theatrical. Avoid robotic cadence and exaggerated sweetness. Preserve clarity and maturity." }
+  jarvis: { style: "Calm, measured and quietly confident, with dry understated warmth and natural pauses between thoughts. Unhurried and human, never an announcer." },
+  ultron: { style: "A commanding masculine baritone, darker and more forceful than JARVIS, with dense low-mid resonance, controlled metallic edge and a trace of restrained grit. Keep the voice natural, articulate and dynamically expressive in Hindi and English; use deliberate pauses and precise consonants. Convey formidable intelligence and calm authority, not shouting. Never distorted, gravelly, muffled, monotone or cartoonish." },
+  friday: { style: "Restore the distinctive bright, ringing feminine voice: clear and luminous with a graceful upper-mid register, a gentle bell-like resonance and smooth musical intonation. Keep it warm, poised, intelligent and naturally expressive, with crisp articulation and a confident friendly cadence. The voice should sparkle without becoming shrill, thin, breathy, sugary, robotic or overly formal." },
+  nexula: { style: "A distinct premium personal-assistant voice, warm, mature and reassuring with a smooth resonant mid-low register. Natural Hindi and English pronunciation, clear consonants, expressive but restrained pitch variation, fluid conversational rhythm and short natural pauses. Say the assistant name as Nexula, never Nexula AI." },
+  riya: { style: "A natural, melodious adult Indian woman voice with a soft, sweet, feminine timbre, warm mid-to-high register and gentle musical resonance. Speak fluent Indian Hindi and natural Hinglish with authentic Indian pronunciation; English words should sound naturally Indian, not American or artificially accented. Her delivery is affectionate, bright, caring and emotionally expressive, like a kind, playful Indian girlfriend speaking privately to someone she cares about. Use varied natural intonation, gentle smiles in the voice, soft warmth and clear articulation; keep it intimate but not breathy, childish, shrill, seductive or theatrical. Avoid robotic cadence and exaggerated sweetness. Preserve clarity and maturity." }
 };
 
 function base64ToBytes(b64) {
@@ -606,14 +607,16 @@ async function handleTtsHuman(request, env, cors, routeAvatar = null) {
   if (!text) return json({ error: "text missing" }, 400, cors);
 
   const selected = HUMAN_VOICES[avatar];
-  // Strict Voice Lock: the voice comes only from this avatar's own entry. If a designed
-  // voice is assigned to this avatar and fails, the request fails; it never falls back to
-  // another voice, another avatar's voice, or the stock voice.
+  // Strict Voice Lock: each avatar may speak only with its own saved Voice Studio ID.
+  // DEVICE is mapped to NEXULA by the Android avatar router; no stock/prebuilt fallback exists.
   const designed = await designedVoiceId(env, avatar);
-  if (!designed) return json({ error: "Strict Voice Lock: इस अवतार की Google Custom Voice सेव नहीं है।" }, 409, cors);
+  if (!designed) return json({ error: "इस अवतार की Voice Studio voice सेव नहीं है।" }, 409, cors);
   const out = await geminiSpeak(env, designed, selected.style, text);
   if (!out.ok) {
-    return json(out.detail ? { error: out.error, detail: out.detail } : { error: out.error }, out.status || 502, cors);
+    const payload = { error: out.error };
+    if (out.detail) payload.detail = out.detail;
+    if (out.code) payload.code = out.code;
+    return json(payload, out.status || 502, cors);
   }
   return new Response(out.bytes, {
     status: 200,
@@ -640,9 +643,13 @@ async function designedVoiceId(env, avatar) {
   let id = "";
   try {
     const row = await env.DB.prepare("SELECT voice_id FROM avatar_voice WHERE avatar = ?").bind(avatar).first();
-    if (row && VOICE_ID_RE.test(String(row.voice_id || ""))) id = String(row.voice_id);
-  } catch {}
-  voiceIdCache.set(avatar, { id, at: Date.now() });
+    if (row && VOICE_ID_RE.test(String(row.voice_id || ""))) {
+      id = String(row.voice_id);
+      voiceIdCache.set(avatar, { id, at: Date.now() });
+    }
+  } catch (error) {
+    console.error("Voice Studio D1 lookup failed:", scrub(error?.message));
+  }
   return id;
 }
 
@@ -658,23 +665,75 @@ async function upstreamDetail(response) {
   return scrub(raw).slice(0, 300);
 }
 
-// One Gemini TTS call. `voice` is a prebuilt voice name or a designed voice id.
-// The Custom Voice ID is sent once. No alternate voice format or retry is attempted.
+// One Gemini TTS call using only the exact saved Voice Studio ID.
+// A same-provider model retry, if needed, retains the exact same assigned ID.
 async function geminiSpeak(env, voice, style, text) {
   const apiKey = env.GEMINI_API_KEY || env.GEMINI;
   if (!apiKey) return { ok: false, status: 503, error: "GEMINI_API_KEY is not configured" };
-  if (!VOICE_ID_RE.test(String(voice || ""))) return { ok: false, status: 409, error: "Strict Voice Lock: valid Google Custom Voice required." };
-  const model = env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL;
-  const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-  let upstream;
-  try { upstream = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text, speech_metadata: { style } }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice } } } }), signal: AbortSignal.timeout(60000) }); }
-  catch (e) { return { ok: false, status: 502, error: "Gemini TTS connection failed", detail: scrub(e?.message) }; }
-  if (!upstream.ok) { const detail = await upstreamDetail(upstream); return { ok: false, status: upstream.status, error: "Gemini TTS HTTP " + upstream.status + (detail ? " - " + detail : "") }; }
-  let result; try { result = await upstream.json(); } catch { return { ok: false, status: 502, error: "Gemini TTS returned invalid JSON" }; }
-  const candidate = result.candidates?.[0], audioPart = (candidate?.content?.parts || []).find(part => part.inlineData?.data), encoded = audioPart?.inlineData?.data;
-  if (!encoded) { const reason = candidate?.finishReason || result.promptFeedback?.blockReason || result.error?.message || "no inline audio payload"; return { ok: false, status: 502, error: "Gemini TTS returned no audio", detail: scrub(String(reason)) }; }
-  try { const audioBytes = base64ToBytes(encoded); if (!audioBytes.length) return { ok: false, status: 502, error: "Gemini TTS returned empty audio" }; const isWav = audioBytes.length >= 12 && String.fromCharCode(...audioBytes.slice(0,4)) === "RIFF" && String.fromCharCode(...audioBytes.slice(8,12)) === "WAVE"; const rate = parseInt(/rate=(\d+)/i.exec(String(audioPart.inlineData.mimeType || ""))?.[1] || "",10) || 24000; return { ok:true, bytes:isWav ? audioBytes : pcmToWav(audioBytes,rate) }; }
-  catch(e) { return { ok:false, status:502, error:"Gemini TTS audio conversion failed", detail:scrub(e?.message) }; }
+  if (!VOICE_ID_RE.test(String(voice || ""))) {
+    return { ok: false, status: 409, error: "A valid saved Voice Studio assignment is required; stock voices are disabled." };
+  }
+
+  const primaryModel = String(env.GEMINI_TTS_MODEL || GEMINI_TTS_MODEL);
+  // A 429 can be model-specific. Retry once on Gemini Flash-Lite, using the
+  // exact same saved Voice Studio ID and the same Gemini provider.
+  const fallbackModel = String(env.GEMINI_TTS_FALLBACK_MODEL || "gemini-3.8-flash-lite-tts");
+  const models = primaryModel === fallbackModel ? [primaryModel] : [primaryModel, fallbackModel];
+  let lastFailure = null;
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+    let upstream;
+    try {
+      upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text, speech_metadata: { style } }] }],
+          generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice } } }
+        }),
+        signal: AbortSignal.timeout(60000)
+      });
+    } catch (e) {
+      return { ok: false, status: 502, error: "Gemini TTS connection failed", detail: scrub(e?.message) };
+    }
+
+    if (!upstream.ok) {
+      const detail = await upstreamDetail(upstream);
+      // Retry the primary-model quota once on Flash-Lite, preserving the exact
+      // saved Voice Studio ID. Only report quota after that same-voice retry fails.
+      if (upstream.status === 429 && i === 0 && models.length > 1) {
+        lastFailure = { ok: false, status: 429, code: "GEMINI_QUOTA", error: "Gemini voice quota reached", detail };
+        continue;
+      }
+      if (upstream.status === 429) {
+        return { ok: false, status: 429, code: "GEMINI_QUOTA", error: "Gemini voice quota reached", detail };
+      }
+      return { ok: false, status: upstream.status, error: "Gemini TTS HTTP " + upstream.status + (detail ? " - " + detail : ""), detail };
+    }
+
+    let result;
+    try { result = await upstream.json(); }
+    catch { return { ok: false, status: 502, error: "Gemini TTS returned invalid JSON" }; }
+    const candidate = result.candidates?.[0];
+    const audioPart = (candidate?.content?.parts || []).find(part => part.inlineData?.data);
+    const encoded = audioPart?.inlineData?.data;
+    if (!encoded) {
+      const reason = candidate?.finishReason || result.promptFeedback?.blockReason || result.error?.message || "no inline audio payload";
+      return { ok: false, status: 502, error: "Gemini TTS returned no audio", detail: scrub(String(reason)) };
+    }
+    try {
+      const audioBytes = base64ToBytes(encoded);
+      if (!audioBytes.length) return { ok: false, status: 502, error: "Gemini TTS returned empty audio" };
+      const isWav = audioBytes.length >= 12 && String.fromCharCode(...audioBytes.slice(0,4)) === "RIFF" && String.fromCharCode(...audioBytes.slice(8,12)) === "WAVE";
+      const rate = parseInt(/rate=(\d+)/i.exec(String(audioPart.inlineData.mimeType || ""))?.[1] || "",10) || 24000;
+      return { ok:true, bytes:isWav ? audioBytes : pcmToWav(audioBytes,rate), model };
+    } catch(e) {
+      return { ok:false, status:502, error:"Gemini TTS audio conversion failed", detail:scrub(e?.message) };
+    }
+  }
+  return lastFailure || { ok: false, status: 502, error: "Gemini TTS failed" };
 }
 /* ---- Gemini speech-to-text fallback for /stt ---- */
 async function geminiTranscribe(env, mime, b64) {
@@ -687,7 +746,7 @@ async function geminiTranscribe(env, mime, b64) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [
-          { text: "Transcribe this audio exactly as spoken. The speaker uses Hindi, English or Hinglish: write Hindi in Devanagari and English words in Latin letters. Return ONLY the transcript, nothing else. If there is no clear human speech, return exactly: NO_SPEECH" },
+          { text: "Transcribe this audio exactly as spoken. The speaker is an Indian user speaking only Hindi, English or Hinglish. Write Hindi words in Devanagari and English words in Latin letters. NEVER output Urdu, Arabic or Persian script; if a word is unclear, write it phonetically in Devanagari. Return ONLY the transcript. If there is no clear human speech, return exactly: NO_SPEECH" },
           { inlineData: { mimeType: mime, data: b64 } }
         ] }],
         generationConfig: { temperature: 0, maxOutputTokens: 400 }
@@ -905,7 +964,7 @@ audio{width:100%;margin-top:10px}
 <div class="card"><h2>3. सुनकर परखो</h2>
 <label>बुलवाने वाली लाइन</label>
 <textarea id="line"></textarea>
-<label>इस अवतार की सेव/अभी बनाई गई Custom Voice ID</label>
+<label>इस अवतार की Voice Studio ID</label>
 <input id="vid" placeholder="voice_... (ऊपर बनाने पर अपने-आप भर जाएगी)">
 <button id="btnSpeak">बोलकर सुनाओ</button>
 <audio id="spoken" controls hidden></audio>
@@ -958,7 +1017,7 @@ $("btnState").onclick = function () {
   say($("state"), "देख रहा हूँ...");
   post("/voice-state", {}).then(function (r) {
     if (!r.ok) return say($("state"), errText(r), "bad");
-    say($("state"), r.data.avatars.map(function (a) { return a.avatar + ": " + (a.source === "missing" ? "Custom Voice नहीं मिली" : "Custom Voice (" + a.source + ") " + a.voiceId) + (a.candidateVoiceId ? " | नई pending: " + a.candidateVoiceId : ""); }).join(NL), "ok");
+    say($("state"), r.data.avatars.map(function (a) { return a.avatar + ": " + (a.source === "missing" ? "Voice Studio voice नहीं मिली" : "Voice Studio (" + a.source + ") " + a.voiceId) + (a.candidateVoiceId ? " | नई pending: " + a.candidateVoiceId : ""); }).join(NL), "ok");
   }).catch(function (e) { say($("state"), String(e), "bad"); });
 };
 $("btnDesign").onclick = function () {
@@ -986,7 +1045,7 @@ $("btnSpeak").onclick = function () {
 function save(id) {
   post("/voice-save", { avatar: $("avatar").value, voiceId: id }).then(function (r) {
     if (!r.ok) return say($("saveOut"), errText(r), "bad");
-    say($("saveOut"), "पक्का हो गया। अब इस अवतार की Custom Voice सेव है।", "ok");
+    say($("saveOut"), "पक्का हो गया। अब इस अवतार की Voice Studio voice लॉक है।", "ok");
   }).catch(function (e) { say($("saveOut"), String(e), "bad"); });
 }
 $("btnSave").onclick = function () { var id = $("vid").value.trim(); if (!id) return say($("saveOut"), "पहले आवाज़ बनाओ या voice id भरो।", "bad"); save(id); };
@@ -1100,7 +1159,7 @@ async function handleAdmin(request, env, url) {
       if (!needAvatar()) return json({ error: "Unknown avatar" }, 400, noStore);
       const text = String(body.text || "").replace(/\s+/g, " ").trim().slice(0, 400); if (!text) return json({ error: "text missing" }, 400, noStore);
       const picked = String(body.voiceId || "").trim(), voice = picked || await designedVoiceId(env, avatar);
-      if (!VOICE_ID_RE.test(voice)) return json({ error: "इस अवतार की कोई Google Custom Voice उपलब्ध नहीं है।" }, 409, noStore);
+      if (!VOICE_ID_RE.test(voice)) return json({ error: "इस अवतार की कोई Voice Studio voice उपलब्ध नहीं है।" }, 409, noStore);
       if (!(await voiceCandidateAllowed(env, avatar, voice))) return json({ error: "Strict Voice Lock: यह Voice ID इस अवतार को assign नहीं है।" }, 403, noStore);
       const out = await geminiSpeak(env, voice, HUMAN_VOICES[avatar].style, text);
       if (!out.ok) return json(out.detail ? { error: out.error, detail: out.detail } : { error: out.error }, out.status || 502, noStore);
@@ -1109,7 +1168,7 @@ async function handleAdmin(request, env, url) {
     if (url.pathname === "/voice-save") {
       if (!needAvatar()) return json({ error: "Unknown avatar" }, 400, noStore);
       const voiceId = String(body.voiceId || "").trim();
-      if (!VOICE_ID_RE.test(voiceId)) return json({ error: "Valid Google Custom Voice ID required; existing assignment was not changed." }, 400, noStore);
+      if (!VOICE_ID_RE.test(voiceId)) return json({ error: "Valid Voice Studio voice ID required; existing assignment was not changed." }, 400, noStore);
       if (!(await voiceCandidateAllowed(env, avatar, voiceId))) return json({ error: "Strict Voice Lock: यह Voice ID इस अवतार के लिए बनाई/सेव नहीं हुई है।" }, 403, noStore);
       const otherSaved = await env.DB.prepare("SELECT avatar FROM avatar_voice WHERE voice_id = ? AND avatar <> ? LIMIT 1").bind(voiceId,avatar).first();
       const otherCandidate = await env.DB.prepare("SELECT avatar FROM avatar_voice_candidates WHERE voice_id = ? AND avatar <> ? LIMIT 1").bind(voiceId,avatar).first();
@@ -1130,7 +1189,7 @@ function statusPayload(env) {
     service: "NexolaAI",
     version: VERSION,
     status: "running",
-    voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES) },
+    voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES), deviceUses: "nexula" },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
     endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/document"],
     configured: {
