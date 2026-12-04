@@ -184,6 +184,9 @@ class WakeWordService : Service() {
     @Volatile
     private var foregroundActive = false
 
+    @Volatile
+    private var pendingWakeAvatarId: String = "NEXULA"
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -368,6 +371,7 @@ class WakeWordService : Service() {
                     woke = true
                     wakeProb = trigger.probability
                     wakeAvatarId = trigger.id
+                    pendingWakeAvatarId = wakeAvatarId
                     break
                 }
             }
@@ -447,6 +451,7 @@ class WakeWordService : Service() {
             val launch = Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 .putExtra(EXTRA_WAKE_LAUNCH, true)
+                .putExtra(EXTRA_AVATAR_ID, pendingWakeAvatarId)
             startActivity(launch)
             return
         } catch (e: Exception) {
