@@ -95,6 +95,16 @@ class MainActivity : Activity() {
     private var resumeWakeAfterSpeech = false
     private var activityResumed = false
     private val orbOverlay by lazy { ai.nexola.jarvis.OrbOverlay(this) }
+    private val shakeDetector by lazy {
+        ai.nexola.jarvis.ShakeDetector(this) {
+            runOnUiThread {
+                if (prefs.getBoolean("shake_wake_enabled", false) &&
+                    !voiceSession && !wakeConversation &&
+                    ai.nexola.jarvis.OrbStateHolder.snap.state == ai.nexola.jarvis.OrbState.IDLE
+                ) onWakeDetected(fromShake = true)
+            }
+        }
+    }
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -122,6 +132,7 @@ class MainActivity : Activity() {
         super.onResume()
         activityResumed = true
         WakeWordService.uiAttached = true
+        if (prefs.getBoolean("shake_wake_enabled", false)) shakeDetector.start() else shakeDetector.stop()
         // If Android reclaimed the process/service while the user had explicitly enabled
         // Wake Word, restart it from this visible Activity. Never auto-enable it otherwise.
         if (wakeEnabled && !WakeWordService.isActive() &&
@@ -565,8 +576,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun onWakeDetected() {
-        if (!wakeEnabled) return
+    private fun onWakeDetected(fromShake: Boolean = false) {
+        if (!wakeEnabled && !(fromShake && prefs.getBoolean("shake_wake_enabled", false))) return
 
         // The detector released its mic and wake lock; retain CPU-awake state for the reply/listen cycle.
         WakeWordService.pause(this)
@@ -2042,6 +2053,7 @@ speechRecognizerActive = false
     }
 
     override fun onDestroy() {
+        shakeDetector.stop()
         WakeWordService.uiAttached = false
         voiceSession = false
         listenAfterSpeech = false
