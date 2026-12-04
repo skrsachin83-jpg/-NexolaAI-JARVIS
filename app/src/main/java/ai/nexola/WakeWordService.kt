@@ -49,6 +49,7 @@ class WakeWordService : Service() {
         const val ACTION_STOP = "ai.nexola.action.WAKE_STOP"
         const val ACTION_PAUSE = "ai.nexola.action.WAKE_PAUSE"
         const val ACTION_RESUME = "ai.nexola.action.WAKE_RESUME"
+        const val ACTION_SET_THRESHOLD = "ai.nexola.action.WAKE_SET_THRESHOLD"
 
         const val BROADCAST_STATE = "ai.nexola.broadcast.WAKE_STATE"
         const val BROADCAST_WAKE = "ai.nexola.broadcast.WAKE_DETECTED"
@@ -56,6 +57,8 @@ class WakeWordService : Service() {
         const val EXTRA_MESSAGE = "message"
         const val EXTRA_PROB = "prob"
         const val EXTRA_AVATAR_ID = "avatar_id"
+        const val EXTRA_THRESHOLD_NAME = "threshold_name"
+        const val EXTRA_THRESHOLD_VALUE = "threshold_value"
         const val PREF_THRESHOLD_PREFIX = "threshold_"
         const val EXTRA_WAKE_LAUNCH = "ai.nexola.extra.WAKE_LAUNCH"
 
@@ -109,6 +112,17 @@ class WakeWordService : Service() {
         var probListener: ((Float, Boolean) -> Unit)? = null
 
         fun isActive(): Boolean = state != STATE_OFF
+
+        fun setThreshold(ctx: Context, id: String, value: Float) {
+            val key = PREF_THRESHOLD_PREFIX + id.lowercase(Locale.US)
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putFloat(key, value).apply()
+            try {
+                ctx.startService(Intent(ctx, WakeWordService::class.java)
+                    .setAction(ACTION_SET_THRESHOLD)
+                    .putExtra(EXTRA_THRESHOLD_NAME, id.uppercase(Locale.US))
+                    .putExtra(EXTRA_THRESHOLD_VALUE, value))
+            } catch (_: Exception) {}
+        }
 
         /**
          * Starts the microphone foreground-service host for an explicitly started Live Voice
@@ -197,6 +211,11 @@ class WakeWordService : Service() {
             ACTION_START_PAUSED -> handleStartPaused()
             ACTION_PAUSE -> pauseDetector("Paused")
             ACTION_RESUME -> resumeDetector()
+            ACTION_SET_THRESHOLD -> {
+                val id = intent.getStringExtra(EXTRA_THRESHOLD_NAME) ?: ""
+                val value = intent.getFloatExtra(EXTRA_THRESHOLD_VALUE, -1f)
+                if (id.isNotBlank() && value > 0f) detector?.setThreshold(id, value)
+            }
             ACTION_START -> handleStart()
             // START_STICKY restarts with a null intent. Restore the last explicitly
             // requested mode; never turn a Live Voice-only host into a wake listener.
