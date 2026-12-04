@@ -1216,57 +1216,31 @@ speechRecognizerActive = false
                 if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
             }
             onSpeakDone = {
-                ttsSpeaking = false
-                if (speechRecognizerActive) {
-                    stopSpeechCapture()
-speechRecognizerActive = false
-                }
-                homeView?.setHudState(JarvisHUD.State.IDLE)
-                scheduleCharacterExit()
-
-                if (listenAfterSpeech) {
-                    listenAfterSpeech = false
-                    if (wakeConversation || voiceSession) {
-                        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-                    }
-                    // The character leaves the background overlay after each reply.
-                    // It reappears on the next onSpeakStart event.
-                    orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
-                    startSpeech()
-                } else {
-                    ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                    ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-                    orbOverlay.hide(1200)
-                    finishConversationCycle()
-                }
+                pendingCloudFallbackText = null
+                pendingCloudFallbackAvatar = null
+                onSpeechOutputComplete()
             }
             onSpeakError = { voiceAvatar, reason ->
-                ttsSpeaking = false
-                listenAfterSpeech = false
-                if (speechRecognizerActive) {
-                    stopSpeechCapture()
-speechRecognizerActive = false
+                val fallbackText = pendingCloudFallbackText
+                val fallbackAvatar = pendingCloudFallbackAvatar
+                pendingCloudFallbackText = null
+                pendingCloudFallbackAvatar = null
+                val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+                    !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+                if (fallbackText != null && fallbackAvatar == voiceAvatar && offlineSaved) {
+                    OfflineAvatarSpeech.speak(
+                        this@MainActivity, voiceAvatar, fallbackText,
+                        started = {
+                            ttsSpeaking = true
+                            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+                            homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                        },
+                        completed = { onSpeechOutputComplete() },
+                        failed = { offlineReason -> onSpeechOutputFailure(voiceAvatar, reason + "\nOffline voice: " + offlineReason) }
+                    )
+                } else {
+                    onSpeechOutputFailure(voiceAvatar, reason)
                 }
-                homeView?.setHudState(JarvisHUD.State.IDLE)
-                voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} VOICE LOCK ERROR")
-                scheduleCharacterExit()
-                ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-                orbOverlay.hide(1200)
-                val now = System.currentTimeMillis()
-                if (now - lastVoiceErrorDialogAt >= 60_000L) {
-                    lastVoiceErrorDialogAt = now
-                    if (!isFinishing && !isDestroyed) {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("${voiceAvatar.displayName} Voice Error")
-                            .setMessage("Strict Voice Lock audio generation/playback failed.\n\n$reason\n\nNo substitute voice was played.")
-                            .setPositiveButton("OK", null)
-                            .show()
-                    } else {
-                        showToast(reason.take(180))
-                    }
-                }
-                finishConversationCycle()
             }
         }
     }
