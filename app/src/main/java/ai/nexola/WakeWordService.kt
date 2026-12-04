@@ -116,12 +116,14 @@ class WakeWordService : Service() {
         fun setThreshold(ctx: Context, id: String, value: Float) {
             val key = PREF_THRESHOLD_PREFIX + id.lowercase(Locale.US)
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putFloat(key, value).apply()
-            try {
-                ctx.startService(Intent(ctx, WakeWordService::class.java)
-                    .setAction(ACTION_SET_THRESHOLD)
-                    .putExtra(EXTRA_THRESHOLD_NAME, id.uppercase(Locale.US))
-                    .putExtra(EXTRA_THRESHOLD_VALUE, value))
-            } catch (_: Exception) {}
+            if (isActive()) {
+                try {
+                    ctx.startService(Intent(ctx, WakeWordService::class.java)
+                        .setAction(ACTION_SET_THRESHOLD)
+                        .putExtra(EXTRA_THRESHOLD_NAME, id.uppercase(Locale.US))
+                        .putExtra(EXTRA_THRESHOLD_VALUE, value))
+                } catch (_: Exception) {}
+            }
         }
 
         /**
@@ -473,7 +475,6 @@ class WakeWordService : Service() {
             val launch = Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 .putExtra(EXTRA_WAKE_LAUNCH, true)
-                .putExtra(EXTRA_AVATAR_ID, pendingWakeAvatarId)
                 .putExtra(EXTRA_AVATAR_ID, pendingWakeAvatarId)
             startActivity(launch)
             return
