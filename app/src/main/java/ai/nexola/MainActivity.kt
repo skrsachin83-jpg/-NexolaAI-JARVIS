@@ -1727,6 +1727,7 @@ speechRecognizerActive = false
                             if (item.optString("id") != id) updated.put(item)
                         }
                         prefs.edit().putString("meeting_notes", updated.toString()).apply()
+                        notesDialog.dismiss()
                         showSavedMeetingNotes()
                     }
                 })
@@ -1738,11 +1739,12 @@ speechRecognizerActive = false
                 })
             }
         }
-        android.app.AlertDialog.Builder(this)
+        notesDialog = android.app.AlertDialog.Builder(this)
             .setTitle("Saved Meeting Summaries")
             .setView(scroll)
             .setPositiveButton("Close", null)
-            .show()
+            .create()
+        notesDialog.show()
     }
 
     private fun handleMoreOption(option: String) {
