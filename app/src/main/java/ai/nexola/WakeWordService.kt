@@ -72,7 +72,7 @@ class WakeWordService : Service() {
 
         const val PREFS = "nexola_wake"
         const val PREF_THRESHOLD = "threshold"
-        private const val PREF_SERVICE_WAKE_ENABLED = "service_wake_enabled"
+        const val PREF_SERVICE_WAKE_ENABLED = "service_wake_enabled"
 
         private const val CHANNEL_ID = "nexula_wake_silent_v2"
         private val OLD_CHANNEL_IDS = listOf("nexola_wake_channel", "nexula_wake_channel")
