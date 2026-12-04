@@ -54,6 +54,8 @@ class WakeWordService : Service() {
         const val EXTRA_STATE = "state"
         const val EXTRA_MESSAGE = "message"
         const val EXTRA_PROB = "prob"
+        const val EXTRA_AVATAR_ID = "avatar_id"
+        const val PREF_THRESHOLD_PREFIX = "threshold_"
         const val EXTRA_WAKE_LAUNCH = "ai.nexola.extra.WAKE_LAUNCH"
 
         const val STATE_OFF = "OFF"
@@ -92,6 +94,9 @@ class WakeWordService : Service() {
         /** Live sensitivity override (0.2 .. 0.95). Negative = use the value from wake.json / prefs. */
         @Volatile
         var thresholdOverride: Float = -1f
+
+        @Volatile
+        var perNameThresholdOverrides: Map<String, Float> = emptyMap()
 
         /** If > 0 the service resumes listening by itself this many ms after a wake word (used by the test screen). */
         @Volatile
@@ -173,9 +178,7 @@ class WakeWordService : Service() {
     private val modelLock = Any()
     private var worker: Thread? = null
     private var runFlag: AtomicBoolean? = null
-    private var detector: WakeWordDetector? = null
-    private var scorer: WakeScorer? = null
-    private var config: WakeConfig? = null
+    private var detector: MultiWakeWordDetector? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     @Volatile
@@ -206,13 +209,8 @@ class WakeWordService : Service() {
         stopDetector()
         releaseWakeLock()
         synchronized(modelLock) {
-            try {
-                scorer?.close()
-            } catch (ignored: Exception) {
-            }
-            scorer = null
+            try { detector?.close() } catch (_: Exception) {}
             detector = null
-            config = null
         }
         foregroundActive = false
         setState(STATE_OFF, "")
@@ -339,6 +337,7 @@ class WakeWordService : Service() {
         var rec: AudioRecord? = null
         var woke = false
         var wakeProb = 0f
+        var wakeAvatarId = "NEXULA"
         try {
             val det = prepareDetector() ?: return
             if (!run.get()) return
@@ -352,7 +351,6 @@ class WakeWordService : Service() {
             if (!run.get()) return
             setState(STATE_LISTENING, "")
 
-            val cfg = config
             val shorts = ShortArray(CHUNK_SAMPLES)
             val floats = FloatArray(CHUNK_SAMPLES)
             while (run.get()) {
@@ -364,14 +362,12 @@ class WakeWordService : Service() {
                 if (n == 0) continue
                 for (i in 0 until n) floats[i] = shorts[i] / 32768f
 
-                val ov = thresholdOverride
-                if (cfg != null && ov > 0f) cfg.threshold = ov
-
-                val r = det.step(floats, n, System.nanoTime() / 1.0e9)
-                probListener?.invoke(r.prob, r.gated)
-                if (r.triggered && run.get()) {
+                val trigger = det.step(floats, n, System.nanoTime() / 1.0e9)
+                probListener?.invoke(trigger?.probability ?: 0f, trigger == null)
+                if (trigger != null && run.get()) {
                     woke = true
-                    wakeProb = r.prob
+                    wakeProb = trigger.probability
+                    wakeAvatarId = trigger.id
                     break
                 }
             }
@@ -397,10 +393,11 @@ class WakeWordService : Service() {
             // Microphone is already released here, so SpeechRecognizer / TTS can use it.
             wakeCount++
             releaseWakeLock()
-            setState(STATE_PAUSED, "Nexula heard you")
+            setState(STATE_PAUSED, "$wakeAvatarId heard you")
             val i = Intent(BROADCAST_WAKE)
             i.setPackage(packageName)
             i.putExtra(EXTRA_PROB, wakeProb)
+            i.putExtra(EXTRA_AVATAR_ID, wakeAvatarId)
             sendBroadcast(i)
             if (!uiAttached) recoverWakeWithoutUi()
 
@@ -460,56 +457,46 @@ class WakeWordService : Service() {
         }, 1500L)
     }
 
-    /** Loads wake.json + wake.onnx from assets (once) and builds the detector. */
-    private fun prepareDetector(): WakeWordDetector? {
-        return synchronized(modelLock) { loadDetectorLocked() }
-    }
+    /** Loads every available per-name model. Missing optional models simply remain unarmed. */
+    private fun prepareDetector(): MultiWakeWordDetector? = synchronized(modelLock) { loadDetectorLocked() }
 
-    private fun loadDetectorLocked(): WakeWordDetector? {
-        val existing = detector
-        if (existing != null) return existing
-        setState(STATE_LOADING, "Loading wake word model...")
+    private fun loadDetectorLocked(): MultiWakeWordDetector? {
+        detector?.let { return it }
+        setState(STATE_LOADING, "Loading available character wake models...")
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val models = mutableListOf<Pair<WakeModelConfig, WakeScorer>>()
+        val missing = mutableListOf<String>()
+        val ids = listOf("nexula", "jarvis", "ultron", "friday", "riya")
         try {
-            val json = JSONObject(assets.open("wake.json").bufferedReader().use { it.readText() })
-            check(json.optInt("sample_rate", 16000) == 16000) { "wake.json sample_rate is not 16000" }
-            check(json.optInt("n_fft", 512) == WakeDsp.N_FFT) { "wake.json n_fft is not 512" }
-            check(json.optInt("n_mels", 40) == WakeDsp.N_MELS) { "wake.json n_mels is not 40" }
-            check(json.optInt("hop_length", 160) == WakeDsp.HOP) { "wake.json hop_length is not 160" }
-            check(json.optInt("win_length", 400) == WakeDsp.WIN_LENGTH) { "wake.json win_length is not 400" }
-
-            val trig = json.optJSONObject("trigger")
-            val gate = json.optJSONObject("energy_gate")
-            var threshold = json.getDouble("threshold").toFloat()
-            val saved = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat(PREF_THRESHOLD, -1f)
-            if (saved > 0f) threshold = saved
-
-            val cfg = WakeConfig(
-                threshold = threshold,
-                consecutiveFrames = trig?.optInt("consecutive_frames", 2) ?: 2,
-                refractorySeconds = trig?.optDouble("refractory_seconds", 0.7) ?: 0.7,
-                rmsThresholdDbfs = gate?.optDouble("rms_threshold_dbfs", -55.0) ?: -55.0,
-                voiceBandMinFraction = gate?.optDouble("voice_band_min_fraction", 0.15) ?: 0.15
-            )
-
-            val bytes = try {
-                assets.open("wake.onnx").use { it.readBytes() }
-            } catch (e: Exception) {
-                Log.w(TAG, "wake.onnx missing, trying wake.int8.onnx")
-                assets.open("wake.int8.onnx").use { it.readBytes() }
+            for (id in ids) {
+                val jsonName = if (id == "nexula") "wake.json" else "wake_${id}.json"
+                val modelNames = if (id == "nexula") listOf("wake.onnx", "wake.int8.onnx") else listOf("wake_${id}.onnx", "wake_${id}.int8.onnx")
+                val json = try { JSONObject(assets.open(jsonName).bufferedReader().use { it.readText() }) } catch (_: Exception) { missing += id; continue }
+                val bytes = modelNames.firstNotNullOfOrNull { name -> try { assets.open(name).use { it.readBytes() } } catch (_: Exception) { null } }
+                if (bytes == null) { missing += id; continue }
+                check(json.optInt("sample_rate", 16000) == 16000) { "$jsonName sample_rate must be 16000" }
+                check(json.optInt("n_fft", 512) == WakeDsp.N_FFT) { "$jsonName n_fft must be 512" }
+                check(json.optInt("n_mels", 40) == WakeDsp.N_MELS) { "$jsonName n_mels must be 40" }
+                check(json.optInt("hop_length", 160) == WakeDsp.HOP) { "$jsonName hop_length must be 160" }
+                check(json.optInt("win_length", 400) == WakeDsp.WIN_LENGTH) { "$jsonName win_length must be 400" }
+                val trigger = json.optJSONObject("trigger")
+                val threshold = prefs.getFloat(PREF_THRESHOLD_PREFIX + id, json.optDouble("threshold", 0.65).toFloat())
+                val cfg = WakeModelConfig(id.uppercase(Locale.US), threshold.coerceIn(0.05f, 0.99f), (trigger?.optInt("consecutive_frames", 2) ?: 2).coerceAtLeast(1), (trigger?.optDouble("refractory_seconds", 0.7) ?: 0.7).coerceAtLeast(0.0))
+                models += cfg to OnnxWakeScorer(bytes)
             }
-            val sc = OnnxWakeScorer(bytes)
-            val det = WakeWordDetector(cfg, sc)
-            scorer = sc
-            config = cfg
-            detector = det
-            return det
+            if (models.isEmpty()) { setState(STATE_ERROR, "No wake models installed. Nexula model is required."); return null }
+            val ready = MultiWakeWordDetector(models)
+            detector = ready
+            val names = ready.armedNames().joinToString { it.lowercase(Locale.US) }
+            setState(STATE_LOADING, "Armed: $names" + if (missing.isEmpty()) "" else " • Missing: ${missing.joinToString()}")
+            return ready
         } catch (e: Throwable) {
+            models.forEach { try { it.second.close() } catch (_: Exception) {} }
             Log.e(TAG, "model load failed", e)
             setState(STATE_ERROR, "Model load failed: " + (e.message ?: e.javaClass.simpleName))
             return null
         }
     }
-
     // ---------------------------------------------------------------- state / notification
 
     private fun setState(newState: String, msg: String) {
