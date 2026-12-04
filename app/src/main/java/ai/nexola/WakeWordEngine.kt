@@ -213,7 +213,10 @@ class StreamingPreprocessor {
     fun computeMel(): FloatArray {
         val nFrames = WakeDsp.N_FRAMES
         val nMels = WakeDsp.N_MELS
-        for (i in 0 until nFrames) computeFrame(i)
+        var peak = 0f
+        for (sample in filteredBuffer) peak = max(peak, kotlin.math.abs(sample))
+        val peakScale = if (peak > 1e-6f) 1.0 / peak.toDouble() else 1.0
+        for (i in 0 until nFrames) computeFrame(i, peakScale)
         // CMN per mel bin
         for (m in 0 until nMels) {
             val base = m * nFrames
@@ -225,7 +228,7 @@ class StreamingPreprocessor {
         return output
     }
 
-    private fun computeFrame(i: Int) {
+    private fun computeFrame(i: Int, peakScale: Double) {
         val nFft = WakeDsp.N_FFT
         val w = WakeDsp.WINDOW_SAMPLES
         val win = WakeDsp.FRAME_WINDOW
@@ -234,7 +237,7 @@ class StreamingPreprocessor {
             var s = lo + n
             if (s < 0) s = -s else if (s >= w) s = 2 * (w - 1) - s
             if (s < 0) s = 0 else if (s >= w) s = w - 1
-            re[n] = filteredBuffer[s] * win[n]
+            re[n] = filteredBuffer[s] * peakScale * win[n]
             im[n] = 0.0
         }
         Fft512.transform(re, im)
