@@ -72,7 +72,7 @@ object VoiceIntentRouter {
         if (Regex("(next event|अगला इवेंट|अगली मीटिंग|अगला कार्यक्रम)", ci).containsMatchIn(t)) {
             return VoiceIntent.CalendarRead(CalendarReadRange.NEXT_EVENT)
         }
-        if (Regex("(कल|tomorrow).*(schedule|meeting|मीटिंग|बैठक|कार्यक्रम)|(?:schedule|meeting|मीटिंग|बैठक).*(कल|tomorrow)", ci).containsMatchIn(t)) {
+        if (Regex("(कल|kal|tomorrow).*(schedule|meeting|मीटिंग|बैठक|कार्यक्रम)|(?:schedule|meeting|मीटिंग|बैठक).*(कल|kal|tomorrow)", ci).containsMatchIn(t)) {
             return VoiceIntent.CalendarRead(CalendarReadRange.TOMORROW)
         }
         if (Regex("(आज|aaj|today).*(schedule|meeting|मीटिंग|बैठक|कार्यक्रम)|(?:schedule|meeting|मीटिंग|बैठक).*(आज|aaj|today)", ci).containsMatchIn(t)) {
