@@ -310,7 +310,7 @@ class VoiceTrainingActivity : Activity() {
         body.addView(verify)
         body.addView(gap(18))
         val warning = label(
-            "DATASET RECORDING (SEPARATE FROM THE FIVE AVATAR VOICES): There are four recording groups. Wake positive = you saying Nexula; non-wake negative = you reading phrases without Nexula; owner positive = your voice; other speaker negative = a different adult. Record only if you are preparing wake-word detection or owner-speaker verification data. Export the ZIP for a separate ML training/validation workflow. These recordings do not train or clone JARVIS, ULTRON, FRIDAY, NEXULA or RIYA, and do not change installed ONNX models.",
+            "DATASET RECORDING (SEPARATE FROM THE FIVE AVATAR VOICES): There are five per-character positive groups (30 each), shared non-wake negatives, similar-name hard negatives, owner positives and other-speaker negatives. Record the displayed wake name for its own positive group. Read the negative sentences naturally, including ordinary mentions of Friday/Jarvis and similar-sounding words. Record only if preparing wake-word detection or owner-speaker verification data. Export the ZIP for a separate ML training/validation workflow. These recordings do not train or clone JARVIS, ULTRON, FRIDAY, NEXULA or RIYA, and do not change installed ONNX models.",
             12f, NexulaTheme.WARNING
         )
         warning.setPadding(dp(12), dp(14), dp(12), dp(14))
