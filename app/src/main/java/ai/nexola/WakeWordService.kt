@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
@@ -70,7 +72,7 @@ class WakeWordService : Service() {
 
         const val PREFS = "nexola_wake"
         const val PREF_THRESHOLD = "threshold"
-        private const val PREF_SERVICE_WAKE_ENABLED = "service_wake_enabled"
+        const val PREF_SERVICE_WAKE_ENABLED = "service_wake_enabled"
 
         private const val CHANNEL_ID = "nexula_wake_silent_v2"
         private val OLD_CHANNEL_IDS = listOf("nexola_wake_channel", "nexula_wake_channel")
@@ -203,6 +205,36 @@ class WakeWordService : Service() {
     private var foregroundActive = false
 
     @Volatile
+    private var activeAudioSessionId: Int = 0
+
+    private var recordingCallback: AudioManager.AudioRecordingCallback? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val callback = object : AudioManager.AudioRecordingCallback() {
+                    override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+                        val own = activeAudioSessionId
+                        val silenced = own != 0 && configs?.any { it.clientAudioSessionId == own && it.isClientSilenced() } == true
+                        if (silenced && foregroundActive && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)) {
+                            setState(STATE_PAUSED, "Mic busy — another app is using the microphone")
+                            stopDetector()
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                val enabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+                                if (foregroundActive && enabled && state == STATE_PAUSED) resumeDetector()
+                            }, 2200L)
+                        }
+                    }
+                }
+                audio.registerAudioRecordingCallback(callback, Handler(Looper.getMainLooper()))
+                recordingCallback = callback
+            } catch (e: Exception) { Log.w(TAG, "recording callback unavailable", e) }
+        }
+    }
+
+    @Volatile
     private var pendingWakeAvatarId: String = "NEXULA"
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -240,7 +272,17 @@ class WakeWordService : Service() {
             armedWakeNames = emptySet()
         }
         foregroundActive = false
-        setState(STATE_OFF, "")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try { recordingCallback?.let { (getSystemService(Context.AUDIO_SERVICE) as AudioManager).unregisterAudioRecordingCallback(it) } } catch (_: Exception) {}
+        }
+        recordingCallback = null
+        activeAudioSessionId = 0
+        val wakeStillEnabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+        if (wakeStillEnabled) {
+            state = STATE_OFF
+            message = "Wake Word stopped"
+            postRecoveryNotification("Wake Word stopped, tap to resume")
+        } else setState(STATE_OFF, "")
         super.onDestroy()
     }
 
@@ -372,7 +414,11 @@ class WakeWordService : Service() {
 
             rec = openRecorder()
             if (rec == null) {
-                setState(STATE_ERROR, "Could not open the microphone (is another app using it?)")
+                setState(STATE_PAUSED, "Mic busy — detection will resume automatically")
+                Handler(Looper.getMainLooper()).postDelayed({
+                    val enabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+                    if (foregroundActive && enabled && state == STATE_PAUSED) resumeDetector()
+                }, 2200L)
                 return
             }
             if (!run.get()) return
@@ -383,7 +429,11 @@ class WakeWordService : Service() {
             while (run.get()) {
                 val n = rec.read(shorts, 0, CHUNK_SAMPLES)
                 if (n < 0) {
-                    setState(STATE_ERROR, "Microphone read error ($n)")
+                    setState(STATE_PAUSED, "Mic busy — detection will resume automatically")
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        val enabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+                        if (foregroundActive && enabled && state == STATE_PAUSED) resumeDetector()
+                    }, 2200L)
                     return
                 }
                 if (n == 0) continue
@@ -406,6 +456,7 @@ class WakeWordService : Service() {
             run.set(false) // lets resume() start a fresh loop even if this thread is still finishing
             val r = rec
             if (r != null) {
+                activeAudioSessionId = 0
                 try {
                     r.stop()
                 } catch (ignored: Exception) {
@@ -457,6 +508,7 @@ class WakeWordService : Service() {
                 return null
             }
             r.startRecording()
+            activeAudioSessionId = r.audioSessionId
             if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 r.release()
                 return null
@@ -576,11 +628,27 @@ class WakeWordService : Service() {
         nm.createNotificationChannel(ch)
     }
 
+    private fun postRecoveryNotification(text: String) {
+        try {
+            createChannel()
+            val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            val resume = PendingIntent.getForegroundService(this, 8, Intent(this, WakeWordService::class.java).setAction(ACTION_START), flags)
+            val n = Notification.Builder(this, CHANNEL_ID).setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle("Nexola Wake Word").setContentText(text).setAutoCancel(true).setOngoing(false)
+                .addAction(Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_media_play), "Resume", resume).build()).build()
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID + 1, n)
+        } catch (e: Exception) { Log.w(TAG, "recovery notification unavailable", e) }
+    }
+
     private fun buildNotification(text: String): Notification {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
         val stopIntent = Intent(this, WakeWordService::class.java).setAction(ACTION_STOP)
         val stopPi = PendingIntent.getService(this, 1, stopIntent, flags)
+        val callIntent = Intent(this, CallPickerActivity::class.java).putExtra(CallPickerActivity.EXTRA_CALL_SOURCE, "NOTIFICATION")
+        val callPi = PendingIntent.getActivity(this, 4, callIntent, flags)
+        val callAction = Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_btn_speak_now), "Call character", callPi).build()
+
         val stopAction = Notification.Action.Builder(
             Icon.createWithResource(this, android.R.drawable.ic_media_pause),
             "Stop listening",
@@ -595,6 +663,7 @@ class WakeWordService : Service() {
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .addAction(stopAction)
+            .addAction(callAction)
 
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         if (launch != null) {

@@ -22,6 +22,9 @@ class CallEventTest {
         assertEquals(CallSource.VOICE_NAME, CallEvent(Avatar.ULTRON, CallSource.VOICE_NAME).source)
         assertEquals(Avatar.ULTRON, CallEvent(Avatar.ULTRON, CallSource.VOICE_NAME).avatarId)
         assertEquals(CallSource.BUTTON, CallEvent(Avatar.RIYA, CallSource.BUTTON).source)
+        assertEquals(CallSource.TILE, CallEvent(Avatar.JARVIS, CallSource.TILE).source)
+        assertEquals(CallSource.NOTIFICATION, CallEvent(Avatar.NEXULA, CallSource.NOTIFICATION).source)
+        assertEquals(CallSource.ASSISTANT, CallEvent(Avatar.FRIDAY, CallSource.ASSISTANT).source)
         assertEquals(Avatar.RIYA, CallEvent(Avatar.RIYA, CallSource.BUTTON).avatarId)
     }
 }

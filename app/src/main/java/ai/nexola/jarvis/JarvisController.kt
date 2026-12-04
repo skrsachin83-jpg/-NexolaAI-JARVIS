@@ -48,7 +48,7 @@ interface JarvisHost {
  *   onMicLevel(rmsDb)   from RecognitionListener.onRmsChanged
  *   stop()              when the service is destroyed
  */
-enum class CallSource { WAKE_WORD, VOICE_NAME, BUTTON }
+enum class CallSource { WAKE_WORD, VOICE_NAME, BUTTON, TILE, NOTIFICATION, ASSISTANT }
 
 data class CallEvent(val avatarId: Avatar, val source: CallSource) {
     companion object {

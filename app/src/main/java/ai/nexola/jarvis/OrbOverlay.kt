@@ -29,7 +29,11 @@ class OrbOverlay(private val ctx: Context) {
             if (!OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)) return@post
             hideTask?.let(main::removeCallbacks)
             hideTask = null
-            if (!canShow()) return@post
+            if (!canShow()) {
+                CallDebugLog.record(ctx, "Overlay permission missing")
+                CallFallbackNotifier.post(ctx, OrbStateHolder.snap.avatar.name)
+                return@post
+            }
             val existing = root
             if (existing != null) {
                 existing.animate().cancel()
@@ -71,8 +75,10 @@ class OrbOverlay(private val ctx: Context) {
                 root = frame
                 frame.alpha = 0f
                 frame.alpha = 1f
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 root = null
+                CallDebugLog.record(ctx, "Overlay addView failed: " + e.javaClass.simpleName)
+                CallFallbackNotifier.post(ctx, OrbStateHolder.snap.avatar.name)
             }
         }
     }
