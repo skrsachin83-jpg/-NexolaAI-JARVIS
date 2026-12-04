@@ -17,7 +17,7 @@ import kotlin.math.sin
  * Full-screen, touch-through holographic energy field behind the existing Arc Reactor.
  * It deliberately draws no branding, status text, buttons or controls.
  */
-class AmbientHudView(context: Context) : View(context) {
+class AmbientHudView(context: Context) : View(context), OrbStateHolder.StateListener {
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -26,13 +26,14 @@ class AmbientHudView(context: Context) : View(context) {
     private val path = Path()
     private var phase = 0f
 
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); OrbStateHolder.addStateListener(this); if (OrbStateHolder.snap.state != OrbState.IDLE) invalidate() }
+    override fun onDetachedFromWindow() { OrbStateHolder.removeStateListener(this); super.onDetachedFromWindow() }
+    override fun onOrbStateChanged(state: OrbState) { invalidate() }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val snap = OrbStateHolder.snap
-        if (snap.state == OrbState.IDLE) {
-            postInvalidateDelayed(150)
-            return
-        }
+        if (!OrbBehaviorPolicy.shouldDraw(snap.state)) return
 
         val w = width.toFloat()
         val h = height.toFloat()
