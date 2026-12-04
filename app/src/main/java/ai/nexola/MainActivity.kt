@@ -639,22 +639,7 @@ class MainActivity : Activity() {
                     return
                 }
                 ai.nexola.jarvis.VoiceIntent.Silence -> {
-                    // Interrupt the current reply and continue listening for the next command.
-                    listenAfterSpeech = false
-                    ttsSpeaking = false
-                    try { humanVoice?.stop() } catch (_: Exception) {}
-                    if (speechRecognizerActive) {
-                        stopSpeechCapture()
-speechRecognizerActive = false
-                    }
-                    if (wakeConversation || voiceSession) {
-                        awaitingCommand = true
-                        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-                        voiceView?.setVoiceStatus("LISTENING - SPEECH MUTED")
-                        startSpeech()
-                    } else {
-                        showToast("बोलना रोक दिया।")
-                    }
+                    stopVoiceSession()
                     return
                 }
                 ai.nexola.jarvis.VoiceIntent.EndSession -> {
@@ -665,13 +650,8 @@ speechRecognizerActive = false
                     return
                 }
                 ai.nexola.jarvis.VoiceIntent.Dismiss -> {
-                    if (wakeConversation || voiceSession) {
-                        stopVoiceSession()
-                        val confirmation = "ठीक है। बातचीत समाप्त।"
-                        chatView?.addMessage(selectedAvatar().displayName, confirmation, false)
-                        voiceView?.addTranscript(selectedAvatar().displayName, confirmation, false)
-                        return
-                    }
+                    stopVoiceSession()
+                    return
                 }
                 else -> Unit
             }
@@ -992,7 +972,10 @@ speechRecognizerActive = false
         resumeWakeAfterSpeech = false
         listenAfterSpeech = false
         ttsSpeaking = false
+        pendingCloudFallbackText = null
+        pendingCloudFallbackAvatar = null
         try { humanVoice?.stop() } catch (_: Exception) {}
+        OfflineAvatarSpeech.stop()
         if (speechRecognizerActive) {
             stopSpeechCapture()
 speechRecognizerActive = false
