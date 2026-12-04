@@ -189,11 +189,13 @@ class WakeTestActivity : Activity() {
         root.addView(lastWakeText)
 
         val help = text(13f, "#5B6676", false)
-        help.text = "How to test:\n" +
-            "1. Press TURN ON, allow the microphone.\n" +
-            "2. Say \"Nexula\" - the counter goes up. Press the power button, lock the phone, and say it again.\n" +
-            "3. Too many false triggers? Move the slider right. Does not wake up? Move it left.\n" +
-            "4. Samsung phones: Settings > Apps > NexolaAI > Battery > Unrestricted, so it keeps listening with the screen off."
+        help.text = "How to test:\\n" +
+            "1. Press TURN ON and allow microphone permission.\\n" +
+            "2. ARMED lists only names with a valid ONNX file and matching JSON. Missing files do not crash and cannot wake.\\n" +
+            "3. Say each armed name from idle with screen off, while locked, and after swiping the app away.\\n" +
+            "4. Read 20 normal sentences containing Friday/Jarvis/day names; count any false wake in the local trigger log. No audio is stored in this log.\\n" +
+            "5. Tune each character's own sensitivity slider. Lower threshold is more sensitive; higher threshold is stricter.\\n" +
+            "6. Samsung: Settings > Apps > NexolaAI > Battery > Unrestricted for background listening." 
         root.addView(help)
 
         val scroll = ScrollView(this)
