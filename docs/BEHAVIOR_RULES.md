@@ -86,3 +86,24 @@ Device validation status: not performed as part of repository CI. Record actual 
 - [ ] Confirm no character appears from launch, screen-on, unlock, passive notification, timer, reboot, or assistant registration.
 
 Physical Samsung A71 validation: not performed by CI; complete this checklist on-device before release.
+
+
+## L. YouTube, calendar and local memory voice commands
+27. "YouTube pe <query> chalao / search karo / dikhao" opens the official YouTube app search intent. If the app cannot resolve the intent, open the official YouTube results URL in a browser. Do not use YouTube Data API, API keys, audio extraction or background-play workarounds.
+28. Calendar read commands query only the on-device CalendarContract Instances provider. Request READ_CALENDAR only after explaining the read-only purpose; denial must produce a graceful response. Calendar read never writes or deletes events and never uses Google OAuth. Keep the existing add-event draft flow unchanged.
+29. "bhool jao <fact>" removes one uniquely matched saved fact from the existing on-device SharedPreferences memory. If no fact or multiple facts match, explain or ask for a more precise match; do not clear all memories. "meri memory dikhao" lists the same local saved facts. Existing remember commands remain supported.
+30. YouTube, calendar and memory answers use the currently called avatar's name/address and existing voice path. No avatar voice substitution is allowed.
+
+## M. Samsung Galaxy A71 manual acceptance checklist — YouTube, Calendar and Memory
+- [ ] Say "YouTube pe Arijit Singh songs chalao": installed official YouTube app opens its search results; no YouTube API key/network API request is made.
+- [ ] Temporarily disable or uninstall YouTube: command opens the official YouTube search results URL in the browser.
+- [ ] Try Hindi/Hinglish query phrases ending in "chalao", "search karo" and "dikhao"; verify the exact query is retained.
+- [ ] Say "aaj meri meetings", "kal ka schedule" and "next event"; verify only matching device calendar instances are read in chronological order.
+- [ ] Deny READ_CALENDAR: Nexula explains that schedule cannot be read and continues to work; grant it later and retry successfully.
+- [ ] Verify the permission rationale is shown before Android's runtime permission dialog.
+- [ ] Confirm no calendar event is created, edited or deleted by read commands; test the existing add-event draft flow separately and verify it still requires the user to press Save.
+- [ ] Save two local facts, say "meri memory dikhao", then "bhool jao <one fact>"; verify only the uniquely matched fact is removed and the other remains.
+- [ ] Try a broad ambiguous memory match; verify Nexula asks for a more precise fact rather than deleting multiple entries.
+- [ ] Repeat local replies while each avatar is active and confirm the same character's reply text and saved voice are used.
+
+Meeting Notes remains an optional follow-up and is not enabled or recording in this change set. No audio recording behavior is added by these commands.
