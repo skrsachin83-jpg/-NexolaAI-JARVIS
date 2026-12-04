@@ -57,8 +57,9 @@ object OrbStateHolder {
     fun setMood(m: OrbMood) = edit { it.copy(mood = m) }
 
     /** Preserve selected persona state without rendering character faces in the reactor. */
-    fun setAvatar(a: Avatar, visualActive: Boolean = false) = edit {
-        it.copy(avatar = a, avatarVisualActive = visualActive)
+    fun setAvatar(a: Avatar, visualActive: Boolean = false, explicitSwitch: Boolean = false) {
+        if (snap.state != OrbState.IDLE && !explicitSwitch && snap.avatar != a) return
+        edit { it.copy(avatar = a, avatarVisualActive = visualActive) }
     }
 
     fun setLevel(l: Float) = edit { it.copy(level = l.coerceIn(0f, 1f)) }
