@@ -192,7 +192,10 @@ def train_model(pos, neg, out_path, label, epochs=35, negative_seconds=None, min
         raise RuntimeError(f"{label}: exported ONNX input shape is {input_dims}, expected [1,{N_MELS},{N_FRAMES}]")
     return {"samples_positive":len(pos),"samples_negative":len(neg),
             "validation_samples":len(val_y),"validation_accuracy":round(accuracy,4),
-            "balanced_accuracy":round(balanced,4),"threshold":round(chosen,3),
+            "balanced_accuracy":round(balanced,4),
+            "precision":round(precision,4),"recall":round(recall,4),
+            "estimated_false_triggers_per_hour":round(false_triggers_per_hour,4),
+            "validation_checks":checks,"threshold":round(chosen,3),
             "validation_true_positive_rate":round(tpr,4),
             "validation_true_negative_rate":round(tnr,4),
             "validation_false_positive_rate":round(fpr,4),
