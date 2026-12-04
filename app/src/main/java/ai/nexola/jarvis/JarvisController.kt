@@ -48,6 +48,17 @@ interface JarvisHost {
  *   onMicLevel(rmsDb)   from RecognitionListener.onRmsChanged
  *   stop()              when the service is destroyed
  */
+enum class CallSource { WAKE_WORD, VOICE_NAME, BUTTON, TILE, NOTIFICATION, ASSISTANT }
+
+data class CallEvent(val avatarId: Avatar, val source: CallSource) {
+    companion object {
+        fun fromWakeModel(id: String): CallEvent? {
+            val avatar = runCatching { Avatar.valueOf(id.trim().uppercase(Locale.US)) }.getOrNull() ?: return null
+            return CallEvent(avatar, CallSource.WAKE_WORD)
+        }
+    }
+}
+
 class JarvisController(context: Context, private val host: JarvisHost) {
 
     private val app = context.applicationContext
@@ -111,20 +122,36 @@ class JarvisController(context: Context, private val host: JarvisHost) {
 
     // ---------- wake ----------
 
-    fun onWake() {
+    /** Backwards-compatible Nexula wake entry point. */
+    fun onWake() = onCallEvent(CallEvent(Avatar.NEXULA, CallSource.WAKE_WORD))
+
+    /**
+     * One generic character-call path for local wake models, explicit in-session names,
+     * and the in-app button. Only the requested avatar is selected and acknowledged.
+     */
+    fun onCharacterNameCalled(requested: Avatar) =
+        onCallEvent(CallEvent(requested, CallSource.VOICE_NAME))
+
+    fun onButtonCall(requested: Avatar = avatar) =
+        onCallEvent(CallEvent(requested, CallSource.BUTTON))
+
+    fun onCallEvent(event: CallEvent) {
+        if (event.source == CallSource.VOICE_NAME &&
+            !OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)
+        ) return
         start()
-        avatar = Avatar.NEXULA
+        avatar = event.avatarId
         main.removeCallbacks(timeout)
         showSurface()
+        OrbStateHolder.setAvatar(event.avatarId, explicitSwitch = true)
         OrbStateHolder.setMood(AutoMood.baseMood(app))
-        OrbStateHolder.setState(OrbState.LISTENING)
-        host.speak(wakeLine(), avatar, {
+        OrbStateHolder.setState(OrbState.SPEAKING)
+        host.speak(wakeLine(), event.avatarId, {
             OrbStateHolder.setState(OrbState.SPEAKING)
         }, {
-            OrbStateHolder.setState(OrbState.LISTENING)
             OrbStateHolder.setLevel(0f)
-            host.startListening()
-            main.postDelayed(timeout, 9000)
+            OrbStateHolder.setState(OrbState.IDLE)
+            overlay.hide(OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
         })
     }
 
@@ -155,9 +182,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
 
         when (val intent = VoiceIntentRouter.route(text, sessionActive = sessionActive)) {
             is VoiceIntent.SwitchAvatar -> {
-                avatar = intent.avatar
-                OrbStateHolder.requestBoot()
-                say(avatar.bootLine, AutoMood.baseMood(app))
+                onCallEvent(CallEvent(intent.avatar, CallSource.VOICE_NAME))
             }
             VoiceIntent.Silence -> {
                 main.removeCallbacks(timeout)

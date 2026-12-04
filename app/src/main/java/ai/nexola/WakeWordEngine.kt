@@ -213,7 +213,10 @@ class StreamingPreprocessor {
     fun computeMel(): FloatArray {
         val nFrames = WakeDsp.N_FRAMES
         val nMels = WakeDsp.N_MELS
-        for (i in 0 until nFrames) computeFrame(i)
+        var peak = 0f
+        for (sample in filteredBuffer) peak = max(peak, kotlin.math.abs(sample))
+        val peakScale = if (peak > 1e-6f) 1.0 / peak.toDouble() else 1.0
+        for (i in 0 until nFrames) computeFrame(i, peakScale)
         // CMN per mel bin
         for (m in 0 until nMels) {
             val base = m * nFrames
@@ -225,7 +228,7 @@ class StreamingPreprocessor {
         return output
     }
 
-    private fun computeFrame(i: Int) {
+    private fun computeFrame(i: Int, peakScale: Double) {
         val nFft = WakeDsp.N_FFT
         val w = WakeDsp.WINDOW_SAMPLES
         val win = WakeDsp.FRAME_WINDOW
@@ -234,7 +237,7 @@ class StreamingPreprocessor {
             var s = lo + n
             if (s < 0) s = -s else if (s >= w) s = 2 * (w - 1) - s
             if (s < 0) s = 0 else if (s >= w) s = w - 1
-            re[n] = filteredBuffer[s] * win[n]
+            re[n] = filteredBuffer[s] * peakScale * win[n]
             im[n] = 0.0
         }
         Fft512.transform(re, im)
@@ -248,6 +251,100 @@ class StreamingPreprocessor {
             output[m * WakeDsp.N_FRAMES + i] = ln(if (acc > 1e-9) acc else 1e-9).toFloat()
         }
     }
+}
+
+/** Per-name model configuration; each model retains its own trigger state. */
+data class WakeModelConfig(
+    val id: String,
+    @Volatile var threshold: Float,
+    val consecutiveFrames: Int = 2,
+    val refractorySeconds: Double = 0.7
+)
+
+data class WakeCallCandidate(val id: String, val probability: Float, val margin: Float)
+
+/**
+ * Multi-model detector. Filtering, peak normalization, log-mel and CMN are computed once
+ * per audio window; all loaded name scorers receive the same [40,101] feature array.
+ */
+class MultiWakeWordDetector(
+    private val models: List<Pair<WakeModelConfig, WakeScorer>>,
+    private val globalRefractorySeconds: Double = 1.5,
+    private val rmsThresholdDbfs: Double = -55.0,
+    private val voiceBandMinFraction: Double = 0.15
+) {
+    private val pre = StreamingPreprocessor()
+    private val above = IntArray(models.size)
+    private val lastModelTrigger = DoubleArray(models.size) { Double.NEGATIVE_INFINITY }
+    private var lastGlobalTrigger = Double.NEGATIVE_INFINITY
+
+    fun reset(preserveRefractory: Boolean = false) {
+        pre.reset()
+        above.fill(0)
+        if (!preserveRefractory) {
+            lastModelTrigger.fill(Double.NEGATIVE_INFINITY)
+            lastGlobalTrigger = Double.NEGATIVE_INFINITY
+        }
+    }
+
+    fun armedNames(): List<String> = models.map { it.first.id }
+
+    fun setThreshold(id: String, value: Float): Boolean {
+        val model = models.firstOrNull { it.first.id.equals(id, ignoreCase = true) } ?: return false
+        model.first.threshold = value.coerceIn(0.05f, 0.99f)
+        return true
+    }
+
+    fun step(chunk: FloatArray, len: Int, nowSec: Double): WakeCallCandidate? {
+        pre.ingest(chunk, len)
+        val fb = pre.filteredBuffer
+        var sumSq = 0.0
+        for (v in fb) sumSq += v.toDouble() * v.toDouble()
+        val rms = sqrt(sumSq / fb.size)
+        val rmsDbfs = if (rms < 1e-9) Double.NEGATIVE_INFINITY else 20.0 * log10(rms)
+        var pass = rmsDbfs >= rmsThresholdDbfs
+        if (pass) {
+            val aLp = 0.936
+            var yLp = 0.0
+            var bandSumSq = 0.0
+            for (v in fb) {
+                yLp += aLp * (v - yLp)
+                bandSumSq += yLp * yLp
+            }
+            pass = bandSumSq / (sumSq + 1e-12) >= voiceBandMinFraction
+        }
+        if (!pass || nowSec - lastGlobalTrigger <= globalRefractorySeconds) {
+            if (!pass) above.fill(0)
+            return null
+        }
+
+        // One common feature tensor is reused read-only by every loaded model.
+        val mel = pre.computeMel()
+        var best: WakeCallCandidate? = null
+        for (i in models.indices) {
+            val (cfg, scorer) = models[i]
+            val logit = scorer.logit(mel)
+            val probability = (1.0 / (1.0 + exp(-logit.toDouble()))).toFloat()
+            if (probability >= cfg.threshold) above[i]++ else above[i] = 0
+            val ready = above[i] >= cfg.consecutiveFrames &&
+                nowSec - lastModelTrigger[i] >= cfg.refractorySeconds
+            if (ready) {
+                val margin = probability - cfg.threshold
+                if (best == null || margin > best.margin) {
+                    best = WakeCallCandidate(cfg.id, probability, margin)
+                }
+            }
+        }
+        if (best != null) {
+            val selected = models.indexOfFirst { it.first.id == best.id }
+            above.fill(0)
+            lastModelTrigger[selected] = nowSec
+            lastGlobalTrigger = nowSec
+        }
+        return best
+    }
+
+    fun close() { models.forEach { try { it.second.close() } catch (_: Exception) {} } }
 }
 
 /** In-place radix-2 FFT, N = 512, forward (exp(-2 pi i k n / N)), unnormalized. */

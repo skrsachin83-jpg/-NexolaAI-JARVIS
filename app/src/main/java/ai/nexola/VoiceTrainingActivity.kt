@@ -35,7 +35,47 @@ class VoiceTrainingActivity : Activity() {
         private const val REQUEST_MIC = 810
         private const val REQUEST_EXPORT = 811
         private const val RATE = 16000
-        private val wakePrompts = List(20) { "Nexula" }
+        private fun wakePromptsFor(name: String): List<String> {
+            val variants = listOf(name, "Hey $name", "$name, are you there?", "Hello $name", "$name, wake up")
+            return List(30) { variants[it % variants.size] }
+        }
+        private val wakePrompts = wakePromptsFor("Nexula")
+        private val jarvisWakePrompts = wakePromptsFor("Jarvis")
+        private val ultronWakePrompts = wakePromptsFor("Ultron")
+        private val fridayWakePrompts = wakePromptsFor("Friday")
+        private val riyaWakePrompts = wakePromptsFor("Riya")
+        private val hardNegativePrompts = listOf(
+            "I will call you on Friday after lunch.",
+            "Friday is the last working day for this report.",
+            "Please remind me about the Friday meeting.",
+            "Jarvis is a name in the movie, not a wake command.",
+            "I was reading about Jarvis in an article yesterday.",
+            "The word harvest sounds a little like Jarvis.",
+            "Can you save this as a draft for Friday?",
+            "We should discuss the Friday schedule tomorrow.",
+            "I met a person whose name is Jarvis.",
+            "The jar is on the table beside the vase.",
+            "This Friday might be busy because of travel.",
+            "Friday, Saturday and Sunday are weekend days.",
+            "I heard the word service while watching a video.",
+            "Please write Friday in the calendar, not now.",
+            "The word Ultron appears in this science-fiction story.",
+            "I am comparing Riya and Priya in this example sentence.",
+            "Riya is mentioned in the document title only.",
+            "The word Friday should not activate anything here.",
+            "The driver arrived on a bright Friday morning.",
+            "I need a reminder for the first Friday of next month.",
+            "Jarvis was printed on the cover of the old notebook.",
+            "The word harvest and the name Jarvis are different.",
+            "Please read this ordinary sentence without waking.",
+            "I like the song playing on Friday evenings.",
+            "We will review the project on Thursday, not Friday.",
+            "The Friday train is usually crowded in the evening.",
+            "I am saying similar sounding words: service, harvest, jar, drive.",
+            "Riya and Priya are both names in this ordinary sentence.",
+            "Do not wake up; I am only testing normal speech.",
+            "This is a regular sentence with no request for an assistant."
+        )
         private val negativePrompts = listOf(
             "नमस्ते, आज आप कैसे हैं?", "कृपया मेरे लिए सेटिंग्स खोल दीजिए।",
             "आज सुबह मौसम बहुत अच्छा है।", "मुझे संगीत सुनना पसंद है।",
@@ -94,7 +134,7 @@ class VoiceTrainingActivity : Activity() {
         )
     }
 
-    private enum class Mode { WAKE, NEGATIVE, OWNER, OTHER }
+    private enum class Mode { WAKE, JARVIS, ULTRON, FRIDAY, RIYA, NEGATIVE, HARD_NEGATIVE, OWNER, OTHER }
     private var mode = Mode.WAKE
     private var index = 0
     private var recording = false
@@ -108,12 +148,37 @@ class VoiceTrainingActivity : Activity() {
     private lateinit var next: Button
 
     private val prompts: List<String>
-        get() = when (mode) { Mode.WAKE -> wakePrompts; Mode.NEGATIVE -> negativePrompts; Mode.OWNER -> ownerPrompts; Mode.OTHER -> otherPrompts }
+        get() = when (mode) {
+            Mode.WAKE -> wakePrompts
+            Mode.JARVIS -> jarvisWakePrompts
+            Mode.ULTRON -> ultronWakePrompts
+            Mode.FRIDAY -> fridayWakePrompts
+            Mode.RIYA -> riyaWakePrompts
+            Mode.NEGATIVE -> negativePrompts
+            Mode.HARD_NEGATIVE -> hardNegativePrompts
+            Mode.OWNER -> ownerPrompts
+            Mode.OTHER -> otherPrompts
+        }
+
+    private val wakeName: String?
+        get() = when (mode) {
+            Mode.WAKE -> "Nexula"
+            Mode.JARVIS -> "Jarvis"
+            Mode.ULTRON -> "Ultron"
+            Mode.FRIDAY -> "Friday"
+            Mode.RIYA -> "Riya"
+            else -> null
+        }
 
     private val folder: File
         get() = File(filesDir, "voice_training/" + when (mode) {
             Mode.WAKE -> "wake_positive"
+            Mode.JARVIS -> "wake_jarvis_positive"
+            Mode.ULTRON -> "wake_ultron_positive"
+            Mode.FRIDAY -> "wake_friday_positive"
+            Mode.RIYA -> "wake_riya_positive"
             Mode.NEGATIVE -> "wake_negative"
+            Mode.HARD_NEGATIVE -> "wake_hard_negative"
             Mode.OWNER -> "owner_positive"
             Mode.OTHER -> "owner_negative"
         })
@@ -188,13 +253,22 @@ class VoiceTrainingActivity : Activity() {
             body.addView(gap(6))
         }
         body.addView(gap(12))
-        val wakeMode = button("NEXULA WAKE WORD • 20 SAMPLES")
+        val wakeMode = button("NEXULA WAKE WORD • 30 SAMPLES")
         wakeMode.setOnClickListener { switchMode(Mode.WAKE) }
         body.addView(wakeMode)
+        listOf("JARVIS" to Mode.JARVIS, "ULTRON" to Mode.ULTRON, "FRIDAY" to Mode.FRIDAY, "RIYA" to Mode.RIYA).forEach { (label, selectedMode) ->
+            body.addView(button("$label WAKE WORD • 30 SAMPLES").apply {
+                setOnClickListener { switchMode(selectedMode) }
+            })
+        }
         body.addView(gap(8))
-        val negativeMode = button("NON-WAKE SPEECH • 20 SAMPLES")
+        val negativeMode = button("SHARED NON-WAKE SPEECH • 20 SAMPLES")
         negativeMode.setOnClickListener { switchMode(Mode.NEGATIVE) }
         body.addView(negativeMode)
+        body.addView(gap(8))
+        val hardNegativeMode = button("SIMILAR-SOUND / NAME NEGATIVES • 30 SAMPLES")
+        hardNegativeMode.setOnClickListener { switchMode(Mode.HARD_NEGATIVE) }
+        body.addView(hardNegativeMode)
         body.addView(gap(8))
         val ownerMode = button("OWNER VOICE • 20 SAMPLES")
         ownerMode.setOnClickListener { switchMode(Mode.OWNER) }
@@ -213,7 +287,7 @@ class VoiceTrainingActivity : Activity() {
         }
         body.addView(prompt)
         body.addView(gap(8))
-        body.addView(label("Wake: say only “Nexula” in all 20 samples; vary your natural pitch and phone distance slightly. Non-wake: read the displayed Hindi sentence without saying Nexula. Owner: record your own voice. Other speaker: ask a different adult to record these samples. Keep a short pause before and after; do not shout.", 12f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(label("Wake positives: say the displayed character name naturally in all 30 samples. Shared and hard negatives: read the displayed everyday sentence exactly, including ordinary mentions of Friday, Jarvis and similar-sounding words. Owner: record your own voice. Other speaker: ask a different adult. Vary pitch and phone distance slightly; do not shout.", 12f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(12))
         record = button("●  RECORD SAMPLE")
         record.setOnClickListener { recordSample() }
@@ -236,7 +310,7 @@ class VoiceTrainingActivity : Activity() {
         body.addView(verify)
         body.addView(gap(18))
         val warning = label(
-            "DATASET RECORDING (SEPARATE FROM THE FIVE AVATAR VOICES): There are four recording groups. Wake positive = you saying Nexula; non-wake negative = you reading phrases without Nexula; owner positive = your voice; other speaker negative = a different adult. Record only if you are preparing wake-word detection or owner-speaker verification data. Export the ZIP for a separate ML training/validation workflow. These recordings do not train or clone JARVIS, ULTRON, FRIDAY, NEXULA or RIYA, and do not change installed ONNX models.",
+            "DATASET RECORDING (SEPARATE FROM THE FIVE AVATAR VOICES): There are five per-character positive groups (30 each), shared non-wake negatives, similar-name hard negatives, owner positives and other-speaker negatives. Record the displayed wake name for its own positive group. Read the negative sentences naturally, including ordinary mentions of Friday/Jarvis and similar-sounding words. Record only if preparing wake-word detection or owner-speaker verification data. Export the ZIP for a separate ML training/validation workflow. These recordings do not train or clone JARVIS, ULTRON, FRIDAY, NEXULA or RIYA, and do not change installed ONNX models.",
             12f, NexulaTheme.WARNING
         )
         warning.setPadding(dp(12), dp(14), dp(12), dp(14))
@@ -261,12 +335,17 @@ class VoiceTrainingActivity : Activity() {
         val saved = (0 until total).count { sampleFile(it).exists() }
         val heading = when (mode) {
             Mode.WAKE -> "NEXULA WAKE POSITIVE"
-            Mode.NEGATIVE -> "NON-WAKE NEGATIVE"
+            Mode.JARVIS -> "JARVIS WAKE POSITIVE"
+            Mode.ULTRON -> "ULTRON WAKE POSITIVE"
+            Mode.FRIDAY -> "FRIDAY WAKE POSITIVE"
+            Mode.RIYA -> "RIYA WAKE POSITIVE"
+            Mode.NEGATIVE -> "SHARED NON-WAKE NEGATIVE"
+            Mode.HARD_NEGATIVE -> "SIMILAR-SOUND / NAME NEGATIVE"
             Mode.OWNER -> "OWNER VOICE POSITIVE"
             Mode.OTHER -> "OTHER SPEAKER NEGATIVE"
         }
         progress.text = heading + " • SAMPLE " + (index + 1) + "/" + total + " • SAVED " + saved + "/" + total
-        prompt.text = if (mode == Mode.WAKE) "NEXULA" else prompts[index]
+        prompt.text = prompts[index]
         playback.isEnabled = sampleFile().exists()
         playback.alpha = if (playback.isEnabled) 1f else 0.45f
         record.isEnabled = !recording
@@ -286,14 +365,15 @@ class VoiceTrainingActivity : Activity() {
         record.isEnabled = false
         val target = sampleFile()
         val phrase = when (mode) {
-            Mode.WAKE -> "Nexula"
-            Mode.NEGATIVE -> "not_nexula"
+            Mode.WAKE, Mode.JARVIS, Mode.ULTRON, Mode.FRIDAY, Mode.RIYA -> "wake_" + wakeName!!.lowercase(Locale.US)
+            Mode.NEGATIVE -> "not_wake"
+            Mode.HARD_NEGATIVE -> "hard_negative"
             Mode.OWNER -> "owner"
             Mode.OTHER -> "other"
         }
         val duration = when (mode) {
-            Mode.WAKE -> 2500
-            Mode.NEGATIVE -> 4500
+            Mode.WAKE, Mode.JARVIS, Mode.ULTRON, Mode.FRIDAY, Mode.RIYA -> 2500
+            Mode.NEGATIVE, Mode.HARD_NEGATIVE -> 4500
             Mode.OWNER, Mode.OTHER -> 5000
         }
         thread(name = "nexula-voice-training") {
@@ -474,7 +554,7 @@ class VoiceTrainingActivity : Activity() {
                             zip.closeEntry()
                         }
                         zip.putNextEntry(ZipEntry("README.txt"))
-                        zip.write("Nexula wake phrase dataset. 16 kHz mono PCM WAV. These are labelled recordings, not a trained model. Owner samples are not authentication credentials.".toByteArray(Charsets.UTF_8))
+                        zip.write("Multi-name wake phrase dataset. Positive folders are per character; wake_negative is shared; wake_hard_negative contains similar-sounding and everyday name mentions. 16 kHz mono PCM WAV. Recordings are not trained models. Owner samples are not authentication credentials.".toByteArray(Charsets.UTF_8))
                         zip.closeEntry()
                     }
                 } ?: throw IllegalStateException("Cannot create ZIP output.")

@@ -120,11 +120,21 @@ class MainActivity : Activity() {
                 }
 
                 WakeWordService.BROADCAST_WAKE -> {
-                    runOnUiThread {
-                        onWakeDetected()
-                    }
+                    val avatarId = intent.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "NEXULA"
+                    runOnUiThread { onWakeDetected(avatarId = avatarId) }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.getBooleanExtra(CallPickerActivity.EXTRA_CALL_LAUNCH, false) == true) {
+            val id = intent.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "JARVIS"
+            val source = runCatching { ai.nexola.jarvis.CallSource.valueOf(intent.getStringExtra(CallPickerActivity.EXTRA_CALL_SOURCE) ?: "TILE") }.getOrDefault(ai.nexola.jarvis.CallSource.TILE)
+            intent.removeExtra(CallPickerActivity.EXTRA_CALL_LAUNCH)
+            handleWakeLaunch(id, source)
         }
     }
 
@@ -205,15 +215,23 @@ class MainActivity : Activity() {
         val wakeLaunch = intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_LAUNCH, false) == true
         if (wakeLaunch) {
             intent?.removeExtra(WakeWordService.EXTRA_WAKE_LAUNCH)
-            handleWakeLaunch()
+            val wakeAvatarId = intent?.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "NEXULA"
+            intent?.removeExtra(WakeWordService.EXTRA_AVATAR_ID)
+            handleWakeLaunch(wakeAvatarId)
+        } else if (intent?.getBooleanExtra(CallPickerActivity.EXTRA_CALL_LAUNCH, false) == true) {
+            val avatarId = intent?.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "JARVIS"
+            val source = runCatching { ai.nexola.jarvis.CallSource.valueOf(intent?.getStringExtra(CallPickerActivity.EXTRA_CALL_SOURCE) ?: "TILE") }
+                .getOrDefault(ai.nexola.jarvis.CallSource.TILE)
+            intent?.removeExtra(CallPickerActivity.EXTRA_CALL_LAUNCH)
+            handleWakeLaunch(avatarId, source)
         } else if (savedInstanceState == null && prefs.getBoolean("startup_greeting_enabled", false)) {
             speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA, quick = true)
         }
     }
 
-    private fun handleWakeLaunch() {
+    private fun handleWakeLaunch(avatarId: String = "NEXULA", source: ai.nexola.jarvis.CallSource = ai.nexola.jarvis.CallSource.WAKE_WORD) {
         root.post {
-            onWakeDetected()
+            onWakeDetected(avatarId = avatarId, source = source)
             val locked = (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
             if (!locked && orbOverlay.canShow()) moveTaskToBack(true)
         }
@@ -560,13 +578,12 @@ class MainActivity : Activity() {
         }
 
         if (state == WakeWordService.STATE_ERROR) {
-            wakeEnabled = false
-            orbOverlay.hide(0)
-            prefs.edit().putBoolean("wake_enabled", false).apply()
-            homeView?.setWakeWordEnabled(false)
-            WakeWordService.stop(this)
+            // Keep the user's ON choice intact so START_STICKY / tap-to-resume can recover.
+            wakeEnabled = prefs.getBoolean("wake_enabled", false)
+            homeView?.setWakeWordEnabled(wakeEnabled)
             homeView?.setHudState(JarvisHUD.State.IDLE)
-            showToast("Wake Word बंद कर दिया गया: " + WakeWordService.message)
+            orbOverlay.hide(0)
+            showToast("Wake Word रुक गया: " + WakeWordService.message + " — notification से resume करें।")
         }
 
         if (voiceSession && state == WakeWordService.STATE_PAUSED) {
@@ -576,19 +593,21 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun onWakeDetected(fromShake: Boolean = false) {
-        if (!wakeEnabled && !(fromShake && prefs.getBoolean("shake_wake_enabled", false))) return
+    private fun onWakeDetected(avatarId: String = "NEXULA", fromShake: Boolean = false, source: ai.nexola.jarvis.CallSource = ai.nexola.jarvis.CallSource.WAKE_WORD) {
+        if (source == ai.nexola.jarvis.CallSource.WAKE_WORD && !wakeEnabled && !(fromShake && prefs.getBoolean("shake_wake_enabled", false))) return
 
         // The detector released its mic and wake lock; retain CPU-awake state for the reply/listen cycle.
         WakeWordService.pause(this)
         wakeConversation = true
         voiceSession = false
-        listenAfterSpeech = true
-        awaitingCommand = true
+        listenAfterSpeech = false
+        awaitingCommand = false
         sttErrorStreak = 0
-        // The bundled wake model recognizes only Nexula, so the idle wake
-        // always begins a Nexula session. Other personas require an in-session name call.
-        temporaryAvatar = ai.nexola.jarvis.Avatar.NEXULA
+        // A model may call only its own character. Missing model IDs are never broadcast.
+        val callEvent = if (source == ai.nexola.jarvis.CallSource.WAKE_WORD) ai.nexola.jarvis.CallEvent.fromWakeModel(avatarId) else runCatching { ai.nexola.jarvis.CallEvent(ai.nexola.jarvis.Avatar.valueOf(avatarId.uppercase(Locale.ROOT)), source) }.getOrNull()
+        if (callEvent == null) return
+        temporaryAvatar = callEvent.avatarId
+        prefs.edit().putString("last_called_avatar", callEvent.avatarId.name).apply()
         val avatar = selectedAvatar()
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar, visualActive = false)
         homeView?.setAvatar(avatar)
@@ -599,8 +618,9 @@ class MainActivity : Activity() {
             ai.nexola.jarvis.LockScreenLauncher.launch(this)
         } else if (!activityResumed && orbOverlay.canShow()) {
             orbOverlay.showAmbient()
-        } else if (!keyguard.isKeyguardLocked && !orbOverlay.canShow() && overlayPromptDue()) {
-            showOverlayPermissionDialog()
+        } else if (!keyguard.isKeyguardLocked && !activityResumed && !orbOverlay.canShow()) {
+            ai.nexola.jarvis.CallFallbackNotifier.post(this, avatar.name)
+            if (overlayPromptDue()) showOverlayPermissionDialog()
         }
 
         val greeting = avatar.wakeLines.firstOrNull() ?: avatar.bootLine
@@ -762,6 +782,8 @@ class MainActivity : Activity() {
             orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
             WakeWordService.resume(this)
         } else if (endingWakeCycle) {
+            wakeConversation = false
+            resumeWakeAfterSpeech = false
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
             orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
         }
