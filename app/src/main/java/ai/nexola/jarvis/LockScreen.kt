@@ -50,6 +50,7 @@ class VoiceLockActivity : Activity(), OrbStateHolder.StateListener {
             FrameLayout.LayoutParams(side, side, Gravity.CENTER))
         setContentView(root)
         OrbStateHolder.addStateListener(this)
+        if (OrbStateHolder.snap.state == OrbState.IDLE) onOrbStateChanged(OrbState.IDLE)
     }
 
     override fun onDestroy() {
