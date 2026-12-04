@@ -121,7 +121,7 @@ class JarvisHUD @JvmOverloads constructor(
             drawSoundWaves(canvas, cx, cy, radius, elapsed)
         }
 
-        drawStatus(canvas, cx, elapsed)
+        drawStatus(canvas, cx, elapsed, currentState)
 
         // Keep animation running only while attached.
         if (isAttachedToWindow) {
@@ -353,7 +353,8 @@ class JarvisHUD @JvmOverloads constructor(
     private fun drawStatus(
         canvas: Canvas,
         cx: Float,
-        elapsed: Float
+        elapsed: Float,
+        currentState: State
     ) {
         val label = when (currentState) {
             State.IDLE -> "NEXULA STANDBY"
