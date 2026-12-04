@@ -17,4 +17,11 @@ class CallEventTest {
     @Test fun wakeModelCallSourceIsWakeWord() {
         assertEquals(CallSource.WAKE_WORD, CallEvent.fromWakeModel("Friday")?.source)
     }
+
+    @Test fun voiceNameAndButtonUseTheSameTypedCallEvent() {
+        assertEquals(CallSource.VOICE_NAME, CallEvent(Avatar.ULTRON, CallSource.VOICE_NAME).source)
+        assertEquals(Avatar.ULTRON, CallEvent(Avatar.ULTRON, CallSource.VOICE_NAME).avatarId)
+        assertEquals(CallSource.BUTTON, CallEvent(Avatar.RIYA, CallSource.BUTTON).source)
+        assertEquals(Avatar.RIYA, CallEvent(Avatar.RIYA, CallSource.BUTTON).avatarId)
+    }
 }
