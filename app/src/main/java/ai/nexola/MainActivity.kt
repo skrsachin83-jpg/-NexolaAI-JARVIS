@@ -657,6 +657,18 @@ class MainActivity : Activity() {
         voiceView?.addTranscript("Sir", message, true)
 
         if (allowLocalCommands) {
+            val startMeetingNotes = Regex(
+                """^(?:please\\s+)?(?:start|begin|record|शुरू करो|रिकॉर्ड शुरू करो)\\s+(?:a\\s+)?(?:meeting\\s+notes|meeting\\s+recording)$|^meeting\\s+notes\\s+(?:start|begin|record|शुरू करो)$""",
+                RegexOption.IGNORE_CASE
+            ).matches(message.trim())
+            if (startMeetingNotes) {
+                requestMeetingNotesStart()
+                finishLocalReply(
+                    message,
+                    "${selectedAvatar().address}, शुरू करने से पहले सभी participants को recording की जानकारी दें। पुष्टि के बाद ही recording शुरू होगी।"
+                )
+                return
+            }
             when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message, sessionActive = (voiceSession || wakeConversation || ai.nexola.jarvis.OrbStateHolder.snap.state != ai.nexola.jarvis.OrbState.IDLE))) {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
                     avatarResetTask?.let(speechHandler::removeCallbacks)
