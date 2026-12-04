@@ -368,7 +368,7 @@ class WakeWordService : Service() {
         try {
             val det = prepareDetector() ?: return
             if (!run.get()) return
-            det.reset()
+            det.reset(preserveRefractory = true)
 
             rec = openRecorder()
             if (rec == null) {
