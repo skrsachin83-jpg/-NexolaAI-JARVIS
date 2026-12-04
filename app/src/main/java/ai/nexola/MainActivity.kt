@@ -584,8 +584,8 @@ class MainActivity : Activity() {
         WakeWordService.pause(this)
         wakeConversation = true
         voiceSession = false
-        listenAfterSpeech = true
-        awaitingCommand = true
+        listenAfterSpeech = false
+        awaitingCommand = false
         sttErrorStreak = 0
         // A model may call only its own character. Missing model IDs are never broadcast.
         val callEvent = ai.nexola.jarvis.CallEvent.fromWakeModel(avatarId) ?: return
