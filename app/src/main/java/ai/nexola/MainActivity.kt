@@ -765,7 +765,7 @@ speechRecognizerActive = false
             WakeWordService.resume(this)
         } else if (endingWakeCycle) {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-            orbOverlay.hide(2000)
+            orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
         }
 
         if (voiceSession) {
