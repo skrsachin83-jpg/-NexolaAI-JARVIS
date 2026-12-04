@@ -578,13 +578,12 @@ class MainActivity : Activity() {
         }
 
         if (state == WakeWordService.STATE_ERROR) {
-            wakeEnabled = false
-            orbOverlay.hide(0)
-            prefs.edit().putBoolean("wake_enabled", false).apply()
-            homeView?.setWakeWordEnabled(false)
-            WakeWordService.stop(this)
+            // Keep the user's ON choice intact so START_STICKY / tap-to-resume can recover.
+            wakeEnabled = prefs.getBoolean("wake_enabled", false)
+            homeView?.setWakeWordEnabled(wakeEnabled)
             homeView?.setHudState(JarvisHUD.State.IDLE)
-            showToast("Wake Word बंद कर दिया गया: " + WakeWordService.message)
+            orbOverlay.hide(0)
+            showToast("Wake Word रुक गया: " + WakeWordService.message + " — notification से resume करें।")
         }
 
         if (voiceSession && state == WakeWordService.STATE_PAUSED) {
