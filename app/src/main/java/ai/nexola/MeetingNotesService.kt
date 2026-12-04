@@ -45,6 +45,7 @@ class MeetingNotesService : Service() {
     @Volatile private var stopRequested = false
     @Volatile private var recordingFinished = false
     @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var sessionStarted = false
     private val chunks = ArrayBlockingQueue<ByteArray>(MAX_CHUNKS_QUEUED)
     private val transcript = StringBuilder()
     private var sessionError: String? = null
@@ -60,7 +61,8 @@ class MeetingNotesService : Service() {
             try { recorder?.stop() } catch (_: Exception) {}
             return START_NOT_STICKY
         }
-        if (intent?.action != ACTION_START || recorder != null) return START_NOT_STICKY
+        if (intent?.action != ACTION_START || sessionStarted) return START_NOT_STICKY
+        sessionStarted = true
         resumeWakeAfterSession = intent.getBooleanExtra(EXTRA_RESUME_WAKE, false)
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             stopSelf()
@@ -214,7 +216,7 @@ class MeetingNotesService : Service() {
     private fun postJson(endpoint: String, payload: JSONObject, timeout: Int): JSONObject? {
         var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 20_000
                 readTimeout = timeout
@@ -222,9 +224,10 @@ class MeetingNotesService : Service() {
                 setRequestProperty("Origin", ORIGIN)
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
-            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            connection = conn
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.bufferedReader()?.use { it.readText() } ?: return null
             if (code !in 200..299) return null
             JSONObject(body)
