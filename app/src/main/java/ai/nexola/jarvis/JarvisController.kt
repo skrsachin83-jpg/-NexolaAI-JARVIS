@@ -59,11 +59,11 @@ class JarvisController(context: Context, private val host: JarvisHost) {
     private val timeout = Runnable { dismiss() }
 
     var bootEnabled: Boolean
-        get() = prefs.getBoolean("boot", true)
+        get() = prefs.getBoolean("boot", false)
         set(v) = prefs.edit().putBoolean("boot", v).apply()
 
     var shakeEnabled: Boolean
-        get() = prefs.getBoolean("shake", true)
+        get() = prefs.getBoolean("shake", false)
         set(v) {
             prefs.edit().putBoolean("shake", v).apply()
             if (started) if (v) shake.start() else shake.stop()
@@ -80,12 +80,6 @@ class JarvisController(context: Context, private val host: JarvisHost) {
             OrbStateHolder.setAvatar(v)
         }
 
-    private val batteryRx = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) {
-            if (i.action == Intent.ACTION_BATTERY_LOW) onBatteryLow()
-        }
-    }
-
     // ---------- lifecycle ----------
 
     fun start() {
@@ -93,7 +87,6 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         started = true
         OrbStateHolder.setAvatar(avatar)
         OrbStateHolder.setMood(AutoMood.baseMood(app))
-        app.registerReceiver(batteryRx, IntentFilter(Intent.ACTION_BATTERY_LOW))
         if (shakeEnabled) shake.start()
     }
 
@@ -101,16 +94,12 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         if (!started) return
         started = false
         shake.stop()
-        try {
-            app.unregisterReceiver(batteryRx)
-        } catch (e: Exception) {
-        }
         main.removeCallbacks(timeout)
         OrbStateHolder.setState(OrbState.IDLE)
         overlay.hide(0)
     }
 
-    /** Iron Man boot-up: rings assemble, then "System online" with a time-aware greeting. */
+    /** Startup greeting is opt-in and defaults OFF. */
     fun onAppStart() {
         start()
         if (!bootEnabled) return
@@ -158,10 +147,11 @@ class JarvisController(context: Context, private val host: JarvisHost) {
             dismiss()
             return
         }
+        val sessionActive = OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)
         OrbStateHolder.setLevel(0f)
         OrbStateHolder.setState(OrbState.THINKING)
 
-        when (val intent = VoiceIntentRouter.route(text)) {
+        when (val intent = VoiceIntentRouter.route(text, sessionActive = sessionActive)) {
             is VoiceIntent.SwitchAvatar -> {
                 avatar = intent.avatar
                 OrbStateHolder.requestBoot()
@@ -223,15 +213,6 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         }
     }
 
-    // ---------- automatic events ----------
-
-    private fun onBatteryLow() {
-        val r = SystemCheck.read(app)
-        showSurface()
-        say(Lines.batteryLow(avatar, r.battery), OrbMood.ALERT,
-            HoloData("बैटरी कम", "${r.battery}%", "चार्जर लगाइए"), follow = false)
-    }
-
     // ---------- helpers ----------
 
     private fun say(text: String, mood: OrbMood, holo: HoloData? = null, follow: Boolean = true) {
@@ -258,7 +239,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         OrbStateHolder.setState(OrbState.IDLE)
         OrbStateHolder.setLevel(0f)
         OrbStateHolder.setMood(AutoMood.baseMood(app))
-        overlay.hide(1200)
+        overlay.hide(0)
         LockScreenLauncher.close(app)
     }
 
