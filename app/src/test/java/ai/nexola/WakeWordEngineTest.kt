@@ -56,6 +56,7 @@ class WakeWordEngineTest {
             if (current != null) first = current
         }
         assertEquals("RIYA", first?.id)
+        detector.reset(preserveRefractory = true)
         assertEquals(null, detector.step(voicedChunk(), 1600, 2.0))
         assertEquals("RIYA", detector.step(voicedChunk(), 1600, 2.7)?.id)
         detector.close()
