@@ -74,6 +74,8 @@ class MainActivity : Activity() {
     private var temporaryAvatar: ai.nexola.jarvis.Avatar? = null
     private var avatarResetTask: Runnable? = null
     private var humanVoice: HumanVoice? = null
+    private var pendingCloudFallbackText: String? = null
+    private var pendingCloudFallbackAvatar: Avatar? = null
     @Volatile private var activeAudioRecord: AudioRecord? = null
     @Volatile private var speechCaptureToken = 0
     private var speechRecognizerActive = false
@@ -143,8 +145,7 @@ class MainActivity : Activity() {
         if (keyguard.isKeyguardLocked && voiceSession && !wakeConversation) {
             ai.nexola.jarvis.LockScreenLauncher.launch(this)
         } else if (!keyguard.isKeyguardLocked && conversationActive && orbOverlay.canShow()) {
-            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-            orbOverlay.showAmbient()
+            if (ai.nexola.jarvis.OrbBehaviorPolicy.shouldDraw(ai.nexola.jarvis.OrbStateHolder.snap.state)) orbOverlay.showAmbient()
         }
         super.onPause()
     }
@@ -459,8 +460,8 @@ class MainActivity : Activity() {
 
     private fun overlayPromptDue(): Boolean {
         val now = System.currentTimeMillis()
-        if (now - prefs.getLong("overlay_prompt_at", 0L) < 6L * 60L * 60L * 1000L) return false
-        prefs.edit().putLong("overlay_prompt_at", now).apply()
+        if (prefs.getBoolean("overlay_permission_prompted", false)) return false
+        prefs.edit().putBoolean("overlay_permission_prompted", true).putLong("overlay_prompt_at", now).apply()
         return true
     }
 
@@ -602,7 +603,7 @@ class MainActivity : Activity() {
         voiceView?.addTranscript("Sir", message, true)
 
         if (allowLocalCommands) {
-            when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message)) {
+            when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message, sessionActive = true)) {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
                     avatarResetTask?.let(speechHandler::removeCallbacks)
                     avatarResetTask = null
@@ -749,7 +750,7 @@ speechRecognizerActive = false
             wakeConversation = false
             resumeWakeAfterSpeech = false
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-            orbOverlay.hide(2000)
+            orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
             WakeWordService.resume(this)
         } else if (endingWakeCycle) {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
@@ -1221,7 +1222,7 @@ speechRecognizerActive = false
                     }
                     // The character leaves the background overlay after each reply.
                     // It reappears on the next onSpeakStart event.
-                    orbOverlay.hide(1200)
+                    orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
                     startSpeech()
                 } else {
                     ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
