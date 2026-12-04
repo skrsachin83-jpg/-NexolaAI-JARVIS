@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
@@ -203,6 +205,36 @@ class WakeWordService : Service() {
     private var foregroundActive = false
 
     @Volatile
+    private var activeAudioSessionId: Int = 0
+
+    private var recordingCallback: AudioManager.AudioRecordingCallback? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val callback = object : AudioManager.AudioRecordingCallback() {
+                    override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+                        val own = activeAudioSessionId
+                        val silenced = own != 0 && configs?.any { it.clientAudioSessionId == own && it.isClientSilenced() } == true
+                        if (silenced && foregroundActive && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)) {
+                            setState(STATE_PAUSED, "Mic busy — another app is using the microphone")
+                            stopDetector()
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                val enabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+                                if (foregroundActive && enabled && state == STATE_PAUSED) resumeDetector()
+                            }, 2200L)
+                        }
+                    }
+                }
+                audio.registerAudioRecordingCallback(callback, Handler(Looper.getMainLooper()))
+                recordingCallback = callback
+            } catch (e: Exception) { Log.w(TAG, "recording callback unavailable", e) }
+        }
+    }
+
+    @Volatile
     private var pendingWakeAvatarId: String = "NEXULA"
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -240,6 +272,11 @@ class WakeWordService : Service() {
             armedWakeNames = emptySet()
         }
         foregroundActive = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try { recordingCallback?.let { (getSystemService(Context.AUDIO_SERVICE) as AudioManager).unregisterAudioRecordingCallback(it) } } catch (_: Exception) {}
+        }
+        recordingCallback = null
+        activeAudioSessionId = 0
         val wakeStillEnabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
         if (wakeStillEnabled) {
             state = STATE_OFF
@@ -419,6 +456,7 @@ class WakeWordService : Service() {
             run.set(false) // lets resume() start a fresh loop even if this thread is still finishing
             val r = rec
             if (r != null) {
+                activeAudioSessionId = 0
                 try {
                     r.stop()
                 } catch (ignored: Exception) {
@@ -470,6 +508,7 @@ class WakeWordService : Service() {
                 return null
             }
             r.startRecording()
+            activeAudioSessionId = r.audioSessionId
             if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 r.release()
                 return null
