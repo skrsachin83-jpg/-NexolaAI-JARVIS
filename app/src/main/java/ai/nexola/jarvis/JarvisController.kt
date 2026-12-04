@@ -103,7 +103,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
     /** Startup greeting is opt-in and defaults OFF. */
     fun onAppStart() {
         start()
-        if (!bootEnabled) return
+        if (!prefs.getBoolean("startup_greeting_enabled", false)) return
         OrbStateHolder.requestBoot()
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         say(avatar.bootLine + " " + Lines.greeting(avatar, hour), AutoMood.baseMood(app), follow = false)
