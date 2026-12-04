@@ -29,7 +29,11 @@ class OrbOverlay(private val ctx: Context) {
             if (!OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)) return@post
             hideTask?.let(main::removeCallbacks)
             hideTask = null
-            if (!canShow()) return@post
+            if (!canShow()) {
+                CallDebugLog.record(ctx, "Overlay permission missing")
+                CallFallbackNotifier.post(ctx, OrbStateHolder.snap.avatar.name)
+                return@post
+            }
             val existing = root
             if (existing != null) {
                 existing.animate().cancel()
