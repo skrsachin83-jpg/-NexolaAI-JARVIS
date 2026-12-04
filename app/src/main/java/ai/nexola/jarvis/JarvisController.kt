@@ -136,6 +136,9 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         onCallEvent(CallEvent(requested, CallSource.BUTTON))
 
     fun onCallEvent(event: CallEvent) {
+        if (event.source == CallSource.VOICE_NAME &&
+            !OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)
+        ) return
         start()
         avatar = event.avatarId
         main.removeCallbacks(timeout)
