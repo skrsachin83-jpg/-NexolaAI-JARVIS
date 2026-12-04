@@ -21,12 +21,12 @@ class OrbOverlay(private val ctx: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var root: FrameLayout? = null
     private var hideTask: Runnable? = null
-    private var monitor: Runnable? = null
 
     fun canShow(): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
 
     fun showAmbient() {
         main.post {
+            if (!OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)) return@post
             hideTask?.let(main::removeCallbacks)
             hideTask = null
             if (!canShow()) return@post
@@ -34,7 +34,6 @@ class OrbOverlay(private val ctx: Context) {
             if (existing != null) {
                 existing.animate().cancel()
                 existing.alpha = 1f
-                monitorState()
                 return@post
             }
 
@@ -71,45 +70,28 @@ class OrbOverlay(private val ctx: Context) {
                 wm.addView(frame, lp)
                 root = frame
                 frame.alpha = 0f
-                frame.animate().alpha(1f).setDuration(360).start()
-                monitorState()
+                frame.alpha = 1f
             } catch (_: Exception) {
                 root = null
             }
         }
     }
 
-    private fun monitorState() {
-        monitor?.let(main::removeCallbacks)
-        val task = object : Runnable {
-            override fun run() {
-                val v = root ?: return
-                if (OrbStateHolder.snap.state == OrbState.IDLE) {
-                    hide(1200)
-                } else {
-                    main.postDelayed(this, 180)
-                }
-            }
-        }
-        monitor = task
-        main.postDelayed(task, 180)
-    }
-
     fun show() = showAmbient()
 
-    fun hide(delayMs: Long = 0L) {
+    fun hide(delayMs: Long = OrbBehaviorPolicy.ORB_HIDE_DELAY_MS) {
         main.post {
             hideTask?.let(main::removeCallbacks)
-            monitor?.let(main::removeCallbacks)
             val task = Runnable {
                 val v = root ?: return@Runnable
-                v.animate().alpha(0f).setDuration(320).withEndAction {
-                    try { wm.removeView(v) } catch (_: Exception) {}
-                    if (root === v) root = null
-                }.start()
+                try { wm.removeView(v) } catch (_: Exception) {
+                    try { wm.removeViewImmediate(v) } catch (_: Exception) {}
+                }
+                if (root === v) root = null
+                hideTask = null
             }
             hideTask = task
-            main.postDelayed(task, delayMs)
+            if (delayMs <= 0L) task.run() else main.postDelayed(task, delayMs)
         }
     }
 
