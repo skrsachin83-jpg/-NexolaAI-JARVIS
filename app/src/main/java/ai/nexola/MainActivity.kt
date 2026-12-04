@@ -120,9 +120,8 @@ class MainActivity : Activity() {
                 }
 
                 WakeWordService.BROADCAST_WAKE -> {
-                    runOnUiThread {
-                        onWakeDetected()
-                    }
+                    val avatarId = intent.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "NEXULA"
+                    runOnUiThread { onWakeDetected(avatarId = avatarId) }
                 }
             }
         }
@@ -205,15 +204,17 @@ class MainActivity : Activity() {
         val wakeLaunch = intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_LAUNCH, false) == true
         if (wakeLaunch) {
             intent?.removeExtra(WakeWordService.EXTRA_WAKE_LAUNCH)
-            handleWakeLaunch()
+            val wakeAvatarId = intent?.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "NEXULA"
+            intent?.removeExtra(WakeWordService.EXTRA_AVATAR_ID)
+            handleWakeLaunch(wakeAvatarId)
         } else if (savedInstanceState == null && prefs.getBoolean("startup_greeting_enabled", false)) {
             speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA, quick = true)
         }
     }
 
-    private fun handleWakeLaunch() {
+    private fun handleWakeLaunch(avatarId: String = "NEXULA") {
         root.post {
-            onWakeDetected()
+            onWakeDetected(avatarId = avatarId)
             val locked = (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
             if (!locked && orbOverlay.canShow()) moveTaskToBack(true)
         }
@@ -576,7 +577,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun onWakeDetected(fromShake: Boolean = false) {
+    private fun onWakeDetected(avatarId: String = "NEXULA", fromShake: Boolean = false) {
         if (!wakeEnabled && !(fromShake && prefs.getBoolean("shake_wake_enabled", false))) return
 
         // The detector released its mic and wake lock; retain CPU-awake state for the reply/listen cycle.
@@ -586,9 +587,10 @@ class MainActivity : Activity() {
         listenAfterSpeech = true
         awaitingCommand = true
         sttErrorStreak = 0
-        // The bundled wake model recognizes only Nexula, so the idle wake
-        // always begins a Nexula session. Other personas require an in-session name call.
-        temporaryAvatar = ai.nexola.jarvis.Avatar.NEXULA
+        // A model may call only its own character. Missing model IDs are never broadcast.
+        temporaryAvatar = runCatching {
+            ai.nexola.jarvis.Avatar.valueOf(avatarId.uppercase(java.util.Locale.US))
+        }.getOrDefault(ai.nexola.jarvis.Avatar.NEXULA)
         val avatar = selectedAvatar()
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar, visualActive = false)
         homeView?.setAvatar(avatar)
