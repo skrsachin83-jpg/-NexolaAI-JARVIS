@@ -97,6 +97,7 @@ class OrbRenderer {
     private fun deg(rad: Float): Float = rad * 57.29578f
 
     fun draw(c: Canvas, w: Int, h: Int, dtIn: Float, s: OrbSnapshot, animate: Boolean) {
+        if (!OrbBehaviorPolicy.shouldDraw(s.state)) { shown = 0f; return }
         val sd = dtIn.coerceIn(0f, 0.1f)
         val md = if (animate) sd else 0f
         t += md
@@ -124,11 +125,7 @@ class OrbRenderer {
             target = (0.5f + 0.5f * sin(t * 7f)) * (0.45f + 0.55f * abs(sin(t * 2.3f + 1f)))
         }
         level += (target - level) * (1f - 0.001f.pow(sd))
-        val targetShown = when {
-    s.state != OrbState.IDLE -> 1f
-    s.homeAmbient -> 0.24f
-    else -> 0f
-}
+        val targetShown = 1f
 shown += (targetShown - shown) * (1f - 0.02f.pow(sd))
 
         if (s.bootNonce != lastNonce) {

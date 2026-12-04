@@ -107,16 +107,17 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
     fun setAvatar(avatar: ai.nexola.jarvis.Avatar) {
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+        val lockedAvatar = ai.nexola.jarvis.OrbStateHolder.snap.avatar
         if (::coreCaption.isInitialized) {
-            coreCaption.text = "${avatar.displayName.uppercase()} ARC REACTOR"
-            coreCaption.setTextColor(avatar.baseColor)
+            coreCaption.text = "${lockedAvatar.displayName.uppercase()} ARC REACTOR"
+            coreCaption.setTextColor(lockedAvatar.baseColor)
         }
         if (::brandTitle.isInitialized) {
-            brandTitle.text = avatar.displayName.uppercase()
-            brandTitle.setTextColor(avatar.baseColor)
+            brandTitle.text = lockedAvatar.displayName.uppercase()
+            brandTitle.setTextColor(lockedAvatar.baseColor)
         }
         if (::subtitleText.isInitialized) {
-            subtitleText.text = "${avatar.displayName.uppercase()} — LIVE VOICE"
+            subtitleText.text = "${lockedAvatar.displayName.uppercase()} — LIVE VOICE"
         }
     }
 

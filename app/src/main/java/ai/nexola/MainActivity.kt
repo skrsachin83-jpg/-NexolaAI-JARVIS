@@ -74,6 +74,8 @@ class MainActivity : Activity() {
     private var temporaryAvatar: ai.nexola.jarvis.Avatar? = null
     private var avatarResetTask: Runnable? = null
     private var humanVoice: HumanVoice? = null
+    private var pendingCloudFallbackText: String? = null
+    private var pendingCloudFallbackAvatar: Avatar? = null
     @Volatile private var activeAudioRecord: AudioRecord? = null
     @Volatile private var speechCaptureToken = 0
     private var speechRecognizerActive = false
@@ -93,6 +95,16 @@ class MainActivity : Activity() {
     private var resumeWakeAfterSpeech = false
     private var activityResumed = false
     private val orbOverlay by lazy { ai.nexola.jarvis.OrbOverlay(this) }
+    private val shakeDetector by lazy {
+        ai.nexola.jarvis.ShakeDetector(this) {
+            runOnUiThread {
+                if (prefs.getBoolean("shake_wake_enabled", false) &&
+                    !voiceSession && !wakeConversation &&
+                    ai.nexola.jarvis.OrbStateHolder.snap.state == ai.nexola.jarvis.OrbState.IDLE
+                ) onWakeDetected(fromShake = true)
+            }
+        }
+    }
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -119,6 +131,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        WakeWordService.uiAttached = true
+        if (prefs.getBoolean("shake_wake_enabled", false)) shakeDetector.start() else shakeDetector.stop()
         // If Android reclaimed the process/service while the user had explicitly enabled
         // Wake Word, restart it from this visible Activity. Never auto-enable it otherwise.
         if (wakeEnabled && !WakeWordService.isActive() &&
@@ -137,14 +151,16 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         activityResumed = false
+        WakeWordService.uiAttached = false
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         val conversationActive = voiceSession || wakeConversation
         val wakeListening = wakeEnabled && WakeWordService.state == WakeWordService.STATE_LISTENING
         if (keyguard.isKeyguardLocked && voiceSession && !wakeConversation) {
             ai.nexola.jarvis.LockScreenLauncher.launch(this)
         } else if (!keyguard.isKeyguardLocked && conversationActive && orbOverlay.canShow()) {
-            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-            orbOverlay.showAmbient()
+            if (ai.nexola.jarvis.OrbBehaviorPolicy.shouldDraw(ai.nexola.jarvis.OrbStateHolder.snap.state)) orbOverlay.showAmbient()
+        } else if (!keyguard.isKeyguardLocked && conversationActive && !orbOverlay.canShow() && overlayPromptDue()) {
+            showOverlayPermissionDialog()
         }
         super.onPause()
     }
@@ -170,7 +186,6 @@ class MainActivity : Activity() {
         homeView?.setAvatar(selectedAvatar())
         voiceView?.setAvatar(selectedAvatar())
         registerWakeReceiver()
-        WakeWordService.uiAttached = true
         prefetchQuickLines()
 
         homeView?.setWakeWordEnabled(wakeEnabled)
@@ -191,7 +206,7 @@ class MainActivity : Activity() {
         if (wakeLaunch) {
             intent?.removeExtra(WakeWordService.EXTRA_WAKE_LAUNCH)
             handleWakeLaunch()
-        } else if (savedInstanceState == null) {
+        } else if (savedInstanceState == null && prefs.getBoolean("startup_greeting_enabled", false)) {
             speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA, quick = true)
         }
     }
@@ -270,7 +285,9 @@ class MainActivity : Activity() {
             setAvatar(selectedAvatar())
             listener = object : JarvisVoiceView.Listener {
                 override fun onVoiceToggle() {
-                    if (voiceSession) {
+                    if (ttsSpeaking) {
+                        interruptSpeechAndListen()
+                    } else if (voiceSession) {
                         stopVoiceSession()
                     } else {
                         startVoiceSession()
@@ -459,8 +476,8 @@ class MainActivity : Activity() {
 
     private fun overlayPromptDue(): Boolean {
         val now = System.currentTimeMillis()
-        if (now - prefs.getLong("overlay_prompt_at", 0L) < 6L * 60L * 60L * 1000L) return false
-        prefs.edit().putLong("overlay_prompt_at", now).apply()
+        if (prefs.getBoolean("overlay_permission_prompted", false)) return false
+        prefs.edit().putBoolean("overlay_permission_prompted", true).putLong("overlay_prompt_at", now).apply()
         return true
     }
 
@@ -559,8 +576,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun onWakeDetected() {
-        if (!wakeEnabled) return
+    private fun onWakeDetected(fromShake: Boolean = false) {
+        if (!wakeEnabled && !(fromShake && prefs.getBoolean("shake_wake_enabled", false))) return
 
         // The detector released its mic and wake lock; retain CPU-awake state for the reply/listen cycle.
         WakeWordService.pause(this)
@@ -569,7 +586,9 @@ class MainActivity : Activity() {
         listenAfterSpeech = true
         awaitingCommand = true
         sttErrorStreak = 0
-        temporaryAvatar = null
+        // The bundled wake model recognizes only Nexula, so the idle wake
+        // always begins a Nexula session. Other personas require an in-session name call.
+        temporaryAvatar = ai.nexola.jarvis.Avatar.NEXULA
         val avatar = selectedAvatar()
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar, visualActive = false)
         homeView?.setAvatar(avatar)
@@ -580,6 +599,8 @@ class MainActivity : Activity() {
             ai.nexola.jarvis.LockScreenLauncher.launch(this)
         } else if (!activityResumed && orbOverlay.canShow()) {
             orbOverlay.showAmbient()
+        } else if (!keyguard.isKeyguardLocked && !orbOverlay.canShow() && overlayPromptDue()) {
+            showOverlayPermissionDialog()
         }
 
         val greeting = avatar.wakeLines.firstOrNull() ?: avatar.bootLine
@@ -595,6 +616,15 @@ class MainActivity : Activity() {
         val message = raw.trim()
 
         if (message.isEmpty() || isSending) return
+        if (ai.nexola.jarvis.OrbBehaviorPolicy.shouldInterrupt(ai.nexola.jarvis.OrbStateHolder.snap.state, true)) {
+            listenAfterSpeech = false
+            ttsSpeaking = false
+            pendingCloudFallbackText = null
+            pendingCloudFallbackAvatar = null
+            try { humanVoice?.stop() } catch (_: Exception) {}
+            OfflineAvatarSpeech.stop()
+            cancelCharacterExit()
+        }
         if (!voiceSession) awaitingCommand = false
         sttErrorStreak = 0
 
@@ -602,12 +632,12 @@ class MainActivity : Activity() {
         voiceView?.addTranscript("Sir", message, true)
 
         if (allowLocalCommands) {
-            when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message)) {
+            when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message, sessionActive = (voiceSession || wakeConversation || ai.nexola.jarvis.OrbStateHolder.snap.state != ai.nexola.jarvis.OrbState.IDLE))) {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
                     avatarResetTask?.let(speechHandler::removeCallbacks)
                     avatarResetTask = null
                     temporaryAvatar = intent.avatar
-                    ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar, visualActive = false)
+                    ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar, visualActive = false, explicitSwitch = true)
                     homeView?.setAvatar(intent.avatar)
                     voiceView?.setAvatar(intent.avatar)
                     ai.nexola.jarvis.OrbStateHolder.requestBoot()
@@ -620,22 +650,7 @@ class MainActivity : Activity() {
                     return
                 }
                 ai.nexola.jarvis.VoiceIntent.Silence -> {
-                    // Interrupt the current reply and continue listening for the next command.
-                    listenAfterSpeech = false
-                    ttsSpeaking = false
-                    try { humanVoice?.stop() } catch (_: Exception) {}
-                    if (speechRecognizerActive) {
-                        stopSpeechCapture()
-speechRecognizerActive = false
-                    }
-                    if (wakeConversation || voiceSession) {
-                        awaitingCommand = true
-                        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-                        voiceView?.setVoiceStatus("LISTENING - SPEECH MUTED")
-                        startSpeech()
-                    } else {
-                        showToast("बोलना रोक दिया।")
-                    }
+                    stopVoiceSession()
                     return
                 }
                 ai.nexola.jarvis.VoiceIntent.EndSession -> {
@@ -646,13 +661,8 @@ speechRecognizerActive = false
                     return
                 }
                 ai.nexola.jarvis.VoiceIntent.Dismiss -> {
-                    if (wakeConversation || voiceSession) {
-                        stopVoiceSession()
-                        val confirmation = "ठीक है। बातचीत समाप्त।"
-                        chatView?.addMessage(selectedAvatar().displayName, confirmation, false)
-                        voiceView?.addTranscript(selectedAvatar().displayName, confirmation, false)
-                        return
-                    }
+                    stopVoiceSession()
+                    return
                 }
                 else -> Unit
             }
@@ -749,11 +759,11 @@ speechRecognizerActive = false
             wakeConversation = false
             resumeWakeAfterSpeech = false
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-            orbOverlay.hide(2000)
+            orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
             WakeWordService.resume(this)
         } else if (endingWakeCycle) {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-            orbOverlay.hide(2000)
+            orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
         }
 
         if (voiceSession) {
@@ -906,6 +916,26 @@ speechRecognizerActive = false
 
     // VOICE
 
+    /** Mic-button barge-in: stop the current avatar immediately, then capture in LISTENING. */
+    private fun interruptSpeechAndListen() {
+        listenAfterSpeech = false
+        ttsSpeaking = false
+        pendingCloudFallbackText = null
+        pendingCloudFallbackAvatar = null
+        try { humanVoice?.stop() } catch (_: Exception) {}
+        OfflineAvatarSpeech.stop()
+        cancelCharacterExit()
+        if (speechRecognizerActive) stopSpeechCapture()
+        if (!voiceSession && !wakeConversation) {
+            startVoiceSession()
+            return
+        }
+        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+        voiceView?.setListening(true)
+        voiceView?.setVoiceStatus("LISTENING")
+        startSpeech()
+    }
+
     private fun startVoiceSession() {
         voiceSession = true
         wakeConversation = false
@@ -953,7 +983,10 @@ speechRecognizerActive = false
         resumeWakeAfterSpeech = false
         listenAfterSpeech = false
         ttsSpeaking = false
+        pendingCloudFallbackText = null
+        pendingCloudFallbackAvatar = null
         try { humanVoice?.stop() } catch (_: Exception) {}
+        OfflineAvatarSpeech.stop()
         if (speechRecognizerActive) {
             stopSpeechCapture()
 speechRecognizerActive = false
@@ -995,7 +1028,12 @@ speechRecognizerActive = false
             resumeWakeAfterSpeech = true; WakeWordService.pause(this)
             speechHandler.postDelayed({ startSpeech() }, 350L); return
         }
-        if (wakeConversation || voiceSession) ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+        if (wakeConversation || voiceSession) {
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+            val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+            if (keyguard.isKeyguardLocked) ai.nexola.jarvis.LockScreenLauncher.launch(this)
+            else if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
+        }
         val token = ++speechCaptureToken
         speechRecognizerActive = true
         voiceView?.setVoiceStatus("LISTENING")
@@ -1203,60 +1241,36 @@ speechRecognizerActive = false
                 ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
                 homeView?.setHudState(JarvisHUD.State.SPEAKING)
                 voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} SPEAKING")
-                if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
+                val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+                if (keyguard.isKeyguardLocked) ai.nexola.jarvis.LockScreenLauncher.launch(this@MainActivity)
+                else if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
             }
             onSpeakDone = {
-                ttsSpeaking = false
-                if (speechRecognizerActive) {
-                    stopSpeechCapture()
-speechRecognizerActive = false
-                }
-                homeView?.setHudState(JarvisHUD.State.IDLE)
-                scheduleCharacterExit()
-
-                if (listenAfterSpeech) {
-                    listenAfterSpeech = false
-                    if (wakeConversation || voiceSession) {
-                        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-                    }
-                    // The character leaves the background overlay after each reply.
-                    // It reappears on the next onSpeakStart event.
-                    orbOverlay.hide(1200)
-                    startSpeech()
-                } else {
-                    ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                    ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-                    orbOverlay.hide(1200)
-                    finishConversationCycle()
-                }
+                pendingCloudFallbackText = null
+                pendingCloudFallbackAvatar = null
+                onSpeechOutputComplete()
             }
             onSpeakError = { voiceAvatar, reason ->
-                ttsSpeaking = false
-                listenAfterSpeech = false
-                if (speechRecognizerActive) {
-                    stopSpeechCapture()
-speechRecognizerActive = false
+                val fallbackText = pendingCloudFallbackText
+                val fallbackAvatar = pendingCloudFallbackAvatar
+                pendingCloudFallbackText = null
+                pendingCloudFallbackAvatar = null
+                val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+                    !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+                if (fallbackText != null && fallbackAvatar == voiceAvatar && offlineSaved) {
+                    OfflineAvatarSpeech.speak(
+                        this@MainActivity, voiceAvatar, fallbackText,
+                        started = {
+                            ttsSpeaking = true
+                            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+                            homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                        },
+                        completed = { onSpeechOutputComplete() },
+                        failed = { offlineReason -> onSpeechOutputFailure(voiceAvatar, reason + "\nOffline voice: " + offlineReason) }
+                    )
+                } else {
+                    onSpeechOutputFailure(voiceAvatar, reason)
                 }
-                homeView?.setHudState(JarvisHUD.State.IDLE)
-                voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} VOICE LOCK ERROR")
-                scheduleCharacterExit()
-                ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-                orbOverlay.hide(1200)
-                val now = System.currentTimeMillis()
-                if (now - lastVoiceErrorDialogAt >= 60_000L) {
-                    lastVoiceErrorDialogAt = now
-                    if (!isFinishing && !isDestroyed) {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("${voiceAvatar.displayName} Voice Error")
-                            .setMessage("Strict Voice Lock audio generation/playback failed.\n\n$reason\n\nNo substitute voice was played.")
-                            .setPositiveButton("OK", null)
-                            .show()
-                    } else {
-                        showToast(reason.take(180))
-                    }
-                }
-                finishConversationCycle()
             }
         }
     }
@@ -1282,33 +1296,67 @@ speechRecognizerActive = false
         speechHandler.postDelayed(task, 1200)
     }
 
+    private fun onSpeechOutputComplete() {
+        ttsSpeaking = false
+        if (speechRecognizerActive) {
+            stopSpeechCapture()
+            speechRecognizerActive = false
+        }
+        homeView?.setHudState(JarvisHUD.State.IDLE)
+        scheduleCharacterExit()
+        if (listenAfterSpeech) {
+            listenAfterSpeech = false
+            if (wakeConversation || voiceSession) {
+                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+            }
+            orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+            startSpeech()
+        } else {
+            ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+            orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+            finishConversationCycle()
+        }
+    }
+
+    private fun onSpeechOutputFailure(voiceAvatar: Avatar, reason: String) {
+        ttsSpeaking = false
+        listenAfterSpeech = false
+        if (speechRecognizerActive) {
+            stopSpeechCapture()
+            speechRecognizerActive = false
+        }
+        homeView?.setHudState(JarvisHUD.State.IDLE)
+        voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} VOICE ERROR")
+        ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+        orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+        val now = System.currentTimeMillis()
+        if (now - lastVoiceErrorDialogAt >= 60_000L) {
+            lastVoiceErrorDialogAt = now
+            if (!isFinishing && !isDestroyed) {
+                AlertDialog.Builder(this)
+                    .setTitle("${voiceAvatar.displayName} Voice Error")
+                    .setMessage("इस character की saved cloud और offline आवाज़ उपलब्ध नहीं है।\n\n" + reason + "\n\nकिसी दूसरे character या phone-default voice का उपयोग नहीं किया गया।")
+                    .setPositiveButton("OK", null)
+                    .show()
+            } else {
+                showToast(reason.take(180))
+            }
+        }
+        finishConversationCycle()
+    }
+
     private fun speakText(text: String, voiceAvatarOverride: ai.nexola.jarvis.Avatar? = null, quick: Boolean = false) {
-        if (text.isBlank()) {
-            finishConversationCycle()
-            return
-        }
-
+        if (text.isBlank()) { finishConversationCycle(); return }
         val cleanText = smartCore.cleanForSpeech(text)
-        if (cleanText.isBlank()) {
-            finishConversationCycle()
-            return
-        }
+        if (cleanText.isBlank()) { finishConversationCycle(); return }
 
-        val languageMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
-        val language = when (languageMode) {
-            "HI" -> Locale("hi", "IN")
-            "EN" -> Locale.US
-            else -> localeForText(cleanText)
-        }
         cancelCharacterExit()
-        // The visible persona and its locked voice must always use the same avatar selection.
         val selected = voiceAvatarOverride ?: selectedAvatar()
         val voiceAvatar = voiceAvatarFor(selected)
-        // Speech is generated only by the locked Cloudflare/Gemini avatar profile.
-        // Never initialize or invoke the Android device-default TTS engine here.
         homeView?.setAvatar(selected)
         voiceView?.setAvatar(selected)
-        // Explicitly activate this exact persona portrait for the current utterance.
         ai.nexola.jarvis.OrbStateHolder.setAvatar(selected, visualActive = false)
 
         if (wakeEnabled &&
@@ -1326,66 +1374,42 @@ speechRecognizerActive = false
         ttsSpeaking = true
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("${selected.displayName.uppercase()} SPEAKING")
-        val offlineEnabled = prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)
-        if (offlineEnabled) {
-            val configured = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
-                !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
-            if (!configured) {
-                ttsSpeaking = false
-                listenAfterSpeech = false
-                showToast("Offline voice अभी सेट नहीं है। Voice Studio में पहले आवाज़ चुनें।")
-                voiceView?.setVoiceStatus("OFFLINE VOICE NOT SET")
-                finishConversationCycle()
-                return
-            }
-            OfflineAvatarSpeech.speak(
-                this, voiceAvatar, cleanText,
-                started = {
-                    ttsSpeaking = true
-                    ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
-                },
-                completed = {
-                    ttsSpeaking = false
-                    homeView?.setHudState(JarvisHUD.State.IDLE)
-                    scheduleCharacterExit()
-                    if (listenAfterSpeech) {
-                        listenAfterSpeech = false
-                        orbOverlay.hide(1200)
-                        startSpeech()
-                    } else {
-                        ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-                        orbOverlay.hide(1200)
-                        finishConversationCycle()
-                    }
-                },
-                failed = { reason ->
-                    ttsSpeaking = false
-                    listenAfterSpeech = false
-                    voiceView?.setVoiceStatus("OFFLINE VOICE ERROR")
-                    if (!reason.startsWith("Offline voice is not configured")) showToast(reason)
-                    finishConversationCycle()
-                }
-            )
-            return
-        }
+
+        // Cloud Voice Studio for this exact avatar is always attempted first.
+        pendingCloudFallbackText = cleanText
+        pendingCloudFallbackAvatar = voiceAvatar
         val voice = humanVoice
         if (voice != null) {
             if (quick) voice.speakQuick(cleanText, voiceAvatar) else voice.speak(cleanText, voiceAvatar)
-        } else {
-            ttsSpeaking = false
-            listenAfterSpeech = false
-            voiceView?.setVoiceStatus("VOICE OUTPUT UNAVAILABLE")
-            finishConversationCycle()
+            return
         }
+
+        pendingCloudFallbackText = null
+        pendingCloudFallbackAvatar = null
+        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+        if (!offlineSaved) {
+            onSpeechOutputFailure(voiceAvatar, "Cloud voice client unavailable and no saved offline voice exists.")
+            return
+        }
+        OfflineAvatarSpeech.speak(
+            this, voiceAvatar, cleanText,
+            started = {
+                ttsSpeaking = true
+                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+                homeView?.setHudState(JarvisHUD.State.SPEAKING)
+            },
+            completed = { onSpeechOutputComplete() },
+            failed = { reason -> onSpeechOutputFailure(voiceAvatar, reason) }
+        )
     }
 
     // PHONE AND APP CONTROL
 
-    private fun performPhoneAction(command: String): String? {
+    private fun performPhoneAction(command: String, confirmed: Boolean = false): String? {
         val cmd = command.lowercase(Locale.ROOT).trim()
-
-        deviceActions.handle(command)?.let { return it }
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (keyguard.isKeyguardLocked) return "Sir, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
 
         val openWords = listOf(
             "open", "kholo", "khol", "kholna", "khol do",
@@ -1393,6 +1417,20 @@ speechRecognizerActive = false
             "dikhao", "खोलो", "खोल", "खोल दो", "खोलना",
             "चालू करो", "चलाओ", "दिखाओ"
         )
+        if (!confirmed && openWords.any { cmd.contains(it) }) {
+            AlertDialog.Builder(this)
+                .setTitle("Confirm app action")
+                .setMessage("Sir, क्या मैं यह app खोलूँ?\n\n" + command)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Confirm") { _, _ ->
+                    val result = performPhoneAction(command, confirmed = true)
+                    if (result != null) finishLocalReply(command, result)
+                }
+                .show()
+            return "Sir, app खोलने से पहले आपकी पुष्टि माँगी है।"
+        }
+
+        deviceActions.handle(command, confirmed)?.let { return it }
 
         if (openWords.none { cmd.contains(it) }) return null
 
@@ -1558,6 +1596,7 @@ speechRecognizerActive = false
     private fun handleMoreOption(option: String) {
         when (option) {
             "WAKE_WORD" -> showScreen("HOME")
+            "WAKE_WORD_SETTINGS" -> startActivity(Intent(this, WakeWordSettingsActivity::class.java))
             "HOME_ARC" -> {
                 if (orbOverlay.canShow()) showToast("Home-screen Arc चालू है। Nexula बोलते ही आर्क आएगा।")
                 else showOverlayPermissionDialog()
@@ -2014,6 +2053,7 @@ speechRecognizerActive = false
     }
 
     override fun onDestroy() {
+        shakeDetector.stop()
         WakeWordService.uiAttached = false
         voiceSession = false
         listenAfterSpeech = false

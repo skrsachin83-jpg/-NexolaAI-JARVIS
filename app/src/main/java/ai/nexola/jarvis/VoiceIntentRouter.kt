@@ -18,14 +18,11 @@ sealed class VoiceIntent {
 object VoiceIntentRouter {
     private val ci = RegexOption.IGNORE_CASE
 
-    private val activationWords = Regex(
-        "(mode|मोड|बनो|बात|baat|आओ|aao|बुलाओ|bulao|switch|चालू|बन जाओ|आ जाओ|चाहिए|चेंज|talk|activate|select|change to|switch to|come here|मेरे साथ|बात करना|बात करो|बात करनी है|बात करना है|बुला दो|लाओ|बोल|बोलो|बोल रहा|बोल रही|मैं हूँ|मैं हूं|i am|this is|करनी है|करना है)", ci
-    )
     private val silenceWords = Regex(
-        "(चुप हो जाओ|चुप हो जाए|चुप रहो|चुप|खामोश|शांत हो जाओ|बोलना बंद करो|बोलना बंद|बोलना रोक दो|stop talking|be quiet|mute|quiet)", ci
+        "(चुप हो जाओ|चुप हो जाए|चुप रहो|चुप|खामोश|शांत हो जाओ|बोलना बंद करो|बोलना बंद|बोलना रोक दो|stop|cancel|बंद|be quiet|mute|quiet)", ci
     )
     private val endSessionWords = Regex(
-        "(बातचीत बंद करो|बातचीत बंद|बात बंद करो|लाइव वॉइस बंद करो|लाइव वॉइस बंद|live voice बंद|voice बंद करो|बंद हो जाओ|बंद हो जाए|बंद कर दो|बंद करो|रुक जाओ|रुको|stop listening|stop voice|end session|end conversation|turn off live voice)", ci
+        "(बातचीत बंद करो|बातचीत बंद|बात बंद करो|लाइव वॉइस बंद करो|लाइव वॉइस बंद|live voice बंद|voice बंद करो|बंद हो जाओ|बंद हो जाए|रुक जाओ|रुको|stop listening|stop voice|end session|end conversation|turn off live voice)", ci
     )
     private val dismissWords = Regex(
         "^(बस|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|thats all|nothing|कुछ नहीं)$", ci
@@ -50,7 +47,7 @@ object VoiceIntentRouter {
         return Regex("(^|\\s)" + Regex.escape(key) + "($|\\s)", ci).containsMatchIn(text)
     }
 
-    fun route(raw: String): VoiceIntent {
+    fun route(raw: String, sessionActive: Boolean = false): VoiceIntent {
         val t = normalize(raw)
         if (t.isEmpty()) return VoiceIntent.Chat(raw.trim())
 
@@ -63,12 +60,12 @@ object VoiceIntentRouter {
         }.sortedByDescending { normalize(it.second).length }
 
         val avatarMatch = matches.firstOrNull()
-        if (avatarMatch != null && (words <= 4 || activationWords.containsMatchIn(t))) {
+        if (avatarMatch != null && sessionActive && OrbBehaviorPolicy.canSwitchCharacter(true, explicitlyNamed = true, requested = avatarMatch.first)) {
             return VoiceIntent.SwitchAvatar(avatarMatch.first)
         }
 
-        if (silenceWords.containsMatchIn(t)) return VoiceIntent.Silence
         if (endSessionWords.containsMatchIn(t)) return VoiceIntent.EndSession
+        if (silenceWords.containsMatchIn(t)) return VoiceIntent.Silence
         if (words <= 4 && dismissWords.containsMatchIn(t)) return VoiceIntent.Dismiss
         if (system.containsMatchIn(t)) return VoiceIntent.SystemCheck
         if (weather.containsMatchIn(t)) return VoiceIntent.Weather

@@ -25,6 +25,7 @@ class HumanVoice(
     private val io = Executors.newSingleThreadExecutor()
     private val warmIo = Executors.newSingleThreadExecutor()
     private var player: MediaPlayer? = null
+    @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var requestId = 0
     @Volatile private var lastFailure = "TTS request failed without a provider response."
     @Volatile private var quotaBlockedUntil = 0L
@@ -54,7 +55,7 @@ class HumanVoice(
         stop()
         val id = ++requestId
         io.execute {
-            val file = fetchWav(text, avatar)
+            val file = fetchWav(text, avatar, requestToken = id)
             main.post {
                 if (id != requestId) {
                     file?.delete()
@@ -109,6 +110,9 @@ class HumanVoice(
             try { it.release() } catch (_: Exception) {}
         }
         player = null
+        val connection = activeConnection
+        activeConnection = null
+        try { connection?.disconnect() } catch (_: Exception) {}
     }
 
     fun shutdown() {
@@ -117,7 +121,7 @@ class HumanVoice(
         warmIo.shutdown()
     }
 
-    private fun fetchWav(text: String, avatar: Avatar, dest: File? = null, quickCache: Boolean = false): File? {
+    private fun fetchWav(text: String, avatar: Avatar, dest: File? = null, quickCache: Boolean = false, requestToken: Int? = null): File? {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(workerUrl.trimEnd('/') + "/tts-human/" + avatar.name.lowercase()).openConnection() as HttpURLConnection).apply {
@@ -126,6 +130,12 @@ class HumanVoice(
                 readTimeout = 65000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
+            }
+            activeConnection = connection
+            if (requestToken != null && requestToken != requestId) {
+                connection.disconnect()
+                if (activeConnection === connection) activeConnection = null
+                return null
             }
             val payload = JSONObject()
                 .put("text", text.take(600))
@@ -187,6 +197,7 @@ class HumanVoice(
             lastFailure = ("TTS network/read error: " + (e.message ?: e.javaClass.simpleName)).take(360)
             null
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection?.disconnect()
         }
     }

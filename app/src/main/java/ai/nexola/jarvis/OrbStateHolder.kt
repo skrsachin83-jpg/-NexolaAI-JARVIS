@@ -9,7 +9,6 @@ data class OrbSnapshot(
     val mood: OrbMood = OrbMood.CALM,
     val avatar: Avatar = Avatar.JARVIS,
     val avatarVisualActive: Boolean = false,
-    val homeAmbient: Boolean = false,
     val level: Float = 0f,
     val bootNonce: Int = 0,
     val idleSince: Long = System.currentTimeMillis()
@@ -29,9 +28,8 @@ data class HoloData(
  */
 object OrbStateHolder {
 
-    interface HoloListener {
-        fun onHolo(h: HoloData)
-    }
+    interface HoloListener { fun onHolo(h: HoloData) }
+    interface StateListener { fun onOrbStateChanged(state: OrbState) }
 
     @Volatile
     var snap: OrbSnapshot = OrbSnapshot()
@@ -39,27 +37,29 @@ object OrbStateHolder {
 
     private val main = Handler(Looper.getMainLooper())
     private val holoListeners = CopyOnWriteArrayList<HoloListener>()
+    private val stateListeners = CopyOnWriteArrayList<StateListener>()
 
     @Synchronized
     private fun edit(f: (OrbSnapshot) -> OrbSnapshot) {
         snap = f(snap)
     }
 
-    fun setState(s: OrbState) = edit {
-        it.copy(
-            state = s,
-            idleSince = if (s == OrbState.IDLE && it.state != OrbState.IDLE) System.currentTimeMillis() else it.idleSince
-        )
+    fun setState(s: OrbState) {
+        val changed = synchronized(this) {
+            if (snap.state == s) false else {
+                edit { it.copy(state = s, idleSince = if (s == OrbState.IDLE) System.currentTimeMillis() else it.idleSince) }
+                true
+            }
+        }
+        if (changed) main.post { stateListeners.forEach { it.onOrbStateChanged(s) } }
     }
 
     fun setMood(m: OrbMood) = edit { it.copy(mood = m) }
 
-    /** Keep a large, low-intensity reactor rotating behind the Home interface while idle. */
-    fun setHomeAmbient(enabled: Boolean) = edit { it.copy(homeAmbient = enabled) }
-
     /** Preserve selected persona state without rendering character faces in the reactor. */
-    fun setAvatar(a: Avatar, visualActive: Boolean = false) = edit {
-        it.copy(avatar = a, avatarVisualActive = visualActive)
+    fun setAvatar(a: Avatar, visualActive: Boolean = false, explicitSwitch: Boolean = false) {
+        if (snap.state != OrbState.IDLE && !explicitSwitch && snap.avatar != a) return
+        edit { it.copy(avatar = a, avatarVisualActive = visualActive) }
     }
 
     fun setLevel(l: Float) = edit { it.copy(level = l.coerceIn(0f, 1f)) }
@@ -69,6 +69,9 @@ object OrbStateHolder {
     fun postHolo(h: HoloData) {
         main.post { holoListeners.forEach { it.onHolo(h) } }
     }
+
+    fun addStateListener(l: StateListener) { if (!stateListeners.contains(l)) stateListeners.add(l) }
+    fun removeStateListener(l: StateListener) { stateListeners.remove(l) }
 
     fun addHoloListener(l: HoloListener) {
         if (!holoListeners.contains(l)) holoListeners.add(l)
