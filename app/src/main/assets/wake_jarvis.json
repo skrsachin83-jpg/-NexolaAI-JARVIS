@@ -1,0 +1,22 @@
+{
+  "phrase": "Jarvis",
+  "threshold": 0.85,
+  "sample_rate": 16000,
+  "audio_window_samples": 16000,
+  "n_mels": 40,
+  "n_fft": 512,
+  "hop_length": 160,
+  "win_length": 400,
+  "window_frames": 100,
+  "model_size": "personal-tiny-cnn",
+  "trigger": {
+    "consecutive_frames": 2,
+    "refractory_seconds": 0.7
+  },
+  "energy_gate": {
+    "rms_threshold_dbfs": -55,
+    "voice_band_min_fraction": 0.15
+  },
+  "training_report": "training_report.json",
+  "status": "configuration template only; install a validated wake_jarvis.onnx or wake_jarvis.int8.onnx before this name is armed"
+}
