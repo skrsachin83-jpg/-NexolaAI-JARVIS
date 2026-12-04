@@ -92,7 +92,7 @@ class WakeTestActivity : Activity() {
         }
 
         val title = text(22f, "#14243A", true)
-        title.text = "Nexula Wake Word - Test"
+        title.text = "Multi-Name Wake Word - Test"
         root.addView(title)
 
         statusView = text(20f, "#14243A", true)
@@ -139,7 +139,7 @@ class WakeTestActivity : Activity() {
         ).apply { topMargin = dp(8) })
 
         val probLabel = text(14f, "#5B6676", false)
-        probLabel.text = "Live wake probability (should jump high when you say Nexula)"
+        probLabel.text = "Live wake probability (shared model window)"
         root.addView(probLabel)
 
         probBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
