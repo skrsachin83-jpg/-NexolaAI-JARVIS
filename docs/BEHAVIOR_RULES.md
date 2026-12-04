@@ -107,3 +107,29 @@ Physical Samsung A71 validation: not performed by CI; complete this checklist on
 - [ ] Repeat local replies while each avatar is active and confirm the same character's reply text and saved voice are used.
 
 Meeting Notes remains an optional follow-up and is not enabled or recording in this change set. No audio recording behavior is added by these commands.
+
+
+## N. Optional Meeting Notes mode
+31. Meeting Notes is OFF by default. It starts only after an explicit tap through Tools → Meeting Notes → Start a new recording → participant notice confirmation. It never starts from boot, wake-word detection, or app launch.
+32. Before each recording session, tell the user to inform all participants and obtain any required consent. Do not start recording if the user cancels or denies microphone/notification permission.
+33. While active, run a microphone foreground service and show a persistent notification with a Stop action. Stop immediately on user request; finish transcription of already captured chunks, then summarize.
+34. Capture in short in-memory WAV chunks and send each chunk to the existing /stt route. Do not save raw audio files. Do not record when Meeting Notes mode is inactive.
+35. Send the transcript to the existing Worker /chat endpoint with explicit instructions to return SUMMARY, DECISIONS and ACTION ITEMS. Save only the resulting summary locally on this device; each saved summary has its own Delete action.
+36. Do not join or control Google Meet, Zoom or Teams. Do not add automatic recording, call recording, or background capture outside the explicit Meeting Notes session.
+
+## O. Samsung Galaxy A71 manual acceptance checklist — Meeting Notes
+- [ ] Fresh install / first launch: verify Meeting Notes is idle and microphone is not opened by the feature.
+- [ ] Tools → Meeting Notes → Start: verify participant notice appears before Android microphone permission.
+- [ ] Cancel the notice: verify no recording notification appears and no audio is captured.
+- [ ] Accept notice and permissions: verify persistent "Nexula Meeting Notes" recording notification with Stop action appears.
+- [ ] Record a short test meeting after informing participants; tap Stop from notification and verify final chunk is transcribed through /stt.
+- [ ] Verify the Worker summary contains SUMMARY, DECISIONS and ACTION ITEMS sections.
+- [ ] Open Tools → Meeting Notes → View saved summaries; verify summary remains after app restart.
+- [ ] Delete one saved summary and verify only that summary is removed.
+- [ ] While recording, force-close the Activity (not the service) and verify the foreground notification remains with Stop action.
+- [ ] Stop recording and verify the previously enabled wake-word service resumes only if it was enabled before Meeting Notes.
+- [ ] Confirm no raw audio file is written to shared storage or app files and no recording occurs after Stop.
+- [ ] Verify no Meet/Zoom/Teams joining or integration occurs.
+
+## P. Groq routing test coverage limitation
+The current Android branch and the existing Cloudflare Worker have no Groq provider route, Groq client, or Groq key configuration. The existing Worker routes are Claude, OpenAI, Gemini and Cloudflare AI. A meaningful missing-key / timeout / HTTP 429 Groq fallback test cannot be added without introducing a new Groq integration and changing Worker configuration/secrets. Do not add a disconnected fake policy test or silently introduce a new provider as part of this Android-only change.
