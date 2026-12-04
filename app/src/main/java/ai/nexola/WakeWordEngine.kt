@@ -278,11 +278,13 @@ class MultiWakeWordDetector(
     private val lastModelTrigger = DoubleArray(models.size) { Double.NEGATIVE_INFINITY }
     private var lastGlobalTrigger = Double.NEGATIVE_INFINITY
 
-    fun reset() {
+    fun reset(preserveRefractory: Boolean = false) {
         pre.reset()
         above.fill(0)
-        lastModelTrigger.fill(Double.NEGATIVE_INFINITY)
-        lastGlobalTrigger = Double.NEGATIVE_INFINITY
+        if (!preserveRefractory) {
+            lastModelTrigger.fill(Double.NEGATIVE_INFINITY)
+            lastGlobalTrigger = Double.NEGATIVE_INFINITY
+        }
     }
 
     fun armedNames(): List<String> = models.map { it.first.id }
