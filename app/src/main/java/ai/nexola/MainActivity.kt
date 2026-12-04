@@ -669,6 +669,22 @@ class MainActivity : Activity() {
                     showToast("${intent.avatar.displayName} Avatar सक्रिय है।")
                     return
                 }
+                is ai.nexola.jarvis.VoiceIntent.YouTubeSearch -> {
+                    val opened = phoneControl.openYouTubeSearch(intent.query)
+                    val reply = if (opened) {
+                        "${selectedAvatar().address}, YouTube पर ${intent.query} के search results खोल दिए हैं।"
+                    } else {
+                        "${selectedAvatar().address}, YouTube search अभी नहीं खुल पाया।"
+                    }
+                    finishLocalReply(message, reply)
+                    return
+                }
+                is ai.nexola.jarvis.VoiceIntent.CalendarRead -> {
+                    smartLifeTools.readCalendar(intent.range, selectedAvatar().address) { reply ->
+                        finishLocalReply(message, reply)
+                    }
+                    return
+                }
                 ai.nexola.jarvis.VoiceIntent.Silence -> {
                     stopVoiceSession()
                     return
@@ -690,7 +706,8 @@ class MainActivity : Activity() {
                 finishLocalReply(message, reply)
             }) return
 
-            val memoryReply = smartCore.captureMemoryCommand(message)
+            val memoryReply = smartCore.forgetMemoryCommand(message)
+                ?: smartCore.captureMemoryCommand(message)
                 ?: smartCore.answerMemoryQuestion(message)
             if (memoryReply != null) {
                 finishLocalReply(message, memoryReply)
