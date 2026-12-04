@@ -72,18 +72,13 @@ class PhoneControl(private val context: Context) {
 
     /** Opens the official YouTube app's search results; browser search is the only fallback. */
     fun openYouTubeSearch(query: String): Boolean {
-        val clean = query.trim()
-        if (clean.isBlank()) return false
+        val target = YouTubeSearchIntentBuilder.build(query) ?: return false
         val appIntent = Intent(Intent.ACTION_SEARCH).apply {
-            setPackage("com.google.android.youtube")
-            putExtra("query", clean)
+            setPackage(target.packageName)
+            putExtra("query", target.query)
         }
         if (launchIntent(appIntent)) return true
-        val fallback = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(clean))
-        )
-        return launchIntent(fallback)
+        return launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse(target.fallbackUrl)))
     }
 
     /**
