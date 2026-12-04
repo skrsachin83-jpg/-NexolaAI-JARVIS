@@ -30,6 +30,6 @@ object CallFallbackNotifier {
     .setCategory(Notification.CATEGORY_CALL).setAutoCancel(true).setFullScreenIntent(lock,true)
     .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(ctx,android.R.drawable.ic_btn_speak_now),"Call character",picker).build()).build()
    nm.notify(7712,n)
-  }catch(e:Exception){record(ctx,"Call fallback notification failed: "+e.javaClass.simpleName)}
+  }catch(e:Exception){CallDebugLog.record(ctx,"Call fallback notification failed: "+e.javaClass.simpleName)}
  }
 }
