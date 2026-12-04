@@ -61,11 +61,6 @@ object VoiceIntentRouter {
             if (alias == null) null else avatar to alias
         }.sortedByDescending { normalize(it.second).length }
 
-        val avatarMatch = matches.firstOrNull()
-        if (avatarMatch != null && sessionActive && OrbBehaviorPolicy.canSwitchCharacter(true, explicitlyNamed = true, requested = avatarMatch.first)) {
-            return VoiceIntent.SwitchAvatar(avatarMatch.first)
-        }
-
         val youtubeQuery = Regex(
             """(?:youtube(?:\s+pe)?|यूट्यूब(?:\s+पर)?)\s+(.+?)\s+(?:chalao|चलाओ|search(?:\s+karo)?|खोजो|dikhao|दिखाओ|play|चलाना)""",
             ci
@@ -82,6 +77,11 @@ object VoiceIntentRouter {
         }
         if (Regex("(आज|aaj|today).*(schedule|meeting|मीटिंग|बैठक|कार्यक्रम)|(?:schedule|meeting|मीटिंग|बैठक).*(आज|aaj|today)", ci).containsMatchIn(t)) {
             return VoiceIntent.CalendarRead(CalendarReadRange.TODAY)
+        }
+
+        val avatarMatch = matches.firstOrNull()
+        if (avatarMatch != null && sessionActive && OrbBehaviorPolicy.canSwitchCharacter(true, explicitlyNamed = true, requested = avatarMatch.first)) {
+            return VoiceIntent.SwitchAvatar(avatarMatch.first)
         }
 
         if (endSessionWords.containsMatchIn(t)) return VoiceIntent.EndSession
