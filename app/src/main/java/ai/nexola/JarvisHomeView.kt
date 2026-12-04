@@ -254,9 +254,10 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
 
     fun setAvatar(avatar: ai.nexola.jarvis.Avatar) {
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+        val lockedAvatar = ai.nexola.jarvis.OrbStateHolder.snap.avatar
         if (::avatarLabel.isInitialized) {
-            avatarLabel.text = avatar.displayName.uppercase() + " CORE"
-            avatarLabel.setTextColor(avatar.baseColor)
+            avatarLabel.text = lockedAvatar.displayName.uppercase() + " CORE"
+            avatarLabel.setTextColor(lockedAvatar.baseColor)
         }
     }
 
