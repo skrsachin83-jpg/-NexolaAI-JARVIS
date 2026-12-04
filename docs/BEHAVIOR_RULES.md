@@ -44,3 +44,19 @@ Scope: Android app only. These rules do not authorize changes to Cloudflare Work
 - The Android app may send post-wake user audio for transcription only after the local wake detector has triggered.
 - A locked-screen phone action is rejected before any device API is invoked; unlocked actions must present a confirmation UI.
 - No changes to Worker routes, credentials, cloud Voice Studio rows, or bindings are part of this contract.
+
+## I. Samsung Galaxy A71 manual acceptance checklist
+- [ ] Enable Wake Word and confirm the persistent microphone notification remains visible.
+- [ ] Confirm the armed-name list matches installed model/config pairs; remove one optional ONNX file and verify that only that name becomes unarmed without crashing the service.
+- [ ] For each armed name (Nexula, Jarvis, Ultron, Friday, Riya), call it from IDLE with screen ON, screen OFF, keyguard locked, and app swiped away from recents.
+- [ ] Verify exactly the called avatar appears, with its own label, orb appearance, personality and saved voice; no second character may appear.
+- [ ] Verify the called character gives one short acknowledgement, returns to IDLE, and its overlay is detached after 2500 ms.
+- [ ] Verify a new call during the 2500 ms hide window cancels the old removal and displays only the newly called character.
+- [ ] Read 20 ordinary sentences containing “Friday”, “Jarvis”, weekday names and similar-sounding words. Count and record every false trigger from the local trigger log.
+- [ ] Change each per-name sensitivity independently and verify the other names' thresholds remain unchanged.
+- [ ] Verify local trigger entries contain only name, probability and timestamp; no audio recording is created by Wake Test.
+- [ ] Verify the detector keeps listening after the app is swiped away while Wake Word remains ON; repeat with the phone locked and screen off.
+- [ ] Run the dataset export and Colab pipeline; do not install any model unless precision, recall, false-triggers/hour and tensor shape [1,40,101] validation all pass.
+- [ ] Confirm no audio is sent off-device before local wake detection.
+
+Device validation status: not performed as part of repository CI. Record actual A71 results before release.
