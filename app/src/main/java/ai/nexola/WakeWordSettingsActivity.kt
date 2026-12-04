@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
+import android.widget.Switch
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -34,6 +35,13 @@ class WakeWordSettingsActivity : Activity() {
             text = if (enabled) "Wake Word is ON" else "Wake Word is OFF"
             textSize = 18f
             setPadding(0, 0, 0, 12)
+        })
+        root.addView(Switch(this).apply {
+            text = "Startup greeting"
+            isChecked = prefs.getBoolean("startup_greeting_enabled", false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("startup_greeting_enabled", checked).apply()
+            }
         })
         root.addView(TextView(this).apply {
             text = "Wake Word microphone service starts only after you enable it from the Home screen. It is OFF by default and is not auto-started at boot."
