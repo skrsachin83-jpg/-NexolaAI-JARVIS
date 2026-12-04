@@ -261,7 +261,6 @@ data class WakeModelConfig(
     val refractorySeconds: Double = 0.7
 )
 
-data class WakeModelOutput(val id: String, val probability: Float, val margin: Float)
 data class WakeCallCandidate(val id: String, val probability: Float, val margin: Float)
 
 /**
@@ -298,12 +297,7 @@ class MultiWakeWordDetector(
         pre.ingest(chunk, len)
         val fb = pre.filteredBuffer
         var sumSq = 0.0
-        var peak = 0.0
-        for (v in fb) {
-            val a = kotlin.math.abs(v.toDouble())
-            if (a > peak) peak = a
-            sumSq += v.toDouble() * v.toDouble()
-        }
+        for (v in fb) sumSq += v.toDouble() * v.toDouble()
         val rms = sqrt(sumSq / fb.size)
         val rmsDbfs = if (rms < 1e-9) Double.NEGATIVE_INFINITY else 20.0 * log10(rms)
         var pass = rmsDbfs >= rmsThresholdDbfs
