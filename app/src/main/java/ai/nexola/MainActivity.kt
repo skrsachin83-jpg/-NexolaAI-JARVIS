@@ -617,7 +617,7 @@ class MainActivity : Activity() {
                     avatarResetTask?.let(speechHandler::removeCallbacks)
                     avatarResetTask = null
                     temporaryAvatar = intent.avatar
-                    ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar, visualActive = false)
+                    ai.nexola.jarvis.OrbStateHolder.setAvatar(intent.avatar, visualActive = false, explicitSwitch = true)
                     homeView?.setAvatar(intent.avatar)
                     voiceView?.setAvatar(intent.avatar)
                     ai.nexola.jarvis.OrbStateHolder.requestBoot()
