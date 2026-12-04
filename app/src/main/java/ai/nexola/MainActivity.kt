@@ -581,6 +581,8 @@ class MainActivity : Activity() {
             ai.nexola.jarvis.LockScreenLauncher.launch(this)
         } else if (!activityResumed && orbOverlay.canShow()) {
             orbOverlay.showAmbient()
+        } else if (!keyguard.isKeyguardLocked && !orbOverlay.canShow() && overlayPromptDue()) {
+            showOverlayPermissionDialog()
         }
 
         val greeting = avatar.wakeLines.firstOrNull() ?: avatar.bootLine
