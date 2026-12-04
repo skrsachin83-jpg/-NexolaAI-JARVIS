@@ -77,7 +77,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         }
         set(v) {
             prefs.edit().putString("avatar", v.name).apply()
-            OrbStateHolder.setAvatar(v)
+            OrbStateHolder.setAvatar(v, explicitSwitch = true)
         }
 
     // ---------- lifecycle ----------
