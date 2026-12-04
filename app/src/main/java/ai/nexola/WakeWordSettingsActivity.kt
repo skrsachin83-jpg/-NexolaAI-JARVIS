@@ -68,6 +68,10 @@ class WakeWordSettingsActivity : Activity() {
             }
         })
         root.addView(Button(this).apply {
+            text = "Call Readiness — check all requirements"
+            setOnClickListener { startActivity(Intent(this@WakeWordSettingsActivity, CallReadinessActivity::class.java)) }
+        })
+        root.addView(Button(this).apply {
             text = "Back to Wake Word control"
             setOnClickListener { finish() }
         })
