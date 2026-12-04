@@ -2,6 +2,7 @@ package ai.nexola
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
@@ -11,6 +12,11 @@ import android.os.Looper
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
+import android.content.ContentUris
+import java.util.Calendar
+import ai.nexola.jarvis.CalendarAnswerFormatter
+import ai.nexola.jarvis.CalendarEvent
+import ai.nexola.jarvis.CalendarReadRange
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -20,10 +26,24 @@ import kotlin.concurrent.thread
 
 /** Permission-light weather, calendar and driving-navigation bridge. */
 class NexulaSmartLifeTools(private val activity: Activity) {
-    companion object { private const val REQUEST_LOCATION = 706 }
+    companion object { private const val REQUEST_LOCATION = 706; private const val REQUEST_CALENDAR = 707 }
     private var pendingLocationReply: ((String) -> Unit)? = null
+    private var pendingCalendarReply: ((String) -> Unit)? = null
+    private var pendingCalendarRange: CalendarReadRange? = null
 
     fun onPermissionResult(requestCode: Int, grantResults: IntArray): Boolean {
+        if (requestCode == REQUEST_CALENDAR) {
+            val callback = pendingCalendarReply ?: return true
+            val range = pendingCalendarRange ?: CalendarReadRange.TODAY
+            pendingCalendarReply = null
+            pendingCalendarRange = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                readCalendarEvents(range, "Sir", callback)
+            } else {
+                callback("Sir, Calendar permission नहीं मिली। आपकी meetings नहीं पढ़ी गईं। Android Settings में Nexula के लिए Calendar अनुमति दे सकते हैं।")
+            }
+            return true
+        }
         if (requestCode != REQUEST_LOCATION) return false
         val callback = pendingLocationReply ?: return true
         pendingLocationReply = null
@@ -84,6 +104,85 @@ class NexulaSmartLifeTools(private val activity: Activity) {
         } catch (_: Exception) { null }
         return "आपकी वर्तमान लोकेशन" + (if (!place.isNullOrBlank()) " $place" else "") +
             " है। Latitude: %.5f, Longitude: %.5f".format(Locale.ROOT, location.latitude, location.longitude)
+    }
+
+    /** Read events only from the on-device CalendarContract provider. No OAuth or writes. */
+    fun readCalendar(range: CalendarReadRange, address: String, reply: (String) -> Unit) {
+        if (activity.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
+            readCalendarEvents(range, address, reply)
+            return
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Calendar access")
+            .setMessage("Nexula को आपके फोन के Calendar में आज, कल या अगला event पढ़ने के लिए केवल READ access चाहिए। कोई event बनाया, बदला या हटाया नहीं जाएगा और Google sign-in की जरूरत नहीं है।")
+            .setNegativeButton("अभी नहीं") { _, _ ->
+                reply("$address, Calendar permission नहीं दी गई, इसलिए मैं आपका schedule नहीं पढ़ सकती।")
+            }
+            .setPositiveButton("अनुमति दें") { _, _ ->
+                pendingCalendarReply = reply
+                pendingCalendarRange = range
+                activity.requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQUEST_CALENDAR)
+            }
+            .show()
+    }
+
+    private fun readCalendarEvents(range: CalendarReadRange, address: String, reply: (String) -> Unit) {
+        thread {
+            val answer = try {
+                val start = Calendar.getInstance()
+                when (range) {
+                    CalendarReadRange.TODAY -> Unit
+                    CalendarReadRange.TOMORROW -> start.add(Calendar.DAY_OF_YEAR, 1)
+                    CalendarReadRange.NEXT_EVENT -> Unit
+                }
+                if (range != CalendarReadRange.NEXT_EVENT) {
+                    start.set(Calendar.HOUR_OF_DAY, 0)
+                    start.set(Calendar.MINUTE, 0)
+                    start.set(Calendar.SECOND, 0)
+                    start.set(Calendar.MILLISECOND, 0)
+                }
+                val begin = start.timeInMillis
+                val end = Calendar.getInstance().apply {
+                    timeInMillis = begin
+                    if (range == CalendarReadRange.NEXT_EVENT) add(Calendar.DAY_OF_YEAR, 90)
+                    else add(Calendar.DAY_OF_YEAR, 1)
+                }.timeInMillis
+                val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+                    .appendPath(begin.toString()).appendPath(end.toString()).build()
+                val projection = arrayOf(
+                    CalendarContract.Instances.TITLE,
+                    CalendarContract.Instances.BEGIN,
+                    CalendarContract.Instances.END,
+                    CalendarContract.Instances.EVENT_LOCATION,
+                    CalendarContract.Instances.ALL_DAY
+                )
+                val events = mutableListOf<CalendarEvent>()
+                activity.contentResolver.query(uri, projection, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { cursor ->
+                    val titleIndex = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
+                    val beginIndex = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
+                    val endIndex = cursor.getColumnIndex(CalendarContract.Instances.END)
+                    val locationIndex = cursor.getColumnIndex(CalendarContract.Instances.EVENT_LOCATION)
+                    val allDayIndex = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY)
+                    while (cursor.moveToNext() && events.size < 30) {
+                        val eventStart = cursor.getLong(beginIndex)
+                        if (range == CalendarReadRange.NEXT_EVENT && eventStart < System.currentTimeMillis()) continue
+                        events += CalendarEvent(
+                            title = if (titleIndex >= 0) cursor.getString(titleIndex).orEmpty() else "",
+                            beginMillis = eventStart,
+                            endMillis = if (endIndex >= 0) cursor.getLong(endIndex) else eventStart,
+                            location = if (locationIndex >= 0) cursor.getString(locationIndex) else null,
+                            allDay = allDayIndex >= 0 && cursor.getInt(allDayIndex) == 1
+                        )
+                    }
+                }
+                CalendarAnswerFormatter.format(range, events, address)
+            } catch (error: SecurityException) {
+                "$address, Calendar access उपलब्ध नहीं है। कृपया permission दोबारा जाँचें।"
+            } catch (error: Exception) {
+                "$address, Calendar पढ़ते समय समस्या आई: ${error.message ?: "unknown error"}"
+            }
+            activity.runOnUiThread { reply(answer) }
+        }
     }
 
     fun handle(command: String, reply: (String) -> Unit): Boolean {
