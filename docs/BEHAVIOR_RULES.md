@@ -60,3 +60,29 @@ Scope: Android app only. These rules do not authorize changes to Cloudflare Work
 - [ ] Confirm no audio is sent off-device before local wake detection.
 
 Device validation status: not performed as part of repository CI. Record actual A71 results before release.
+
+
+## J. Explicit call entry points and resilience
+21. Call Readiness is a live checklist. Fix actions may open system settings or request a runtime permission, but must never enable Wake Word or display a character automatically.
+22. Wake Word recovery may retry only while the persisted user Wake Word toggle is ON. If Android rejects a microphone foreground-service restart, post a tap-to-resume notification. Boot, process creation and screen-on never enable Wake Word.
+23. Microphone contention pauses detector capture and exposes a "Mic busy" notification state. Retry only after a delay and only while Wake Word remains ON. Do not fight an active phone call, camera recording, SpeechRecognizer or TTS session.
+24. Orb overlays use TYPE_APPLICATION_OVERLAY with NOT_TOUCHABLE and NOT_FOCUSABLE. An addView failure is logged locally and falls back to the full-screen VoiceLockActivity notification path; fallback is reachable only after a valid call event.
+25. Tile, notification action and selected digital-assistant gesture are explicit user actions. They use the shared CallEvent flow with source TILE, NOTIFICATION and ASSISTANT. Assistant registration is user-selected in Android settings; passive registration never launches a character.
+26. All external call entry points require a deliberate character selection and must not start a listening session or show a character until selection.
+
+## K. Samsung Galaxy A71 manual acceptance checklist — call from anywhere
+- [ ] Home screen: test each installed wake name and each explicit Tile/Notification/Assistant entry point; only the selected character appears.
+- [ ] YouTube open: invoke wake name and explicit entry points; media remains touchable.
+- [ ] WhatsApp open: invoke wake name and explicit entry points; no automatic display.
+- [ ] Lock screen: verify VoiceLockActivity only; sensitive phone actions remain blocked until unlock/confirmation.
+- [ ] Screen off: wake works only when Wake Word was previously enabled; no startup greeting.
+- [ ] App swiped away: service persists only when toggle ON; if Android stops it, recovery notification is shown.
+- [ ] During phone call: mic busy is reported, capture is released, and listening resumes after the call.
+- [ ] While recording video: camera retains mic; detector does not steal it and resumes after recording.
+- [ ] After reboot with Wake Word OFF: remains OFF. With ON: obey Android background FGS restrictions and show tap-to-resume if denied.
+- [ ] Deny each permission, use its Fix action, return, and confirm live checklist status.
+- [ ] Revoke overlay permission / simulate addView failure; confirm local debug reason and full-screen fallback after explicit call.
+- [ ] Select NexolaAI as system assistant, invoke side-key/assistant gesture, select a character, and verify source ASSISTANT.
+- [ ] Confirm no character appears from launch, screen-on, unlock, passive notification, timer, reboot, or assistant registration.
+
+Physical Samsung A71 validation: not performed by CI; complete this checklist on-device before release.
