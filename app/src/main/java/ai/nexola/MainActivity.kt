@@ -1032,7 +1032,10 @@ speechRecognizerActive = false
             resumeWakeAfterSpeech = true; WakeWordService.pause(this)
             speechHandler.postDelayed({ startSpeech() }, 350L); return
         }
-        if (wakeConversation || voiceSession) ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+        if (wakeConversation || voiceSession) {
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+            if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
+        }
         val token = ++speechCaptureToken
         speechRecognizerActive = true
         voiceView?.setVoiceStatus("LISTENING")
