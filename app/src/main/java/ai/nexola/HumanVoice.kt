@@ -25,6 +25,7 @@ class HumanVoice(
     private val io = Executors.newSingleThreadExecutor()
     private val warmIo = Executors.newSingleThreadExecutor()
     private var player: MediaPlayer? = null
+    @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var requestId = 0
     @Volatile private var lastFailure = "TTS request failed without a provider response."
     @Volatile private var quotaBlockedUntil = 0L
@@ -109,6 +110,9 @@ class HumanVoice(
             try { it.release() } catch (_: Exception) {}
         }
         player = null
+        val connection = activeConnection
+        activeConnection = null
+        try { connection?.disconnect() } catch (_: Exception) {}
     }
 
     fun shutdown() {
@@ -127,6 +131,7 @@ class HumanVoice(
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
             }
+            activeConnection = connection
             val payload = JSONObject()
                 .put("text", text.take(600))
                 .put("avatar", avatar.name.lowercase())
@@ -187,6 +192,7 @@ class HumanVoice(
             lastFailure = ("TTS network/read error: " + (e.message ?: e.javaClass.simpleName)).take(360)
             null
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection?.disconnect()
         }
     }
