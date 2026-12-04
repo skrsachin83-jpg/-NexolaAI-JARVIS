@@ -1246,7 +1246,7 @@ speechRecognizerActive = false
                 homeView?.setHudState(JarvisHUD.State.SPEAKING)
                 voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} SPEAKING")
                 val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-                if (keyguard.isKeyguardLocked) ai.nexola.jarvis.LockScreenLauncher.launch(this)
+                if (keyguard.isKeyguardLocked) ai.nexola.jarvis.LockScreenLauncher.launch(this@MainActivity)
                 else if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
             }
             onSpeakDone = {
