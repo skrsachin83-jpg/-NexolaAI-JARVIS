@@ -87,4 +87,16 @@ class VoiceIntentRouterTest {
         assertEquals(VoiceIntent.EndSession, VoiceIntentRouter.route("बंद हो जाओ", sessionActive = true))
         assertEquals(VoiceIntent.EndSession, VoiceIntentRouter.route("end session", sessionActive = true))
     }
+
+    @Test fun youtubeVoiceCommandsExtractOnlyTheSearchQuery() {
+        assertEquals("Arijit Singh songs", (VoiceIntentRouter.route("YouTube pe Arijit Singh songs chalao") as VoiceIntent.YouTubeSearch).query)
+        assertEquals("Bhojpuri hits", (VoiceIntentRouter.route("यूट्यूब पर Bhojpuri hits दिखाओ") as VoiceIntent.YouTubeSearch).query)
+        assertEquals("lofi mix", (VoiceIntentRouter.route("play lofi mix on YouTube") as VoiceIntent.YouTubeSearch).query)
+    }
+
+    @Test fun calendarVoiceCommandsSelectTheRequestedWindow() {
+        assertEquals(CalendarReadRange.TODAY, (VoiceIntentRouter.route("aaj meri meetings") as VoiceIntent.CalendarRead).range)
+        assertEquals(CalendarReadRange.TOMORROW, (VoiceIntentRouter.route("kal ka schedule") as VoiceIntent.CalendarRead).range)
+        assertEquals(CalendarReadRange.NEXT_EVENT, (VoiceIntentRouter.route("next event") as VoiceIntent.CalendarRead).range)
+    }
 }
