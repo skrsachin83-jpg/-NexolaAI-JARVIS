@@ -444,17 +444,16 @@ class WakeWordService : Service() {
     }
 
     private fun recoverWakeWithoutUi() {
-        val canLaunch = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
-        if (canLaunch) {
-            try {
-                val launch = Intent(this, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                    .putExtra(EXTRA_WAKE_LAUNCH, true)
-                startActivity(launch)
-                return
-            } catch (e: Exception) {
-                Log.w(TAG, "could not reopen app after wake: " + e.javaClass.simpleName)
-            }
+        // The wake word itself is an allowed entry point. If overlay permission is
+        // absent, open the app so the in-app orb can serve as the visible fallback.
+        try {
+            val launch = Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                .putExtra(EXTRA_WAKE_LAUNCH, true)
+            startActivity(launch)
+            return
+        } catch (e: Exception) {
+            Log.w(TAG, "could not reopen app after wake: " + e.javaClass.simpleName)
         }
         Handler(Looper.getMainLooper()).postDelayed({
             if (foregroundActive && state == STATE_PAUSED && !uiAttached) resumeDetector()
