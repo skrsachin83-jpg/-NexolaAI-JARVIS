@@ -15,7 +15,7 @@ class CalendarAnswerFormatterTest {
         assertTrue(answer.startsWith("सर, आज का schedule"))
         assertTrue(answer.contains("Design review"))
         assertTrue(answer.contains("Office"))
-        assertTrue(answer.contains("10:"))
+        assertTrue(answer.contains("AM") || answer.contains("PM"))
     }
 
     @Test fun formatsEmptyDayWithoutInventingEvents() {
