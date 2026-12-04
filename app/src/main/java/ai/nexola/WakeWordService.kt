@@ -22,6 +22,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -96,7 +97,8 @@ class WakeWordService : Service() {
         var thresholdOverride: Float = -1f
 
         @Volatile
-        var perNameThresholdOverrides: Map<String, Float> = emptyMap()
+        var armedWakeNames: Set<String> = emptySet()
+            private set
 
         /** If > 0 the service resumes listening by itself this many ms after a wake word (used by the test screen). */
         @Volatile
@@ -214,6 +216,7 @@ class WakeWordService : Service() {
         synchronized(modelLock) {
             try { detector?.close() } catch (_: Exception) {}
             detector = null
+            armedWakeNames = emptySet()
         }
         foregroundActive = false
         setState(STATE_OFF, "")
@@ -452,6 +455,7 @@ class WakeWordService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 .putExtra(EXTRA_WAKE_LAUNCH, true)
                 .putExtra(EXTRA_AVATAR_ID, pendingWakeAvatarId)
+                .putExtra(EXTRA_AVATAR_ID, pendingWakeAvatarId)
             startActivity(launch)
             return
         } catch (e: Exception) {
@@ -492,6 +496,7 @@ class WakeWordService : Service() {
             if (models.isEmpty()) { setState(STATE_ERROR, "No wake models installed. Nexula model is required."); return null }
             val ready = MultiWakeWordDetector(models)
             detector = ready
+            armedWakeNames = ready.armedNames().toSet()
             val names = ready.armedNames().joinToString { it.lowercase(Locale.US) }
             setState(STATE_LOADING, "Armed: $names" + if (missing.isEmpty()) "" else " • Missing: ${missing.joinToString()}")
             return ready
@@ -518,7 +523,7 @@ class WakeWordService : Service() {
         if (foregroundActive) {
             try {
                 val text = when (newState) {
-                    STATE_LISTENING -> "Listening for \"Nexula\""
+                    STATE_LISTENING -> if (armedWakeNames.isEmpty()) "No wake names armed" else "Listening for " + armedWakeNames.joinToString()
                     STATE_LOADING -> "Loading wake word model..."
                     STATE_PAUSED -> if (msg.isNotEmpty()) msg else "Paused"
                     STATE_ERROR -> if (msg.isNotEmpty()) msg else "Error"
