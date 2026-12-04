@@ -39,6 +39,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.concurrent.thread
 import org.json.JSONObject
+import org.json.JSONArray
 
 class MainActivity : Activity() {
 
@@ -48,6 +49,8 @@ class MainActivity : Activity() {
         private const val REQUEST_CAMERA = 702
         private const val REQUEST_NOTIFICATIONS = 704
         private const val REQUEST_FILE = 705
+        private const val REQUEST_MEETING_AUDIO = 708
+        private const val REQUEST_MEETING_NOTIFICATIONS = 709
     }
 
     private val api = "https://nexolaai.skrsachin83.workers.dev"
@@ -85,6 +88,8 @@ class MainActivity : Activity() {
     private val speechHandler = Handler(Looper.getMainLooper())
     private var characterExitTask: Runnable? = null
     @Volatile private var isSending = false
+    private var meetingNotesStartApproved = false
+    private lateinit var notesDialog: android.app.AlertDialog
     private var wakeEnabled = false
     private var voiceSession = false
     private var wakeConversation = false
@@ -652,6 +657,18 @@ class MainActivity : Activity() {
         voiceView?.addTranscript("Sir", message, true)
 
         if (allowLocalCommands) {
+            val startMeetingNotes = Regex(
+                """^(?:please\s+)?(?:start|begin|record|शुरू करो|रिकॉर्ड शुरू करो)\s+(?:a\s+)?(?:meeting\s+notes|meeting\s+recording)$|^meeting\s+notes\s+(?:start|begin|record|शुरू करो)$""",
+                RegexOption.IGNORE_CASE
+            ).matches(message.trim())
+            if (startMeetingNotes) {
+                requestMeetingNotesStart()
+                finishLocalReply(
+                    message,
+                    "${selectedAvatar().address}, शुरू करने से पहले सभी participants को recording की जानकारी दें। पुष्टि के बाद ही recording शुरू होगी।"
+                )
+                return
+            }
             when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message, sessionActive = (voiceSession || wakeConversation || ai.nexola.jarvis.OrbStateHolder.snap.state != ai.nexola.jarvis.OrbState.IDLE))) {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
                     avatarResetTask?.let(speechHandler::removeCallbacks)
@@ -667,6 +684,22 @@ class MainActivity : Activity() {
                     voiceView?.addTranscript(intent.avatar.displayName, confirmation, false)
                     speakText(confirmation, quick = true)
                     showToast("${intent.avatar.displayName} Avatar सक्रिय है।")
+                    return
+                }
+                is ai.nexola.jarvis.VoiceIntent.YouTubeSearch -> {
+                    val opened = phoneControl.openYouTubeSearch(intent.query)
+                    val reply = if (opened) {
+                        "${selectedAvatar().address}, YouTube पर ${intent.query} के search results खोल दिए हैं।"
+                    } else {
+                        "${selectedAvatar().address}, YouTube search अभी नहीं खुल पाया।"
+                    }
+                    finishLocalReply(message, reply)
+                    return
+                }
+                is ai.nexola.jarvis.VoiceIntent.CalendarRead -> {
+                    smartLifeTools.readCalendar(intent.range, selectedAvatar().address) { reply ->
+                        finishLocalReply(message, reply)
+                    }
                     return
                 }
                 ai.nexola.jarvis.VoiceIntent.Silence -> {
@@ -690,7 +723,8 @@ class MainActivity : Activity() {
                 finishLocalReply(message, reply)
             }) return
 
-            val memoryReply = smartCore.captureMemoryCommand(message)
+            val memoryReply = smartCore.forgetMemoryCommand(message)
+                ?: smartCore.captureMemoryCommand(message)
                 ?: smartCore.answerMemoryQuestion(message)
             if (memoryReply != null) {
                 finishLocalReply(message, memoryReply)
@@ -1609,10 +1643,124 @@ speechRecognizerActive = false
             "OFFLINE_VOICE_STUDIO" -> startActivity(Intent(this, OfflineAvatarVoiceStudioActivity::class.java))
             "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
+            "MEETING_NOTES" -> showMeetingNotesMenu()
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "VOICE_SETTINGS" -> showScreen("MORE")
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }
+    }
+
+    private fun showMeetingNotesMenu() {
+        val options = arrayOf("Start a new recording", "View saved summaries")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Meeting Notes")
+            .setItems(options) { _, which ->
+                if (which == 0) requestMeetingNotesStart()
+                else showSavedMeetingNotes()
+            }
+            .setNeutralButton("Close", null)
+            .show()
+    }
+
+    private fun requestMeetingNotesStart() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Before recording")
+            .setMessage(
+                "Meeting Notes is OFF until you explicitly start it. When started, Nexula records microphone audio in short chunks and sends those chunks to the existing speech-to-text service, then sends the transcript to the Worker /chat endpoint for a summary; the Worker may retain the submitted transcript in the account chat history. The summary is saved on this device. Audio is not saved as a recording file.\n\n" +
+                "Please inform every meeting participant that audio is being recorded and obtain any consent required for your meeting. A persistent notification with a Stop button remains visible while recording. Recording stops only when you press Stop or an error occurs."
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("I have informed participants — Start") { _, _ ->
+                meetingNotesStartApproved = true
+                ensureMeetingNotesPermissions()
+            }
+            .show()
+    }
+
+    private fun ensureMeetingNotesPermissions() {
+        if (!meetingNotesStartApproved) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MEETING_AUDIO)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_MEETING_NOTIFICATIONS)
+            return
+        }
+        meetingNotesStartApproved = false
+        val resumeWake = WakeWordService.isActive()
+        if (resumeWake) WakeWordService.stop(this)
+        val start = Intent(this, MeetingNotesService::class.java)
+            .setAction(MeetingNotesService.ACTION_START)
+            .putExtra(MeetingNotesService.EXTRA_RESUME_WAKE, resumeWake)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start) else startService(start)
+            showToast("Meeting Notes recording started. Stop it from the persistent notification.")
+        } catch (error: Exception) {
+            showToast("Meeting Notes शुरू नहीं हो सका: ${error.message ?: "unknown error"}")
+        }
+    }
+
+    private fun readMeetingNotes(): JSONArray {
+        return try { JSONArray(prefs.getString("meeting_notes", "[]") ?: "[]") }
+        catch (_: Exception) { JSONArray() }
+    }
+
+    private fun showSavedMeetingNotes() {
+        val notes = readMeetingNotes()
+        val scroll = android.widget.ScrollView(this)
+        val list = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(24, 16, 24, 16)
+        }
+        scroll.addView(list)
+        if (notes.length() == 0) {
+            list.addView(android.widget.TextView(this).apply {
+                text = "No saved meeting summaries on this device."
+                textSize = 15f
+                setPadding(8, 18, 8, 18)
+            })
+        } else {
+            for (index in notes.length() - 1 downTo 0) {
+                val note = notes.optJSONObject(index) ?: continue
+                val id = note.optString("id")
+                val created = java.text.SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.getDefault())
+                    .format(java.util.Date(note.optLong("createdAt")))
+                list.addView(android.widget.TextView(this).apply {
+                    text = created + "\n\n" + note.optString("summary")
+                    textSize = 14f
+                    setPadding(10, 12, 10, 8)
+                })
+                list.addView(android.widget.Button(this).apply {
+                    text = "Delete this summary"
+                    setOnClickListener {
+                        val current = readMeetingNotes()
+                        val updated = JSONArray()
+                        for (i in 0 until current.length()) {
+                            val item = current.optJSONObject(i) ?: continue
+                            if (item.optString("id") != id) updated.put(item)
+                        }
+                        prefs.edit().putString("meeting_notes", updated.toString()).apply()
+                        notesDialog.dismiss()
+                        showSavedMeetingNotes()
+                    }
+                })
+                list.addView(android.view.View(this).apply {
+                    setBackgroundColor(0x3344AADD)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1
+                    ).apply { topMargin = 12; bottomMargin = 12 }
+                })
+            }
+        }
+        notesDialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Saved Meeting Summaries")
+            .setView(scroll)
+            .setPositiveButton("Close", null)
+            .create()
+        notesDialog.show()
     }
 
     private fun handleMoreOption(option: String) {
@@ -2036,6 +2184,23 @@ speechRecognizerActive = false
                 prefs.edit().putBoolean("wake_enabled", false).apply()
                 homeView?.setWakeWordEnabled(false)
                 showToast("Wake Word के लिए persistent notification permission आवश्यक है।")
+            }
+            return
+        }
+
+        if (requestCode == REQUEST_MEETING_AUDIO) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) ensureMeetingNotesPermissions()
+            else {
+                meetingNotesStartApproved = false
+                showToast("Microphone permission नहीं मिली; Meeting Notes शुरू नहीं हुई।")
+            }
+            return
+        }
+        if (requestCode == REQUEST_MEETING_NOTIFICATIONS) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) ensureMeetingNotesPermissions()
+            else {
+                meetingNotesStartApproved = false
+                showToast("Recording notification permission जरूरी है; Meeting Notes शुरू नहीं हुई।")
             }
             return
         }

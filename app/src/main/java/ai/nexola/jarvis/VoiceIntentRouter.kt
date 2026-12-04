@@ -8,6 +8,8 @@ sealed class VoiceIntent {
     object Weather : VoiceIntent()
     object News : VoiceIntent()
     object SystemCheck : VoiceIntent()
+    data class YouTubeSearch(val query: String) : VoiceIntent()
+    data class CalendarRead(val range: CalendarReadRange) : VoiceIntent()
     object Silence : VoiceIntent()
     object EndSession : VoiceIntent()
     object Dismiss : VoiceIntent()
@@ -58,6 +60,24 @@ object VoiceIntentRouter {
                 .firstOrNull { containsAlias(t, it) }
             if (alias == null) null else avatar to alias
         }.sortedByDescending { normalize(it.second).length }
+
+        val youtubeQuery = Regex(
+            """(?:youtube(?:\s+pe)?|यूट्यूब(?:\s+पर)?)\s+(.+?)\s+(?:chalao|चलाओ|search(?:\s+karo)?|खोजो|dikhao|दिखाओ|play|चलाना)""",
+            ci
+        ).find(raw)?.groupValues?.getOrNull(1)?.trim()
+            ?: Regex("""(?:play|search|show)\s+(.+?)\s+on\s+youtube""", ci)
+                .find(raw)?.groupValues?.getOrNull(1)?.trim()
+        if (!youtubeQuery.isNullOrBlank()) return VoiceIntent.YouTubeSearch(youtubeQuery)
+
+        if (Regex("(next event|अगला इवेंट|अगली मीटिंग|अगला कार्यक्रम)", ci).containsMatchIn(t)) {
+            return VoiceIntent.CalendarRead(CalendarReadRange.NEXT_EVENT)
+        }
+        if (Regex("(कल|kal|tomorrow).*(schedule|meeting|मीटिंग|बैठक|कार्यक्रम)|(?:schedule|meeting|मीटिंग|बैठक).*(कल|kal|tomorrow)", ci).containsMatchIn(t)) {
+            return VoiceIntent.CalendarRead(CalendarReadRange.TOMORROW)
+        }
+        if (Regex("(आज|aaj|today).*(schedule|meeting|मीटिंग|बैठक|कार्यक्रम)|(?:schedule|meeting|मीटिंग|बैठक).*(आज|aaj|today)", ci).containsMatchIn(t)) {
+            return VoiceIntent.CalendarRead(CalendarReadRange.TODAY)
+        }
 
         val avatarMatch = matches.firstOrNull()
         if (avatarMatch != null && sessionActive && OrbBehaviorPolicy.canSwitchCharacter(true, explicitlyNamed = true, requested = avatarMatch.first)) {

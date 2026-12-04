@@ -35,6 +35,11 @@ interface JarvisHost {
 
     fun isAppInForeground(): Boolean
     fun onOverlayPermissionMissing() {}
+
+    /** Activity hosts may override this to request READ_CALENDAR and query CalendarContract. */
+    fun readCalendar(range: CalendarReadRange, avatar: Avatar, onReply: (String) -> Unit) {
+        onReply("${avatar.address}, Calendar पढ़ने के लिए Nexula का मुख्य app खोलकर command दो।")
+    }
 }
 
 /**
@@ -217,6 +222,35 @@ class JarvisController(context: Context, private val host: JarvisHost) {
                     say(Lines.news(avatar, titles), OrbMood.CALM,
                         HoloData("खबर", null, titles.joinToString("\n") { "• $it" }, wide = true))
                 }
+            }
+            is VoiceIntent.YouTubeSearch -> {
+                val target = ai.nexola.YouTubeSearchIntentBuilder.build(intent.query)
+                val opened = if (target == null) false else try {
+                    val search = Intent(Intent.ACTION_SEARCH).apply {
+                        setPackage(target.packageName)
+                        putExtra("query", target.query)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    if (search.resolveActivity(app.packageManager) != null) {
+                        app.startActivity(search)
+                        true
+                    } else {
+                        val fallback = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target.fallbackUrl))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (fallback.resolveActivity(app.packageManager) != null) {
+                            app.startActivity(fallback)
+                            true
+                        } else false
+                    }
+                } catch (_: Exception) { false }
+                say(
+                    if (opened) "${avatar.address}, YouTube पर ${intent.query} के search results खोल दिए हैं।"
+                    else "${avatar.address}, YouTube search अभी नहीं खुल पाया।",
+                    if (opened) OrbMood.CALM else OrbMood.SERIOUS
+                )
+            }
+            is VoiceIntent.CalendarRead -> host.readCalendar(intent.range, avatar) { answer ->
+                say(answer, OrbMood.CALM)
             }
             VoiceIntent.SystemCheck -> {
                 val r = SystemCheck.read(app)
