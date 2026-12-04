@@ -570,7 +570,9 @@ class MainActivity : Activity() {
         listenAfterSpeech = true
         awaitingCommand = true
         sttErrorStreak = 0
-        temporaryAvatar = null
+        // The bundled wake model recognizes only Nexula, so the idle wake
+        // always begins a Nexula session. Other personas require an in-session name call.
+        temporaryAvatar = ai.nexola.jarvis.Avatar.NEXULA
         val avatar = selectedAvatar()
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar, visualActive = false)
         homeView?.setAvatar(avatar)
