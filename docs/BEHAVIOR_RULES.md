@@ -106,7 +106,7 @@ Physical Samsung A71 validation: not performed by CI; complete this checklist on
 - [ ] Try a broad ambiguous memory match; verify Nexula asks for a more precise fact rather than deleting multiple entries.
 - [ ] Repeat local replies while each avatar is active and confirm the same character's reply text and saved voice are used.
 
-Meeting Notes remains an optional follow-up and is not enabled or recording in this change set. No audio recording behavior is added by these commands.
+Meeting Notes is implemented as a separate opt-in mode described below. It remains OFF unless the user explicitly starts a session.
 
 
 ## N. Optional Meeting Notes mode
@@ -114,7 +114,7 @@ Meeting Notes remains an optional follow-up and is not enabled or recording in t
 32. Before each recording session, tell the user to inform all participants and obtain any required consent. Do not start recording if the user cancels or denies microphone/notification permission.
 33. While active, run a microphone foreground service and show a persistent notification with a Stop action. Stop immediately on user request; finish transcription of already captured chunks, then summarize.
 34. Capture in short in-memory WAV chunks and send each chunk to the existing /stt route. Do not save raw audio files. Do not record when Meeting Notes mode is inactive.
-35. Send the transcript to the existing Worker /chat endpoint with explicit instructions to return SUMMARY, DECISIONS and ACTION ITEMS. Save only the resulting summary locally on this device; each saved summary has its own Delete action.
+35. Send the transcript to the existing Worker /chat endpoint with explicit instructions to return SUMMARY, DECISIONS and ACTION ITEMS. The Worker may retain the submitted transcript in the account chat history; disclose this before recording. Save the resulting summary locally on this device; each saved summary has its own Delete action.
 36. Do not join or control Google Meet, Zoom or Teams. Do not add automatic recording, call recording, or background capture outside the explicit Meeting Notes session.
 
 ## O. Samsung Galaxy A71 manual acceptance checklist — Meeting Notes
