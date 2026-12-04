@@ -19,8 +19,9 @@ class VoiceIntentRouterTest {
         assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("अल्ट्रॉन से बात करना है मुझे", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
     }
 
-    @Test fun fridaySpeechRecognitionAliasIsAccepted() {
-        assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("प्राइड से बात करो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+    @Test fun fridayMustBeExplicitlyNamed() {
+        assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("Friday से बात करो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertTrue(VoiceIntentRouter.route("प्राइड से बात करो", sessionActive = true) is VoiceIntent.Chat)
     }
 
     @Test fun nexulaSelectsCoreAvatar() {
@@ -48,15 +49,15 @@ class VoiceIntentRouterTest {
         assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("Jarvis", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
         assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("Ultron", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
         assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("Friday", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
-        assertEquals(Avatar.NEXULA, (VoiceIntentRouter.route("नेक्सोला", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
-        assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("प्राइडो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.NEXULA, (VoiceIntentRouter.route("नेक्सुला", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("फ्राइडे", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
     }
 
     @Test fun bareNameAliasesDoNotNeedExtraCommandWords() {
         assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("जार्विस", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
         assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("अल्ट्रॉन", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
-        assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("प्राइडो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
-        assertEquals(Avatar.NEXULA, (VoiceIntentRouter.route("Nexola", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.FRIDAY, (VoiceIntentRouter.route("Friday", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.NEXULA, (VoiceIntentRouter.route("Nexula", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
     }
 
     @Test fun naturalHindiAndEnglishPhrasesActivateAvatars() {
