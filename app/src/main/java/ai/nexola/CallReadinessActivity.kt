@@ -23,7 +23,7 @@ class CallReadinessActivity:Activity(){
   Build.VERSION.SDK_INT<23||Settings.canDrawOverlays(this),
   Build.VERSION.SDK_INT<34||(getSystemService(NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent(),
   Build.VERSION.SDK_INT<23||(getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName),
-  getSharedPreferences("nexolaai",MODE_PRIVATE).getBoolean("wake_enabled",false)&&WakeWordService.state!=WakeWordService.STATE_OFF,
+  getSharedPreferences(WakeWordService.PREFS,MODE_PRIVATE).getBoolean(WakeWordService.PREF_SERVICE_WAKE_ENABLED,false)&&WakeWordService.state!=WakeWordService.STATE_OFF,
   WakeWordService.armedWakeNames.isNotEmpty())
  private fun refresh(){
   val s=snapshot();val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(26,28,26,24)}
