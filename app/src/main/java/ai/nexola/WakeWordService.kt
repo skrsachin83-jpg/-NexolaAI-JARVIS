@@ -500,18 +500,24 @@ class WakeWordService : Service() {
             for (id in ids) {
                 val jsonName = if (id == "nexula") "wake.json" else "wake_${id}.json"
                 val modelNames = if (id == "nexula") listOf("wake.onnx", "wake.int8.onnx") else listOf("wake_${id}.onnx", "wake_${id}.int8.onnx")
-                val json = try { JSONObject(assets.open(jsonName).bufferedReader().use { it.readText() }) } catch (_: Exception) { missing += id; continue }
-                val bytes = modelNames.firstNotNullOfOrNull { name -> try { assets.open(name).use { it.readBytes() } } catch (_: Exception) { null } }
-                if (bytes == null) { missing += id; continue }
-                check(json.optInt("sample_rate", 16000) == 16000) { "$jsonName sample_rate must be 16000" }
-                check(json.optInt("n_fft", 512) == WakeDsp.N_FFT) { "$jsonName n_fft must be 512" }
-                check(json.optInt("n_mels", 40) == WakeDsp.N_MELS) { "$jsonName n_mels must be 40" }
-                check(json.optInt("hop_length", 160) == WakeDsp.HOP) { "$jsonName hop_length must be 160" }
-                check(json.optInt("win_length", 400) == WakeDsp.WIN_LENGTH) { "$jsonName win_length must be 400" }
-                val trigger = json.optJSONObject("trigger")
-                val threshold = prefs.getFloat(PREF_THRESHOLD_PREFIX + id, json.optDouble("threshold", 0.65).toFloat())
-                val cfg = WakeModelConfig(id.uppercase(Locale.US), threshold.coerceIn(0.05f, 0.99f), (trigger?.optInt("consecutive_frames", 2) ?: 2).coerceAtLeast(1), (trigger?.optDouble("refractory_seconds", 0.7) ?: 0.7).coerceAtLeast(0.0))
-                models += cfg to OnnxWakeScorer(bytes)
+                try {
+                    val json = JSONObject(assets.open(jsonName).bufferedReader().use { it.readText() })
+                    val bytes = modelNames.firstNotNullOfOrNull { name -> try { assets.open(name).use { it.readBytes() } } catch (_: Exception) { null } }
+                    if (bytes == null) { missing += id; continue }
+                    check(json.optInt("sample_rate", 16000) == 16000) { "$jsonName sample_rate must be 16000" }
+                    check(json.optInt("n_fft", 512) == WakeDsp.N_FFT) { "$jsonName n_fft must be 512" }
+                    check(json.optInt("n_mels", 40) == WakeDsp.N_MELS) { "$jsonName n_mels must be 40" }
+                    check(json.optInt("hop_length", 160) == WakeDsp.HOP) { "$jsonName hop_length must be 160" }
+                    check(json.optInt("win_length", 400) == WakeDsp.WIN_LENGTH) { "$jsonName win_length must be 400" }
+                    val trigger = json.optJSONObject("trigger")
+                    val threshold = prefs.getFloat(PREF_THRESHOLD_PREFIX + id, json.optDouble("threshold", 0.65).toFloat())
+                    val cfg = WakeModelConfig(id.uppercase(Locale.US), threshold.coerceIn(0.05f, 0.99f), (trigger?.optInt("consecutive_frames", 2) ?: 2).coerceAtLeast(1), (trigger?.optDouble("refractory_seconds", 0.7) ?: 0.7).coerceAtLeast(0.0))
+                    models += cfg to OnnxWakeScorer(bytes)
+                } catch (modelError: Exception) {
+                    // One malformed or incompatible optional model must not disable other names.
+                    missing += "$id (invalid)"
+                    Log.w(TAG, "Skipping unavailable $id wake model", modelError)
+                }
             }
             if (models.isEmpty()) { setState(STATE_ERROR, "No wake models installed. Nexula model is required."); return null }
             val ready = MultiWakeWordDetector(models)
