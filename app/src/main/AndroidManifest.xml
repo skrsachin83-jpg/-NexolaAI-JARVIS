@@ -15,6 +15,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.BIND_VOICE_INTERACTION" />
 
     <queries>
         <package android:name="com.google.android.youtube" />
@@ -37,7 +38,8 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -72,6 +74,16 @@
             android:exported="false"
             android:label="Nexula Voice Training" />
 
+        <activity android:name=".CallReadinessActivity" android:exported="false" android:label="Call Readiness" />
+        <activity android:name=".CallPickerActivity" android:exported="false" android:label="Call character" />
+        <service android:name=".CallCharacterTileService" android:label="Call character" android:icon="@android:drawable/ic_btn_speak_now" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+        <service android:name=".NexolaVoiceInteractionService" android:label="NexolaAI Assistant" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/voice_interaction_service" />
+        </service>
         <service
             android:name=".WakeWordService"
             android:enabled="true"
