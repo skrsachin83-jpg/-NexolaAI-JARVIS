@@ -34,6 +34,8 @@ class CallReadinessActivity:Activity(){
    row.addView(TextView(this@CallReadinessActivity).apply{text=(if(s.isReady(item))"🟢 " else "🔴 ")+label;textSize=15f},LinearLayout.LayoutParams(0,-2,1f))
    row.addView(Button(this@CallReadinessActivity).apply{text="Fix";setOnClickListener{fix(item)}});root.addView(row)}
   root.addView(TextView(this).apply{text="Samsung: Settings → Battery → Background usage limits → Never sleeping apps → add NexolaAI. Also set App info → Battery → Unrestricted. Wake Word stays OFF until you turn it ON.";textSize=13f;setPadding(0,18,0,12)})
+  val debugEntries=getSharedPreferences("nexola_call_debug",MODE_PRIVATE).getString("entries","")?:""
+  root.addView(TextView(this).apply{text="Local call debug (latest first)\\n"+debugEntries.lines().filter{it.isNotBlank()}.takeLast(8).asReversed().joinToString("\\n").ifBlank{"No fallback events recorded"};textSize=12f;setPadding(0,12,0,12)})
   root.addView(Button(this).apply{text="Refresh";setOnClickListener{refresh()}})
   root.addView(Button(this).apply{text="Close";setOnClickListener{finish()}});setContentView(root)
  }
