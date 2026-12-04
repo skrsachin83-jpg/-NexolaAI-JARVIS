@@ -55,22 +55,11 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         }
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(true)
         buildHeader()
         buildReactor()
         buildActions()
         buildWakeWord()
         buildNavigation()
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(true)
-    }
-
-    override fun onDetachedFromWindow() {
-        ai.nexola.jarvis.OrbStateHolder.setHomeAmbient(false)
-        super.onDetachedFromWindow()
     }
 
     private fun buildHeader() {
