@@ -88,6 +88,8 @@ class MainActivity : Activity() {
     private val speechHandler = Handler(Looper.getMainLooper())
     private var characterExitTask: Runnable? = null
     @Volatile private var isSending = false
+    private var meetingNotesStartApproved = false
+    private lateinit var notesDialog: android.app.AlertDialog
     private var wakeEnabled = false
     private var voiceSession = false
     private var wakeConversation = false
