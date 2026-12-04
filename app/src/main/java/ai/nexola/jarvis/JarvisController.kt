@@ -112,6 +112,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
 
     fun onWake() {
         start()
+        avatar = Avatar.NEXULA
         main.removeCallbacks(timeout)
         showSurface()
         OrbStateHolder.setMood(AutoMood.baseMood(app))
