@@ -182,9 +182,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
 
         when (val intent = VoiceIntentRouter.route(text, sessionActive = sessionActive)) {
             is VoiceIntent.SwitchAvatar -> {
-                avatar = intent.avatar
-                OrbStateHolder.requestBoot()
-                say(avatar.bootLine, AutoMood.baseMood(app))
+                onCallEvent(CallEvent(intent.avatar, CallSource.VOICE_NAME))
             }
             VoiceIntent.Silence -> {
                 main.removeCallbacks(timeout)
