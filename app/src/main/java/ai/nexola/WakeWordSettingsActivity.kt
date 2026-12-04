@@ -43,6 +43,13 @@ class WakeWordSettingsActivity : Activity() {
                 prefs.edit().putBoolean("startup_greeting_enabled", checked).apply()
             }
         })
+        root.addView(Switch(this).apply {
+            text = "Shake to wake"
+            isChecked = prefs.getBoolean("shake_wake_enabled", false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("shake_wake_enabled", checked).apply()
+            }
+        })
         root.addView(TextView(this).apply {
             text = "Wake Word microphone service starts only after you enable it from the Home screen. It is OFF by default and is not auto-started at boot."
             textSize = 14f
