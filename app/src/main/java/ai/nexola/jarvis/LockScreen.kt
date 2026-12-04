@@ -16,22 +16,21 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 
 /** Full-screen lock-screen HUD; no branding or controls, only the active avatar name. */
-class VoiceLockActivity : Activity() {
+class VoiceLockActivity : Activity(), OrbStateHolder.StateListener {
     private val main = Handler(Looper.getMainLooper())
+    private val hideTask = Runnable { if (OrbStateHolder.snap.state == OrbState.IDLE) finish() }
 
-    private val check = object : Runnable {
-        override fun run() {
-            val s = OrbStateHolder.snap
-            if (s.state == OrbState.IDLE && System.currentTimeMillis() - s.idleSince > 2000) {
-                finish()
-            } else {
-                main.postDelayed(this, 250)
-            }
-        }
+    override fun onOrbStateChanged(state: OrbState) {
+        main.removeCallbacks(hideTask)
+        if (state == OrbState.IDLE) main.postDelayed(hideTask, OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)) {
+            finish()
+            return
+        }
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -41,6 +40,7 @@ class VoiceLockActivity : Activity() {
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.decorView.isHapticFeedbackEnabled = false
 
         val root = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.TRANSPARENT) }
         root.addView(AmbientHudView(this), FrameLayout.LayoutParams(
@@ -48,13 +48,13 @@ class VoiceLockActivity : Activity() {
         val side = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.84f).toInt()
         root.addView(OrbView(this).apply { animationSpeed = 1.15f; maxFps = 30 },
             FrameLayout.LayoutParams(side, side, Gravity.CENTER))
-
         setContentView(root)
-        main.post(check)
+        OrbStateHolder.addStateListener(this)
     }
 
     override fun onDestroy() {
-        main.removeCallbacks(check)
+        OrbStateHolder.removeStateListener(this)
+        main.removeCallbacks(hideTask)
         super.onDestroy()
     }
 }
@@ -65,6 +65,7 @@ object LockScreenLauncher {
     private const val ID = 7711
 
     fun launch(ctx: Context) {
+        if (!OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             val ch = NotificationChannel(CHANNEL, "Nexola lock screen", NotificationManager.IMPORTANCE_HIGH)
