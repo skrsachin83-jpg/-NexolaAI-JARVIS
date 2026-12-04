@@ -1566,6 +1566,7 @@ speechRecognizerActive = false
     private fun handleMoreOption(option: String) {
         when (option) {
             "WAKE_WORD" -> showScreen("HOME")
+            "WAKE_WORD_SETTINGS" -> startActivity(Intent(this, WakeWordSettingsActivity::class.java))
             "HOME_ARC" -> {
                 if (orbOverlay.canShow()) showToast("Home-screen Arc चालू है। Nexula बोलते ही आर्क आएगा।")
                 else showOverlayPermissionDialog()
