@@ -52,6 +52,8 @@ FRAME_WINDOW[(N_FFT-WIN)//2:(N_FFT-WIN)//2+WIN] = signal.windows.hann(WIN, sym=F
 
 def features(audio):
     x = _filter(audio)
+    peak = float(np.max(np.abs(x))) if len(x) else 0.0
+    if peak > 1e-6: x = x / peak
     if len(x) < SR: x = np.pad(x, (0, SR-len(x)))
     if len(x) > SR:
         # Pick the loudest 1-second region to centre a spoken sample.
@@ -267,6 +269,16 @@ def main():
         "hop_length":HOP,"win_length":WIN,"model":"owner.onnx",
         "warning":"Not suitable as sole authentication for financial, account, or other high-risk actions."},indent=2))
     (staging/"training_report.json").write_text(json.dumps(report,indent=2))
+    # Create a smaller dynamic-int8 companion for every wake model.
+    from onnxruntime.quantization import quantize_dynamic, QuantType
+    for model_id,_,onnx_name,_,_ in wake_specs:
+        int8_name = "wake.int8.onnx" if model_id == "nexula" else f"wake_{model_id}.int8.onnx"
+        quantize_dynamic(str(staging/onnx_name), str(staging/int8_name), weight_type=QuantType.QInt8)
+        import onnx
+        qmodel=onnx.load(str(staging/int8_name)); onnx.checker.check_model(qmodel)
+        qdims=[d.dim_value for d in qmodel.graph.input[0].type.tensor_type.shape.dim]
+        if len(qdims)!=3 or qdims[1:]!=[N_MELS,N_FRAMES]:
+            raise RuntimeError(f"{model_id}: int8 ONNX input shape {qdims} is not [1,40,101]")
     # No model is copied to the release bundle until every name passes validation.
     for item in staging.iterdir():
         if item.is_file(): shutil.copy2(item,out/item.name)
@@ -275,7 +287,9 @@ def main():
         assets=Path("app/src/main/assets")
         assets.mkdir(parents=True,exist_ok=True)
         for model_id,_,onnx_name,json_name,_ in wake_specs:
+            int8_name = "wake.int8.onnx" if model_id == "nexula" else f"wake_{model_id}.int8.onnx"
             shutil.copy2(out/onnx_name,assets/onnx_name)
+            shutil.copy2(out/int8_name,assets/int8_name)
             shutil.copy2(out/json_name,assets/json_name)
         for name in ("owner.onnx","owner.json","training_report.json"):
             shutil.copy2(out/name,assets/name)
