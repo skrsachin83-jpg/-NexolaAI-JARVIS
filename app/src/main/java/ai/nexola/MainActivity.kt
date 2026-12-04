@@ -1637,7 +1637,6 @@ speechRecognizerActive = false
     }
 
     private fun showMeetingNotesMenu() {
-        val notes = readMeetingNotes()
         val options = arrayOf("Start a new recording", "View saved summaries")
         android.app.AlertDialog.Builder(this)
             .setTitle("Meeting Notes")
@@ -1677,8 +1676,11 @@ speechRecognizerActive = false
             return
         }
         meetingNotesStartApproved = false
-        if (WakeWordService.isActive()) WakeWordService.stop(this)
-        val start = Intent(this, MeetingNotesService::class.java).setAction(MeetingNotesService.ACTION_START)
+        val resumeWake = WakeWordService.isActive()
+        if (resumeWake) WakeWordService.stop(this)
+        val start = Intent(this, MeetingNotesService::class.java)
+            .setAction(MeetingNotesService.ACTION_START)
+            .putExtra(MeetingNotesService.EXTRA_RESUME_WAKE, resumeWake)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start) else startService(start)
             showToast("Meeting Notes recording started. Stop it from the persistent notification.")
