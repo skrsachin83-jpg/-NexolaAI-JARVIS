@@ -18,7 +18,7 @@ object YouTubeSearchIntentBuilder {
         return YouTubeSearchTarget(
             packageName = OFFICIAL_PACKAGE,
             query = clean,
-            fallbackUrl = "https://www.youtube.com/results?search_query=$" + "encoded"
+            fallbackUrl = "https://www.youtube.com/results?search_query=$encoded"
         )
     }
 }
