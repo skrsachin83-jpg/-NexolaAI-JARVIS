@@ -127,6 +127,17 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.getBooleanExtra(CallPickerActivity.EXTRA_CALL_LAUNCH, false) == true) {
+            val id = intent.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "JARVIS"
+            val source = runCatching { ai.nexola.jarvis.CallSource.valueOf(intent.getStringExtra(CallPickerActivity.EXTRA_CALL_SOURCE) ?: "TILE") }.getOrDefault(ai.nexola.jarvis.CallSource.TILE)
+            intent.removeExtra(CallPickerActivity.EXTRA_CALL_LAUNCH)
+            handleWakeLaunch(id, source)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         activityResumed = true
@@ -207,14 +218,20 @@ class MainActivity : Activity() {
             val wakeAvatarId = intent?.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "NEXULA"
             intent?.removeExtra(WakeWordService.EXTRA_AVATAR_ID)
             handleWakeLaunch(wakeAvatarId)
+        } else if (intent?.getBooleanExtra(CallPickerActivity.EXTRA_CALL_LAUNCH, false) == true) {
+            val avatarId = intent?.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "JARVIS"
+            val source = runCatching { ai.nexola.jarvis.CallSource.valueOf(intent?.getStringExtra(CallPickerActivity.EXTRA_CALL_SOURCE) ?: "TILE") }
+                .getOrDefault(ai.nexola.jarvis.CallSource.TILE)
+            intent?.removeExtra(CallPickerActivity.EXTRA_CALL_LAUNCH)
+            handleWakeLaunch(avatarId, source)
         } else if (savedInstanceState == null && prefs.getBoolean("startup_greeting_enabled", false)) {
             speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA, quick = true)
         }
     }
 
-    private fun handleWakeLaunch(avatarId: String = "NEXULA") {
+    private fun handleWakeLaunch(avatarId: String = "NEXULA", source: ai.nexola.jarvis.CallSource = ai.nexola.jarvis.CallSource.WAKE_WORD) {
         root.post {
-            onWakeDetected(avatarId = avatarId)
+            onWakeDetected(avatarId = avatarId, source = source)
             val locked = (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
             if (!locked && orbOverlay.canShow()) moveTaskToBack(true)
         }
@@ -577,8 +594,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun onWakeDetected(avatarId: String = "NEXULA", fromShake: Boolean = false) {
-        if (!wakeEnabled && !(fromShake && prefs.getBoolean("shake_wake_enabled", false))) return
+    private fun onWakeDetected(avatarId: String = "NEXULA", fromShake: Boolean = false, source: ai.nexola.jarvis.CallSource = ai.nexola.jarvis.CallSource.WAKE_WORD) {
+        if (source == ai.nexola.jarvis.CallSource.WAKE_WORD && !wakeEnabled && !(fromShake && prefs.getBoolean("shake_wake_enabled", false))) return
 
         // The detector released its mic and wake lock; retain CPU-awake state for the reply/listen cycle.
         WakeWordService.pause(this)
@@ -588,7 +605,8 @@ class MainActivity : Activity() {
         awaitingCommand = false
         sttErrorStreak = 0
         // A model may call only its own character. Missing model IDs are never broadcast.
-        val callEvent = ai.nexola.jarvis.CallEvent.fromWakeModel(avatarId) ?: return
+        val callEvent = if (source == ai.nexola.jarvis.CallSource.WAKE_WORD) ai.nexola.jarvis.CallEvent.fromWakeModel(avatarId) else runCatching { ai.nexola.jarvis.CallEvent(ai.nexola.jarvis.Avatar.valueOf(avatarId.uppercase(Locale.ROOT)), source) }.getOrNull()
+        if (callEvent == null) return
         temporaryAvatar = callEvent.avatarId
         val avatar = selectedAvatar()
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar, visualActive = false)
