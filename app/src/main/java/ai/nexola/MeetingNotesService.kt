@@ -32,6 +32,7 @@ class MeetingNotesService : Service() {
         const val ACTION_START = "ai.nexola.meetingnotes.START"
         const val ACTION_STOP = "ai.nexola.meetingnotes.STOP"
         const val ACTION_FINISHED = "ai.nexola.meetingnotes.FINISHED"
+        const val EXTRA_RESUME_WAKE = "resume_wake_after_notes"
         private const val CHANNEL_ID = "meeting_notes_recording"
         private const val NOTIFICATION_ID = 8802
         private const val SAMPLE_RATE = 16_000
@@ -47,6 +48,7 @@ class MeetingNotesService : Service() {
     private val chunks = ArrayBlockingQueue<ByteArray>(MAX_CHUNKS_QUEUED)
     private val transcript = StringBuilder()
     private var sessionError: String? = null
+    private var resumeWakeAfterSession = false
     private val prefs by lazy { getSharedPreferences("nexolaai", MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -59,6 +61,7 @@ class MeetingNotesService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action != ACTION_START || recorder != null) return START_NOT_STICKY
+        resumeWakeAfterSession = intent.getBooleanExtra(EXTRA_RESUME_WAKE, false)
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             stopSelf()
             return START_NOT_STICKY
