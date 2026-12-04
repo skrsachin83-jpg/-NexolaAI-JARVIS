@@ -100,13 +100,13 @@ class SmartCore(context: Context) {
         if (matches.isEmpty()) return "Sir, local memory में “$target” से मिलती कोई saved बात नहीं मिली।"
         if (matches.size > 1) {
             return "Sir, एक से अधिक बातें मिल रही हैं। कृपया इनमें से किसे भूलना है, साफ बताइए:\n" +
-                matches.mapIndexed { index, item -> "\${index + 1}. \${item.second}" }.joinToString("\n")
+                matches.mapIndexed { index, item -> "${index + 1}. ${item.second}" }.joinToString("\n")
         }
         val match = matches.single()
         val updated = JSONArray()
         all.filterNot { it.first == match.first }.forEach { updated.put(it.second) }
         prefs.edit().putString(memoryKey, updated.toString()).apply()
-        return "ठीक है Sir, मैंने इस डिवाइस की Nexula memory से यह saved fact हटा दिया है: \${match.second}"
+        return "ठीक है Sir, मैंने इस डिवाइस की Nexula memory से यह saved fact हटा दिया है: ${match.second}"
     }
 
     fun getMemories(): List<String> {
