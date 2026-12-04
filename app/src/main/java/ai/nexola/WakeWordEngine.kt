@@ -253,7 +253,7 @@ class StreamingPreprocessor {
 /** Per-name model configuration; each model retains its own trigger state. */
 data class WakeModelConfig(
     val id: String,
-    val threshold: Float,
+    @Volatile var threshold: Float,
     val consecutiveFrames: Int = 2,
     val refractorySeconds: Double = 0.7
 )
@@ -284,6 +284,12 @@ class MultiWakeWordDetector(
     }
 
     fun armedNames(): List<String> = models.map { it.first.id }
+
+    fun setThreshold(id: String, value: Float): Boolean {
+        val model = models.firstOrNull { it.first.id.equals(id, ignoreCase = true) } ?: return false
+        model.first.threshold = value.coerceIn(0.05f, 0.99f)
+        return true
+    }
 
     fun step(chunk: FloatArray, len: Int, nowSec: Double): WakeCallCandidate? {
         pre.ingest(chunk, len)
