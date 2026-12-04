@@ -54,6 +54,7 @@ class MeetingNotesService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopRequested = true
+            updateNotification("Stopping recording and transcribing the final chunk", true)
             try { recorder?.stop() } catch (_: Exception) {}
             return START_NOT_STICKY
         }
