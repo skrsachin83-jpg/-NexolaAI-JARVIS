@@ -588,9 +588,8 @@ class MainActivity : Activity() {
         awaitingCommand = true
         sttErrorStreak = 0
         // A model may call only its own character. Missing model IDs are never broadcast.
-        temporaryAvatar = runCatching {
-            ai.nexola.jarvis.Avatar.valueOf(avatarId.uppercase(java.util.Locale.US))
-        }.getOrDefault(ai.nexola.jarvis.Avatar.NEXULA)
+        val callEvent = ai.nexola.jarvis.CallEvent.fromWakeModel(avatarId) ?: return
+        temporaryAvatar = callEvent.avatarId
         val avatar = selectedAvatar()
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar, visualActive = false)
         homeView?.setAvatar(avatar)
