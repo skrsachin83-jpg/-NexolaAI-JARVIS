@@ -287,7 +287,7 @@ class VoiceTrainingActivity : Activity() {
         }
         body.addView(prompt)
         body.addView(gap(8))
-        body.addView(label("Wake: say only “Nexula” in all 20 samples; vary your natural pitch and phone distance slightly. Non-wake: read the displayed Hindi sentence without saying Nexula. Owner: record your own voice. Other speaker: ask a different adult to record these samples. Keep a short pause before and after; do not shout.", 12f, NexulaTheme.TEXT_SECONDARY))
+        body.addView(label("Wake positives: say the displayed character name naturally in all 30 samples. Shared and hard negatives: read the displayed everyday sentence exactly, including ordinary mentions of Friday, Jarvis and similar-sounding words. Owner: record your own voice. Other speaker: ask a different adult. Vary pitch and phone distance slightly; do not shout.", 12f, NexulaTheme.TEXT_SECONDARY))
         body.addView(gap(12))
         record = button("●  RECORD SAMPLE")
         record.setOnClickListener { recordSample() }
