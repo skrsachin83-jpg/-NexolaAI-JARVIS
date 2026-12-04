@@ -92,6 +92,7 @@ class VoiceIntentRouterTest {
         assertEquals("Arijit Singh songs", (VoiceIntentRouter.route("YouTube pe Arijit Singh songs chalao") as VoiceIntent.YouTubeSearch).query)
         assertEquals("Bhojpuri hits", (VoiceIntentRouter.route("यूट्यूब पर Bhojpuri hits दिखाओ") as VoiceIntent.YouTubeSearch).query)
         assertEquals("lofi mix", (VoiceIntentRouter.route("play lofi mix on YouTube") as VoiceIntent.YouTubeSearch).query)
+        assertEquals("Friday hits", (VoiceIntentRouter.route("YouTube pe Friday hits chalao", sessionActive = true) as VoiceIntent.YouTubeSearch).query)
     }
 
     @Test fun calendarVoiceCommandsSelectTheRequestedWindow() {
