@@ -28,7 +28,7 @@ Scope: Android app only. These rules do not authorize changes to Cloudflare Work
 
 ## F. Interrupt and latency
 14. If a new user command arrives while SPEAKING, stop current audio within approximately 300 ms, cancel the in-flight request, then process the new command using the same locked character. Wake acknowledgement should begin within approximately 1 second; no beep or listening tone.
-15. The microphone is opened for user capture only in LISTENING. Wake detection remains on-device; no audio is sent off-device before the wake model detects Nexula.
+15. The microphone is opened for user capture only in LISTENING. Wake detection remains on-device; no audio is sent off-device before one of the installed name models detects its exact wake name.
 
 ## G. Multi-name wake extension
 16. Wake DSP (HPF, peak normalization, log-mel, CMN) is computed once per audio window and shared by all loaded name scorers. Each model retains its own threshold, consecutive-frame count, and refractory interval. When multiple models fire in one window, choose the highest `probability - threshold`; after any wake, enforce a 1.5 second global refractory while retaining the energy gate.
