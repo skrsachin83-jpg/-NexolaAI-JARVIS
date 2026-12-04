@@ -48,6 +48,10 @@ interface JarvisHost {
  *   onMicLevel(rmsDb)   from RecognitionListener.onRmsChanged
  *   stop()              when the service is destroyed
  */
+enum class CallSource { WAKE_WORD, VOICE_NAME, BUTTON }
+
+data class CallEvent(val avatarId: Avatar, val source: CallSource)
+
 class JarvisController(context: Context, private val host: JarvisHost) {
 
     private val app = context.applicationContext
@@ -111,20 +115,28 @@ class JarvisController(context: Context, private val host: JarvisHost) {
 
     // ---------- wake ----------
 
-    fun onWake() {
+    /** Backwards-compatible Nexula wake entry point. */
+    fun onWake() = onCallEvent(CallEvent(Avatar.NEXULA, CallSource.WAKE_WORD))
+
+    /**
+     * One generic character-call path for local wake models, explicit in-session names,
+     * and the in-app button. Only the requested avatar is selected and acknowledged.
+     */
+    fun onCallEvent(event: CallEvent) {
         start()
-        avatar = Avatar.NEXULA
+        avatar = event.avatarId
         main.removeCallbacks(timeout)
         showSurface()
+        OrbStateHolder.setAvatar(event.avatarId, explicitSwitch = true)
         OrbStateHolder.setMood(AutoMood.baseMood(app))
-        OrbStateHolder.setState(OrbState.LISTENING)
-        host.speak(wakeLine(), avatar, {
+        OrbStateHolder.setState(OrbState.SPEAKING)
+        host.speak(wakeLine(), event.avatarId, {
             OrbStateHolder.setState(OrbState.SPEAKING)
         }, {
-            OrbStateHolder.setState(OrbState.LISTENING)
             OrbStateHolder.setLevel(0f)
-            host.startListening()
-            main.postDelayed(timeout, 9000)
+            OrbStateHolder.setState(OrbState.IDLE)
+            overlay.hide(OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+            main.postDelayed({ overlay.hide(0) }, OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
         })
     }
 
