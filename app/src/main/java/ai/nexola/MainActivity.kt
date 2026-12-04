@@ -763,6 +763,8 @@ class MainActivity : Activity() {
             orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
             WakeWordService.resume(this)
         } else if (endingWakeCycle) {
+            wakeConversation = false
+            resumeWakeAfterSpeech = false
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
             orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
         }
