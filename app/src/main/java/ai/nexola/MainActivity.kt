@@ -1034,7 +1034,9 @@ speechRecognizerActive = false
         }
         if (wakeConversation || voiceSession) {
             ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
-            if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
+            val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+            if (keyguard.isKeyguardLocked) ai.nexola.jarvis.LockScreenLauncher.launch(this)
+            else if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
         }
         val token = ++speechCaptureToken
         speechRecognizerActive = true
@@ -1243,7 +1245,9 @@ speechRecognizerActive = false
                 ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
                 homeView?.setHudState(JarvisHUD.State.SPEAKING)
                 voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} SPEAKING")
-                if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
+                val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+                if (keyguard.isKeyguardLocked) ai.nexola.jarvis.LockScreenLauncher.launch(this)
+                else if (!activityResumed && orbOverlay.canShow()) orbOverlay.showAmbient()
             }
             onSpeakDone = {
                 pendingCloudFallbackText = null
