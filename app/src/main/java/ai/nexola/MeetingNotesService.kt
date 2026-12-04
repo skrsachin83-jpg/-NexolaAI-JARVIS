@@ -314,7 +314,7 @@ class MeetingNotesService : Service() {
         stopRequested = true
         try { recorder?.stop() } catch (_: Exception) {}
         // Resume only the already-enabled wake feature; this service never enables it.
-        if (prefs.getBoolean("wake_enabled", false) &&
+        if (resumeWakeAfterSession &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         ) {
             runCatching { WakeWordService.start(this) }
