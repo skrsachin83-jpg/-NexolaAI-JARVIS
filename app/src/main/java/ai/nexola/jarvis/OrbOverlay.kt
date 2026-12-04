@@ -71,8 +71,10 @@ class OrbOverlay(private val ctx: Context) {
                 root = frame
                 frame.alpha = 0f
                 frame.alpha = 1f
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 root = null
+                CallDebugLog.record(ctx, "Overlay addView failed: " + e.javaClass.simpleName)
+                CallFallbackNotifier.post(ctx, OrbStateHolder.snap.avatar.name)
             }
         }
     }
