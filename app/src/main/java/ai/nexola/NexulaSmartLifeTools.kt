@@ -41,7 +41,7 @@ class NexulaSmartLifeTools(private val activity: Activity) {
             val address = pendingCalendarAddress
             pendingCalendarAddress = "Sir"
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                readCalendarEvents(range, pendingCalendarAddress, callback)
+                readCalendarEvents(range, address, callback)
             } else {
                 callback("$address, Calendar permission नहीं मिली। आपकी meetings नहीं पढ़ी गईं। Android Settings में Nexula के लिए Calendar अनुमति दे सकते हैं।")
             }
