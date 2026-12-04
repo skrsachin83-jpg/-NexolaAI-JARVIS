@@ -1376,10 +1376,10 @@ speechRecognizerActive = false
 
     // PHONE AND APP CONTROL
 
-    private fun performPhoneAction(command: String): String? {
+    private fun performPhoneAction(command: String, confirmed: Boolean = false): String? {
         val cmd = command.lowercase(Locale.ROOT).trim()
-
-        deviceActions.handle(command)?.let { return it }
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (keyguard.isKeyguardLocked) return "Sir, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
 
         val openWords = listOf(
             "open", "kholo", "khol", "kholna", "khol do",
@@ -1387,6 +1387,20 @@ speechRecognizerActive = false
             "dikhao", "खोलो", "खोल", "खोल दो", "खोलना",
             "चालू करो", "चलाओ", "दिखाओ"
         )
+        if (!confirmed && openWords.any { cmd.contains(it) }) {
+            AlertDialog.Builder(this)
+                .setTitle("Confirm app action")
+                .setMessage("Sir, क्या मैं यह app खोलूँ?\n\n" + command)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Confirm") { _, _ ->
+                    val result = performPhoneAction(command, confirmed = true)
+                    if (result != null) finishLocalReply(command, result)
+                }
+                .show()
+            return "Sir, app खोलने से पहले आपकी पुष्टि माँगी है।"
+        }
+
+        deviceActions.handle(command, confirmed)?.let { return it }
 
         if (openWords.none { cmd.contains(it) }) return null
 
