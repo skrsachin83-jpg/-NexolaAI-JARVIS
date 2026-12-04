@@ -240,7 +240,12 @@ class WakeWordService : Service() {
             armedWakeNames = emptySet()
         }
         foregroundActive = false
-        setState(STATE_OFF, "")
+        val wakeStillEnabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+        if (wakeStillEnabled) {
+            state = STATE_OFF
+            message = "Wake Word stopped"
+            postRecoveryNotification("Wake Word stopped, tap to resume")
+        } else setState(STATE_OFF, "")
         super.onDestroy()
     }
 
@@ -372,7 +377,11 @@ class WakeWordService : Service() {
 
             rec = openRecorder()
             if (rec == null) {
-                setState(STATE_ERROR, "Could not open the microphone (is another app using it?)")
+                setState(STATE_PAUSED, "Mic busy — detection will resume automatically")
+                Handler(Looper.getMainLooper()).postDelayed({
+                    val enabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+                    if (foregroundActive && enabled && state == STATE_PAUSED) resumeDetector()
+                }, 2200L)
                 return
             }
             if (!run.get()) return
@@ -576,11 +585,27 @@ class WakeWordService : Service() {
         nm.createNotificationChannel(ch)
     }
 
+    private fun postRecoveryNotification(text: String) {
+        try {
+            createChannel()
+            val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            val resume = PendingIntent.getForegroundService(this, 8, Intent(this, WakeWordService::class.java).setAction(ACTION_START), flags)
+            val n = Notification.Builder(this, CHANNEL_ID).setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle("Nexola Wake Word").setContentText(text).setAutoCancel(true).setOngoing(false)
+                .addAction(Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_media_play), "Resume", resume).build()).build()
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID + 1, n)
+        } catch (e: Exception) { Log.w(TAG, "recovery notification unavailable", e) }
+    }
+
     private fun buildNotification(text: String): Notification {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
         val stopIntent = Intent(this, WakeWordService::class.java).setAction(ACTION_STOP)
         val stopPi = PendingIntent.getService(this, 1, stopIntent, flags)
+        val callIntent = Intent(this, CallPickerActivity::class.java).putExtra(CallPickerActivity.EXTRA_CALL_SOURCE, "NOTIFICATION")
+        val callPi = PendingIntent.getActivity(this, 4, callIntent, flags)
+        val callAction = Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_btn_speak_now), "Call character", callPi).build()
+
         val stopAction = Notification.Action.Builder(
             Icon.createWithResource(this, android.R.drawable.ic_media_pause),
             "Stop listening",
@@ -595,6 +620,7 @@ class WakeWordService : Service() {
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .addAction(stopAction)
+            .addAction(callAction)
 
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         if (launch != null) {
