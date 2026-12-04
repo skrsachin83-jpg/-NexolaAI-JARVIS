@@ -411,8 +411,4 @@ class JarvisHUD @JvmOverloads constructor(
         paint.alpha = 255
     }
 
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        // Animation stops automatically when the view is detached.
-    }
 }
