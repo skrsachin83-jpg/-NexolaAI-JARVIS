@@ -72,6 +72,7 @@ object OfflineAvatarSpeech {
             })
             val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "offline_${avatar.name}_${System.nanoTime()}")
             if (result == TextToSpeech.ERROR) {
+                activeEngine = null
                 tts.shutdown()
                 failed("Offline voice playback शुरू नहीं हो सका।")
             }
