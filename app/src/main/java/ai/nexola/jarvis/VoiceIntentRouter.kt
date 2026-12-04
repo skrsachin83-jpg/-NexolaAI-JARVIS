@@ -64,8 +64,8 @@ object VoiceIntentRouter {
             return VoiceIntent.SwitchAvatar(avatarMatch.first)
         }
 
-        if (silenceWords.containsMatchIn(t)) return VoiceIntent.Silence
         if (endSessionWords.containsMatchIn(t)) return VoiceIntent.EndSession
+        if (silenceWords.containsMatchIn(t)) return VoiceIntent.Silence
         if (words <= 4 && dismissWords.containsMatchIn(t)) return VoiceIntent.Dismiss
         if (system.containsMatchIn(t)) return VoiceIntent.SystemCheck
         if (weather.containsMatchIn(t)) return VoiceIntent.Weather
