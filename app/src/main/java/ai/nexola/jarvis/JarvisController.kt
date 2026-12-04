@@ -129,6 +129,12 @@ class JarvisController(context: Context, private val host: JarvisHost) {
      * One generic character-call path for local wake models, explicit in-session names,
      * and the in-app button. Only the requested avatar is selected and acknowledged.
      */
+    fun onCharacterNameCalled(requested: Avatar) =
+        onCallEvent(CallEvent(requested, CallSource.VOICE_NAME))
+
+    fun onButtonCall(requested: Avatar = avatar) =
+        onCallEvent(CallEvent(requested, CallSource.BUTTON))
+
     fun onCallEvent(event: CallEvent) {
         start()
         avatar = event.avatarId
@@ -143,7 +149,6 @@ class JarvisController(context: Context, private val host: JarvisHost) {
             OrbStateHolder.setLevel(0f)
             OrbStateHolder.setState(OrbState.IDLE)
             overlay.hide(OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
-            main.postDelayed({ overlay.hide(0) }, OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
         })
     }
 
