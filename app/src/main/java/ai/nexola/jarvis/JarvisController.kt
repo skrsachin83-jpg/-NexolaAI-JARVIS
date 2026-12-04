@@ -34,6 +34,7 @@ interface JarvisHost {
     fun stopSpeaking() {}
 
     fun isAppInForeground(): Boolean
+    fun onOverlayPermissionMissing() {}
 }
 
 /**
@@ -229,8 +230,9 @@ class JarvisController(context: Context, private val host: JarvisHost) {
                 host.startListening()
                 main.postDelayed(timeout, 9000)
             } else {
-                OrbStateHolder.setState(OrbState.LISTENING)
-                main.postDelayed(timeout, 2500)
+                OrbStateHolder.setState(OrbState.IDLE)
+                overlay.hide(OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+                main.postDelayed(timeout, OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
             }
         })
     }
@@ -253,6 +255,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
             isLocked() -> LockScreenLauncher.launch(app)
             host.isAppInForeground() -> {}
             overlay.canShow() -> overlay.show()
+            else -> host.onOverlayPermissionMissing()
         }
     }
 
