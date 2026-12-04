@@ -25,9 +25,9 @@ object CalendarAnswerFormatter {
         val prefix = address.ifBlank { "Sir" }
         if (events.isEmpty()) {
             return when (range) {
-                CalendarReadRange.TODAY -> $prefix, आज आपके Calendar में कोई meeting या event नहीं मिला।"
-                CalendarReadRange.TOMORROW -> $prefix, कल आपके Calendar में कोई meeting या event नहीं मिला।"
-                CalendarReadRange.NEXT_EVENT -> $prefix, आपके Calendar में अभी कोई अगला event नहीं मिला।"
+                CalendarReadRange.TODAY -> prefix + ", आज आपके Calendar में कोई meeting या event नहीं मिला।"
+                CalendarReadRange.TOMORROW -> prefix + ", कल आपके Calendar में कोई meeting या event नहीं मिला।"
+                CalendarReadRange.NEXT_EVENT -> prefix + ", आपके Calendar में अभी कोई अगला event नहीं मिला।"
             }
         }
         val timeFormat = SimpleDateFormat("h:mm a", locale)
@@ -39,14 +39,14 @@ object CalendarAnswerFormatter {
                 val date = if (range == CalendarReadRange.NEXT_EVENT) dateFormat.format(Date(event.beginMillis)) + ", " else ""
                 date + timeFormat.format(Date(event.beginMillis))
             }
-            val place = event.location?.takeIf { it.isNotBlank() }?.let { ", जगह $it" } ?: ""
-            "${index + 1}. ${event.title.ifBlank { "बिना शीर्षक का event" }}, $timing$place"
+            val place = event.location?.takeIf { it.isNotBlank() }?.let { ", जगह " + it } ?: ""
+            (index + 1).toString() + ". " + event.title.ifBlank { "बिना शीर्षक का event" } + ", " + timing + place
         }
         val heading = when (range) {
             CalendarReadRange.TODAY -> "आज का schedule"
             CalendarReadRange.TOMORROW -> "कल का schedule"
             CalendarReadRange.NEXT_EVENT -> "आपका अगला schedule"
         }
-        return $prefix, $heading यह है:\n + lines.joinToString("\n")
+        return prefix + ", " + heading + " यह है:\n" + lines.joinToString("\n")
     }
 }
