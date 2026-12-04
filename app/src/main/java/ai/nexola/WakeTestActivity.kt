@@ -59,6 +59,8 @@ class WakeTestActivity : Activity() {
                     lastWakeInfo = "Last wake: $id at $t (probability " + String.format(Locale.US, "%.2f", p) + ")"
                     debugEvents.add(0, "$t  $id  p=" + String.format(Locale.US, "%.3f", p))
                     while (debugEvents.size > 20) debugEvents.removeAt(debugEvents.lastIndex)
+                    getSharedPreferences(WakeWordService.PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("wake_debug_log", debugEvents.joinToString("\n")).apply()
                     refresh()
                 }
             }
@@ -69,6 +71,9 @@ class WakeTestActivity : Activity() {
         super.onCreate(savedInstanceState)
         val d = resources.displayMetrics.density
         fun dp(v: Int): Int = (v * d).toInt()
+        val savedDebug = getSharedPreferences(WakeWordService.PREFS, Context.MODE_PRIVATE)
+            .getString("wake_debug_log", "") ?: ""
+        debugEvents.addAll(savedDebug.split("\n").filter { it.isNotBlank() }.take(20))
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
