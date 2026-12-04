@@ -110,7 +110,7 @@ Meeting Notes is implemented as a separate opt-in mode described below. It remai
 
 
 ## N. Optional Meeting Notes mode
-31. Meeting Notes is OFF by default. It starts only after an explicit tap through Tools → Meeting Notes → Start a new recording → participant notice confirmation. It never starts from boot, wake-word detection, or app launch.
+31. Meeting Notes is OFF by default. It can be invoked by tapping Tools → Meeting Notes → Start a new recording or saying “start meeting notes”; either path opens the participant notice and recording starts only after the user explicitly confirms. It never starts from boot, wake-word detection, or app launch.
 32. Before each recording session, tell the user to inform all participants and obtain any required consent. Do not start recording if the user cancels or denies microphone/notification permission.
 33. While active, run a microphone foreground service and show a persistent notification with a Stop action. Stop immediately on user request; finish transcription of already captured chunks, then summarize.
 34. Capture in short in-memory WAV chunks and send each chunk to the existing /stt route. Do not save raw audio files. Do not record when Meeting Notes mode is inactive.
