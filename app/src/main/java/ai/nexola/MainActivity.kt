@@ -618,7 +618,7 @@ class MainActivity : Activity() {
             ai.nexola.jarvis.LockScreenLauncher.launch(this)
         } else if (!activityResumed && orbOverlay.canShow()) {
             orbOverlay.showAmbient()
-        } else if (!keyguard.isKeyguardLocked && !orbOverlay.canShow()) {
+        } else if (!keyguard.isKeyguardLocked && !activityResumed && !orbOverlay.canShow()) {
             ai.nexola.jarvis.CallFallbackNotifier.post(this, avatar.name)
             if (overlayPromptDue()) showOverlayPermissionDialog()
         }
