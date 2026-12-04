@@ -50,7 +50,14 @@ interface JarvisHost {
  */
 enum class CallSource { WAKE_WORD, VOICE_NAME, BUTTON }
 
-data class CallEvent(val avatarId: Avatar, val source: CallSource)
+data class CallEvent(val avatarId: Avatar, val source: CallSource) {
+    companion object {
+        fun fromWakeModel(id: String): CallEvent? {
+            val avatar = runCatching { Avatar.valueOf(id.trim().uppercase(Locale.US)) }.getOrNull() ?: return null
+            return CallEvent(avatar, CallSource.WAKE_WORD)
+        }
+    }
+}
 
 class JarvisController(context: Context, private val host: JarvisHost) {
 
