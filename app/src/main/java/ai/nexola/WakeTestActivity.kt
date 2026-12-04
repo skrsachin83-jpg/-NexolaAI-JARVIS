@@ -248,7 +248,7 @@ class WakeTestActivity : Activity() {
     private fun addSensitivityControl(root: LinearLayout, id: String) {
         val prefs = getSharedPreferences(WakeWordService.PREFS, Context.MODE_PRIVATE)
         val key = WakeWordService.PREF_THRESHOLD_PREFIX + id.lowercase(Locale.US)
-        val saved = prefs.getFloat(key, 0.65f)
+        val saved = prefs.getFloat(key, 0.85f)
         val label = TextView(this).apply {
             textSize = 13f
             setTextColor(Color.parseColor("#14243A"))
