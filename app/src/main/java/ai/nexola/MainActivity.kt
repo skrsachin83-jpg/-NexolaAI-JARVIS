@@ -148,6 +148,8 @@ class MainActivity : Activity() {
             ai.nexola.jarvis.LockScreenLauncher.launch(this)
         } else if (!keyguard.isKeyguardLocked && conversationActive && orbOverlay.canShow()) {
             if (ai.nexola.jarvis.OrbBehaviorPolicy.shouldDraw(ai.nexola.jarvis.OrbStateHolder.snap.state)) orbOverlay.showAmbient()
+        } else if (!keyguard.isKeyguardLocked && conversationActive && !orbOverlay.canShow() && overlayPromptDue()) {
+            showOverlayPermissionDialog()
         }
         super.onPause()
     }
