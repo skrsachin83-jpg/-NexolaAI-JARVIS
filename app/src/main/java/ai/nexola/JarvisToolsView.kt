@@ -126,6 +126,11 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
 
         addOption(list, "WAKE WORD TEST",
             "Test Nexula wake-word detection and microphone behavior", "WAKE_TEST")
+
+        addSection(list, "MEETING NOTES")
+
+        addOption(list, "MEETING NOTES",
+            "Start recording only after confirmation, stop from the persistent notification, and review or delete summaries saved on this device", "MEETING_NOTES")
     }
 
     private fun addSection(
