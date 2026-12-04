@@ -30,6 +30,7 @@ class NexulaSmartLifeTools(private val activity: Activity) {
     private var pendingLocationReply: ((String) -> Unit)? = null
     private var pendingCalendarReply: ((String) -> Unit)? = null
     private var pendingCalendarRange: CalendarReadRange? = null
+    private var pendingCalendarAddress: String = "Sir"
 
     fun onPermissionResult(requestCode: Int, grantResults: IntArray): Boolean {
         if (requestCode == REQUEST_CALENDAR) {
@@ -37,10 +38,12 @@ class NexulaSmartLifeTools(private val activity: Activity) {
             val range = pendingCalendarRange ?: CalendarReadRange.TODAY
             pendingCalendarReply = null
             pendingCalendarRange = null
+            val address = pendingCalendarAddress
+            pendingCalendarAddress = "Sir"
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                readCalendarEvents(range, "Sir", callback)
+                readCalendarEvents(range, pendingCalendarAddress, callback)
             } else {
-                callback("Sir, Calendar permission नहीं मिली। आपकी meetings नहीं पढ़ी गईं। Android Settings में Nexula के लिए Calendar अनुमति दे सकते हैं।")
+                callback("$address, Calendar permission नहीं मिली। आपकी meetings नहीं पढ़ी गईं। Android Settings में Nexula के लिए Calendar अनुमति दे सकते हैं।")
             }
             return true
         }
@@ -121,6 +124,7 @@ class NexulaSmartLifeTools(private val activity: Activity) {
             .setPositiveButton("अनुमति दें") { _, _ ->
                 pendingCalendarReply = reply
                 pendingCalendarRange = range
+                pendingCalendarAddress = address
                 activity.requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQUEST_CALENDAR)
             }
             .show()
