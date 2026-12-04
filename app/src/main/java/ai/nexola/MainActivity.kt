@@ -1654,7 +1654,7 @@ speechRecognizerActive = false
         android.app.AlertDialog.Builder(this)
             .setTitle("Before recording")
             .setMessage(
-                "Meeting Notes is OFF until you explicitly start it. When started, Nexula records microphone audio in short chunks and sends those chunks to the existing speech-to-text service, then asks the Worker to prepare a summary. Audio is not saved as a recording file.\n\n" +
+                "Meeting Notes is OFF until you explicitly start it. When started, Nexula records microphone audio in short chunks and sends those chunks to the existing speech-to-text service, then sends the transcript to the Worker /chat endpoint for a summary; the Worker may retain the submitted transcript in the account chat history. The summary is saved on this device. Audio is not saved as a recording file.\n\n" +
                 "Please inform every meeting participant that audio is being recorded and obtain any consent required for your meeting. A persistent notification with a Stop button remains visible while recording. Recording stops only when you press Stop or an error occurs."
             )
             .setNegativeButton("Cancel", null)
