@@ -607,6 +607,7 @@ class MainActivity : Activity() {
         val callEvent = if (source == ai.nexola.jarvis.CallSource.WAKE_WORD) ai.nexola.jarvis.CallEvent.fromWakeModel(avatarId) else runCatching { ai.nexola.jarvis.CallEvent(ai.nexola.jarvis.Avatar.valueOf(avatarId.uppercase(Locale.ROOT)), source) }.getOrNull()
         if (callEvent == null) return
         temporaryAvatar = callEvent.avatarId
+        prefs.edit().putString("last_called_avatar", callEvent.avatarId.name).apply()
         val avatar = selectedAvatar()
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar, visualActive = false)
         homeView?.setAvatar(avatar)
