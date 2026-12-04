@@ -52,14 +52,15 @@ FRAME_WINDOW[(N_FFT-WIN)//2:(N_FFT-WIN)//2+WIN] = signal.windows.hann(WIN, sym=F
 
 def features(audio):
     x = _filter(audio)
-    peak = float(np.max(np.abs(x))) if len(x) else 0.0
-    if peak > 1e-6: x = x / peak
     if len(x) < SR: x = np.pad(x, (0, SR-len(x)))
     if len(x) > SR:
         # Pick the loudest 1-second region to centre a spoken sample.
         starts = range(0, len(x)-SR+1, SR//4)
         start = max(starts, key=lambda i: float(np.mean(x[i:i+SR]**2)))
         x = x[start:start+SR]
+    # Match Android: peak-normalize the final 1-second filtered inference window.
+    peak = float(np.max(np.abs(x))) if len(x) else 0.0
+    if peak > 1e-6: x = x / peak
     frames = np.empty((N_MELS, N_FRAMES), np.float32)
     for i in range(N_FRAMES):
         lo = i * HOP - N_FFT//2
