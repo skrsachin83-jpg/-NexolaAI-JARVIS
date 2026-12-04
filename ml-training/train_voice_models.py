@@ -112,7 +112,7 @@ def augment(x):
         m=random.randrange(0,N_MELS-4); y[m:m+4,:]=0
     return y
 
-def train_model(pos, neg, out_path, label, epochs=35):
+def train_model(pos, neg, out_path, label, epochs=35, negative_seconds=None, min_precision=0.90, min_recall=0.90, max_false_triggers_per_hour=1.0):
     if len(pos)<20 or len(neg)<20:
         raise RuntimeError(f"{label}: need at least 20 positive and 20 negative recordings; got {len(pos)} and {len(neg)}")
     samples = [(x,1) for x in pos] + [(x,0) for x in neg]
@@ -157,6 +157,26 @@ def train_model(pos, neg, out_path, label, epochs=35):
         balanced, chosen, tpr, tnr, fpr=max(scored,key=lambda row:row[0])
         pred=probs>=chosen
         accuracy=float((pred==val_y).mean())
+        tp=float(((pred==1)&(val_y==1)).sum())
+        tn=float(((pred==0)&(val_y==0)).sum())
+        fp=float(((pred==1)&(val_y==0)).sum())
+        fn=float(((pred==0)&(val_y==1)).sum())
+        precision=tp/max(1.0,tp+fp)
+        recall=tp/max(1.0,tp+fn)
+        heldout_negative_seconds=(negative_seconds or len(neg)*4.5) * (n_neg/max(1,len(neg)))
+        false_triggers_per_hour=fp/max(1e-9,heldout_negative_seconds/3600.0)
+        checks={
+            "precision_pass": precision >= min_precision,
+            "recall_pass": recall >= min_recall,
+            "false_triggers_per_hour_pass": false_triggers_per_hour <= max_false_triggers_per_hour,
+        }
+        if not all(checks.values()):
+            raise RuntimeError(
+                f"{label}: validation rejected export: precision={precision:.3f} "
+                f"(min {min_precision:.2f}), recall={recall:.3f} (min {min_recall:.2f}), "
+                f"false triggers/hour={false_triggers_per_hour:.2f} "
+                f"(max {max_false_triggers_per_hour:.2f}); checks={checks}"
+            )
     out_path.parent.mkdir(parents=True,exist_ok=True)
     torch.onnx.export(model.cpu(),torch.zeros(1,N_MELS,N_FRAMES),str(out_path),
         input_names=["mel"],output_names=["logit"],opset_version=17,
@@ -180,6 +200,9 @@ def main():
     ap.add_argument("--dataset",required=True,help="Voice Training Studio ZIP or extracted folder")
     ap.add_argument("--out",default="trained_models")
     ap.add_argument("--epochs",type=int,default=35)
+    ap.add_argument("--min-precision",type=float,default=0.90)
+    ap.add_argument("--min-recall",type=float,default=0.90)
+    ap.add_argument("--max-false-triggers-per-hour",type=float,default=1.0)
     ap.add_argument("--install-assets",action="store_true",
                     help="Explicitly copy trained ONNX/JSON files into app/src/main/assets (overwrites matching model assets)")
     args=ap.parse_args()
@@ -197,30 +220,66 @@ def main():
         root=extracted
     else: root=work
     # The ZIP stores paths under voice_training/...
-    wake_pos=read_group(root,"wake_positive")
-    wake_neg=read_group(root,"wake_negative")
+    shared_neg=read_group(root,"wake_negative")
+    hard_neg=read_group(root,"wake_hard_negative")
+    wake_neg=shared_neg+hard_neg
+    def group_seconds(folders):
+        total=0.0
+        for folder in folders:
+            for wav in sorted((root/"voice_training"/folder).glob("*.wav")):
+                info=sf.info(wav)
+                total += float(info.frames)/float(info.samplerate)
+        return total
+    negative_seconds=group_seconds(["wake_negative","wake_hard_negative"])
     owner_pos=read_group(root,"owner_positive")
     owner_neg=read_group(root,"owner_negative")
     out=Path(args.out); out.mkdir(parents=True,exist_ok=True)
+    staging=out/".staging"
+    if staging.exists(): shutil.rmtree(staging)
+    staging.mkdir(parents=True)
     report={}
-    report["wake"]=train_model(wake_pos,wake_neg,out/"wake.onnx","wake",args.epochs)
-    report["owner"]=train_model(owner_pos,owner_neg,out/"owner.onnx","owner",args.epochs)
-    (out/"training_report.json").write_text(json.dumps(report,indent=2))
-    (out/"wake.json").write_text(json.dumps({
-        "phrase":"Nexula","threshold":report["wake"]["threshold"],"sample_rate":SR,"audio_window_samples":SR,
-        "n_mels":N_MELS,"n_fft":N_FFT,"hop_length":HOP,"win_length":WIN,
-        "window_frames":100,"model_size":"personal-tiny-cnn",
-        "training_report":"training_report.json"},indent=2))
-    (out/"owner.json").write_text(json.dumps({
+    wake_specs=[
+        ("nexula","wake_positive","wake.onnx","wake.json","Nexula"),
+        ("jarvis","wake_jarvis_positive","wake_jarvis.onnx","wake_jarvis.json","Jarvis"),
+        ("ultron","wake_ultron_positive","wake_ultron.onnx","wake_ultron.json","Ultron"),
+        ("friday","wake_friday_positive","wake_friday.onnx","wake_friday.json","Friday"),
+        ("riya","wake_riya_positive","wake_riya.onnx","wake_riya.json","Riya"),
+    ]
+    for model_id,folder,onnx_name,json_name,phrase in wake_specs:
+        positives=read_group(root,folder)
+        report[model_id]=train_model(
+            positives,wake_neg,staging/onnx_name,model_id,args.epochs,
+            negative_seconds=negative_seconds,
+            min_precision=args.min_precision,
+            min_recall=args.min_recall,
+            max_false_triggers_per_hour=args.max_false_triggers_per_hour)
+        (staging/json_name).write_text(json.dumps({
+            "phrase":phrase,"threshold":report[model_id]["threshold"],
+            "sample_rate":SR,"audio_window_samples":SR,"n_mels":N_MELS,
+            "n_fft":N_FFT,"hop_length":HOP,"win_length":WIN,
+            "window_frames":100,"model_size":"personal-tiny-cnn",
+            "trigger":{"consecutive_frames":2,"refractory_seconds":0.7},
+            "energy_gate":{"rms_threshold_dbfs":-55.0,"voice_band_min_fraction":0.15},
+            "training_report":"training_report.json"},indent=2))
+    report["owner"]=train_model(owner_pos,owner_neg,staging/"owner.onnx","owner",args.epochs)
+    (staging/"owner.json").write_text(json.dumps({
         "threshold":report["owner"]["threshold"],"sample_rate":SR,"n_mels":N_MELS,"n_fft":N_FFT,
         "hop_length":HOP,"win_length":WIN,"model":"owner.onnx",
         "warning":"Not suitable as sole authentication for financial, account, or other high-risk actions."},indent=2))
+    (staging/"training_report.json").write_text(json.dumps(report,indent=2))
+    # No model is copied to the release bundle until every name passes validation.
+    for item in staging.iterdir():
+        if item.is_file(): shutil.copy2(item,out/item.name)
+    shutil.rmtree(staging)
     if args.install_assets:
         assets=Path("app/src/main/assets")
         assets.mkdir(parents=True,exist_ok=True)
-        for name in ("wake.onnx","owner.onnx","wake.json","owner.json"):
+        for model_id,_,onnx_name,json_name,_ in wake_specs:
+            shutil.copy2(out/onnx_name,assets/onnx_name)
+            shutil.copy2(out/json_name,assets/json_name)
+        for name in ("owner.onnx","owner.json","training_report.json"):
             shutil.copy2(out/name,assets/name)
-        print("Trained models copied to app/src/main/assets. Review and test before release.")
+        print("Validated wake models copied to app/src/main/assets. Review and test before release.")
     print(json.dumps(report,indent=2))
     print(f"Models written to {out.resolve()}")
 if __name__=="__main__": main()
