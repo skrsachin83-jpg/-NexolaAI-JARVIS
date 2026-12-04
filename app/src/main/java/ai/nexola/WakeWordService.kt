@@ -392,7 +392,11 @@ class WakeWordService : Service() {
             while (run.get()) {
                 val n = rec.read(shorts, 0, CHUNK_SAMPLES)
                 if (n < 0) {
-                    setState(STATE_ERROR, "Microphone read error ($n)")
+                    setState(STATE_PAUSED, "Mic busy — detection will resume automatically")
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        val enabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SERVICE_WAKE_ENABLED, false)
+                        if (foregroundActive && enabled && state == STATE_PAUSED) resumeDetector()
+                    }, 2200L)
                     return
                 }
                 if (n == 0) continue
