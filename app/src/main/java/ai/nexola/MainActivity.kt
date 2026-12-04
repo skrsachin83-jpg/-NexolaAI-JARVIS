@@ -1266,33 +1266,67 @@ speechRecognizerActive = false
         speechHandler.postDelayed(task, 1200)
     }
 
+    private fun onSpeechOutputComplete() {
+        ttsSpeaking = false
+        if (speechRecognizerActive) {
+            stopSpeechCapture()
+            speechRecognizerActive = false
+        }
+        homeView?.setHudState(JarvisHUD.State.IDLE)
+        scheduleCharacterExit()
+        if (listenAfterSpeech) {
+            listenAfterSpeech = false
+            if (wakeConversation || voiceSession) {
+                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+            }
+            orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+            startSpeech()
+        } else {
+            ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+            orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+            finishConversationCycle()
+        }
+    }
+
+    private fun onSpeechOutputFailure(voiceAvatar: Avatar, reason: String) {
+        ttsSpeaking = false
+        listenAfterSpeech = false
+        if (speechRecognizerActive) {
+            stopSpeechCapture()
+            speechRecognizerActive = false
+        }
+        homeView?.setHudState(JarvisHUD.State.IDLE)
+        voiceView?.setVoiceStatus("${voiceAvatar.displayName.uppercase()} VOICE ERROR")
+        ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
+        orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+        val now = System.currentTimeMillis()
+        if (now - lastVoiceErrorDialogAt >= 60_000L) {
+            lastVoiceErrorDialogAt = now
+            if (!isFinishing && !isDestroyed) {
+                AlertDialog.Builder(this)
+                    .setTitle("${voiceAvatar.displayName} Voice Error")
+                    .setMessage("इस character की saved cloud और offline आवाज़ उपलब्ध नहीं है।\n\n" + reason + "\n\nकिसी दूसरे character या phone-default voice का उपयोग नहीं किया गया।")
+                    .setPositiveButton("OK", null)
+                    .show()
+            } else {
+                showToast(reason.take(180))
+            }
+        }
+        finishConversationCycle()
+    }
+
     private fun speakText(text: String, voiceAvatarOverride: ai.nexola.jarvis.Avatar? = null, quick: Boolean = false) {
-        if (text.isBlank()) {
-            finishConversationCycle()
-            return
-        }
-
+        if (text.isBlank()) { finishConversationCycle(); return }
         val cleanText = smartCore.cleanForSpeech(text)
-        if (cleanText.isBlank()) {
-            finishConversationCycle()
-            return
-        }
+        if (cleanText.isBlank()) { finishConversationCycle(); return }
 
-        val languageMode = prefs.getString("tts_language_mode", "AUTO") ?: "AUTO"
-        val language = when (languageMode) {
-            "HI" -> Locale("hi", "IN")
-            "EN" -> Locale.US
-            else -> localeForText(cleanText)
-        }
         cancelCharacterExit()
-        // The visible persona and its locked voice must always use the same avatar selection.
         val selected = voiceAvatarOverride ?: selectedAvatar()
         val voiceAvatar = voiceAvatarFor(selected)
-        // Speech is generated only by the locked Cloudflare/Gemini avatar profile.
-        // Never initialize or invoke the Android device-default TTS engine here.
         homeView?.setAvatar(selected)
         voiceView?.setAvatar(selected)
-        // Explicitly activate this exact persona portrait for the current utterance.
         ai.nexola.jarvis.OrbStateHolder.setAvatar(selected, visualActive = false)
 
         if (wakeEnabled &&
@@ -1310,58 +1344,34 @@ speechRecognizerActive = false
         ttsSpeaking = true
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("${selected.displayName.uppercase()} SPEAKING")
-        val offlineEnabled = prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)
-        if (offlineEnabled) {
-            val configured = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
-                !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
-            if (!configured) {
-                ttsSpeaking = false
-                listenAfterSpeech = false
-                showToast("Offline voice अभी सेट नहीं है। Voice Studio में पहले आवाज़ चुनें।")
-                voiceView?.setVoiceStatus("OFFLINE VOICE NOT SET")
-                finishConversationCycle()
-                return
-            }
-            OfflineAvatarSpeech.speak(
-                this, voiceAvatar, cleanText,
-                started = {
-                    ttsSpeaking = true
-                    ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
-                },
-                completed = {
-                    ttsSpeaking = false
-                    homeView?.setHudState(JarvisHUD.State.IDLE)
-                    scheduleCharacterExit()
-                    if (listenAfterSpeech) {
-                        listenAfterSpeech = false
-                        orbOverlay.hide(1200)
-                        startSpeech()
-                    } else {
-                        ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
-                        orbOverlay.hide(1200)
-                        finishConversationCycle()
-                    }
-                },
-                failed = { reason ->
-                    ttsSpeaking = false
-                    listenAfterSpeech = false
-                    voiceView?.setVoiceStatus("OFFLINE VOICE ERROR")
-                    if (!reason.startsWith("Offline voice is not configured")) showToast(reason)
-                    finishConversationCycle()
-                }
-            )
-            return
-        }
+
+        // Cloud Voice Studio for this exact avatar is always attempted first.
+        pendingCloudFallbackText = cleanText
+        pendingCloudFallbackAvatar = voiceAvatar
         val voice = humanVoice
         if (voice != null) {
             if (quick) voice.speakQuick(cleanText, voiceAvatar) else voice.speak(cleanText, voiceAvatar)
-        } else {
-            ttsSpeaking = false
-            listenAfterSpeech = false
-            voiceView?.setVoiceStatus("VOICE OUTPUT UNAVAILABLE")
-            finishConversationCycle()
+            return
         }
+
+        pendingCloudFallbackText = null
+        pendingCloudFallbackAvatar = null
+        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+        if (!offlineSaved) {
+            onSpeechOutputFailure(voiceAvatar, "Cloud voice client unavailable and no saved offline voice exists.")
+            return
+        }
+        OfflineAvatarSpeech.speak(
+            this, voiceAvatar, cleanText,
+            started = {
+                ttsSpeaking = true
+                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+                homeView?.setHudState(JarvisHUD.State.SPEAKING)
+            },
+            completed = { onSpeechOutputComplete() },
+            failed = { reason -> onSpeechOutputFailure(voiceAvatar, reason) }
+        )
     }
 
     // PHONE AND APP CONTROL
