@@ -596,6 +596,15 @@ class MainActivity : Activity() {
         val message = raw.trim()
 
         if (message.isEmpty() || isSending) return
+        if (ai.nexola.jarvis.OrbBehaviorPolicy.shouldInterrupt(ai.nexola.jarvis.OrbStateHolder.snap.state, true)) {
+            listenAfterSpeech = false
+            ttsSpeaking = false
+            pendingCloudFallbackText = null
+            pendingCloudFallbackAvatar = null
+            try { humanVoice?.stop() } catch (_: Exception) {}
+            OfflineAvatarSpeech.stop()
+            cancelCharacterExit()
+        }
         if (!voiceSession) awaitingCommand = false
         sttErrorStreak = 0
 
