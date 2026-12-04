@@ -658,7 +658,7 @@ class MainActivity : Activity() {
 
         if (allowLocalCommands) {
             val startMeetingNotes = Regex(
-                """^(?:please\\s+)?(?:start|begin|record|शुरू करो|रिकॉर्ड शुरू करो)\\s+(?:a\\s+)?(?:meeting\\s+notes|meeting\\s+recording)$|^meeting\\s+notes\\s+(?:start|begin|record|शुरू करो)$""",
+                """^(?:please\s+)?(?:start|begin|record|शुरू करो|रिकॉर्ड शुरू करो)\s+(?:a\s+)?(?:meeting\s+notes|meeting\s+recording)$|^meeting\s+notes\s+(?:start|begin|record|शुरू करो)$""",
                 RegexOption.IGNORE_CASE
             ).matches(message.trim())
             if (startMeetingNotes) {
