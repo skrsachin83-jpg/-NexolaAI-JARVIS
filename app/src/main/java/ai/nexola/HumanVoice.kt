@@ -55,7 +55,7 @@ class HumanVoice(
         stop()
         val id = ++requestId
         io.execute {
-            val file = fetchWav(text, avatar)
+            val file = fetchWav(text, avatar, requestToken = id)
             main.post {
                 if (id != requestId) {
                     file?.delete()
@@ -121,7 +121,7 @@ class HumanVoice(
         warmIo.shutdown()
     }
 
-    private fun fetchWav(text: String, avatar: Avatar, dest: File? = null, quickCache: Boolean = false): File? {
+    private fun fetchWav(text: String, avatar: Avatar, dest: File? = null, quickCache: Boolean = false, requestToken: Int? = null): File? {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(workerUrl.trimEnd('/') + "/tts-human/" + avatar.name.lowercase()).openConnection() as HttpURLConnection).apply {
@@ -132,6 +132,11 @@ class HumanVoice(
                 setRequestProperty("Content-Type", "application/json")
             }
             activeConnection = connection
+            if (requestToken != null && requestToken != requestId) {
+                connection.disconnect()
+                if (activeConnection === connection) activeConnection = null
+                return null
+            }
             val payload = JSONObject()
                 .put("text", text.take(600))
                 .put("avatar", avatar.name.lowercase())
