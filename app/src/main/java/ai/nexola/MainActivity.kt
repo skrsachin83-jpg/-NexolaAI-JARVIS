@@ -193,7 +193,7 @@ class MainActivity : Activity() {
         if (wakeLaunch) {
             intent?.removeExtra(WakeWordService.EXTRA_WAKE_LAUNCH)
             handleWakeLaunch()
-        } else if (savedInstanceState == null) {
+        } else if (savedInstanceState == null && prefs.getBoolean("startup_greeting_enabled", false)) {
             speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA, quick = true)
         }
     }
@@ -619,7 +619,7 @@ class MainActivity : Activity() {
         voiceView?.addTranscript("Sir", message, true)
 
         if (allowLocalCommands) {
-            when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message, sessionActive = true)) {
+            when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message, sessionActive = (voiceSession || wakeConversation || ai.nexola.jarvis.OrbStateHolder.snap.state != ai.nexola.jarvis.OrbState.IDLE))) {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
                     avatarResetTask?.let(speechHandler::removeCallbacks)
                     avatarResetTask = null
