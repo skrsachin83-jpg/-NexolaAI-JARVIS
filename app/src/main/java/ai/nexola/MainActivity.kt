@@ -272,7 +272,9 @@ class MainActivity : Activity() {
             setAvatar(selectedAvatar())
             listener = object : JarvisVoiceView.Listener {
                 override fun onVoiceToggle() {
-                    if (voiceSession) {
+                    if (ttsSpeaking) {
+                        interruptSpeechAndListen()
+                    } else if (voiceSession) {
                         stopVoiceSession()
                     } else {
                         startVoiceSession()
@@ -920,6 +922,26 @@ speechRecognizerActive = false
     }
 
     // VOICE
+
+    /** Mic-button barge-in: stop the current avatar immediately, then capture in LISTENING. */
+    private fun interruptSpeechAndListen() {
+        listenAfterSpeech = false
+        ttsSpeaking = false
+        pendingCloudFallbackText = null
+        pendingCloudFallbackAvatar = null
+        try { humanVoice?.stop() } catch (_: Exception) {}
+        OfflineAvatarSpeech.stop()
+        cancelCharacterExit()
+        if (speechRecognizerActive) stopSpeechCapture()
+        if (!voiceSession && !wakeConversation) {
+            startVoiceSession()
+            return
+        }
+        ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.LISTENING)
+        voiceView?.setListening(true)
+        voiceView?.setVoiceStatus("LISTENING")
+        startSpeech()
+    }
 
     private fun startVoiceSession() {
         voiceSession = true
