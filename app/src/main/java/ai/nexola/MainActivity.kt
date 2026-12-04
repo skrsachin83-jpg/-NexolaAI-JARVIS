@@ -121,6 +121,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        WakeWordService.uiAttached = true
         // If Android reclaimed the process/service while the user had explicitly enabled
         // Wake Word, restart it from this visible Activity. Never auto-enable it otherwise.
         if (wakeEnabled && !WakeWordService.isActive() &&
@@ -139,6 +140,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         activityResumed = false
+        WakeWordService.uiAttached = false
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         val conversationActive = voiceSession || wakeConversation
         val wakeListening = wakeEnabled && WakeWordService.state == WakeWordService.STATE_LISTENING
@@ -171,7 +173,6 @@ class MainActivity : Activity() {
         homeView?.setAvatar(selectedAvatar())
         voiceView?.setAvatar(selectedAvatar())
         registerWakeReceiver()
-        WakeWordService.uiAttached = true
         prefetchQuickLines()
 
         homeView?.setWakeWordEnabled(wakeEnabled)
