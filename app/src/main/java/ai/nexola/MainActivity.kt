@@ -1306,6 +1306,7 @@ speechRecognizerActive = false
                 pendingCloudFallbackText = null
                 pendingCloudFallbackAvatar = null
                 val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+                    prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false) &&
                     !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
                 if (fallbackText != null && fallbackAvatar != null && AvatarVoiceRouting.canFallbackFor(voiceAvatar, fallbackAvatar) && offlineSaved) {
                     OfflineAvatarSpeech.speak(
@@ -1382,6 +1383,7 @@ speechRecognizerActive = false
         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
         orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
         val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+            prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false) &&
             !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
         val setupHint = if (offlineSaved) "" else "\n\nTools -> Offline Voice Studio me is character ki awaaz set karein"
         val now = System.currentTimeMillis()
@@ -1440,6 +1442,7 @@ speechRecognizerActive = false
         pendingCloudFallbackText = null
         pendingCloudFallbackAvatar = null
         val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+            prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false) &&
             !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
         if (!offlineSaved) {
             onSpeechOutputFailure(voiceAvatar, "Cloud voice client unavailable and no saved offline voice exists.")

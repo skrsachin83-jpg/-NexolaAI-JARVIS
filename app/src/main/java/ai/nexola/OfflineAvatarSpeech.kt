@@ -37,9 +37,10 @@ object OfflineAvatarSpeech {
         val prefs = app.getSharedPreferences("nexolaai", Context.MODE_PRIVATE)
         val name = prefs.getString("offline_voice_voice_name_${avatar.name}", null)
         val isSet = prefs.getBoolean("offline_voice_is_set_${avatar.name}", false)
-        if (!isSet || name.isNullOrBlank()) {
+        val isEnabled = prefs.getBoolean("offline_voice_offline_enabled_${avatar.name}", false)
+        if (!isSet || !isEnabled || name.isNullOrBlank()) {
             Toast.makeText(context, "Offline voice अभी सेट नहीं है। Voice Studio में पहले आवाज़ चुनें।", Toast.LENGTH_SHORT).show()
-            failed("Offline voice is not configured.")
+            failed("Offline voice is not saved and enabled in Offline Avatar Voice Studio.")
             return
         }
         var engine: TextToSpeech? = null
