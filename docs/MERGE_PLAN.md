@@ -36,10 +36,11 @@ The resulting one-parent integration commit is
 
 ## Superseded / already incorporated PRs
 
-- PRs #15-#20: superseded by the consolidated release baseline in #31; do
-  not reintroduce their older branch snapshots.
-- PRs #29 and #30: their Voice Studio / mood-tag work is represented in #31's
-  release tree; do not stack them again.
+- PRs #15-#20: still OPEN, but their older stacked branches are superseded by
+  the consolidated release baseline in #31. Do not merge or reintroduce their
+  snapshots; leave them open for the owner to close if desired.
+- PRs #29 and #30: CLOSED, not merged. Their Voice Studio / mood-tag work is
+  represented in #31's release tree; do not stack them again.
 - PR #36: already incorporated in the current #35 head; no second cherry-pick.
 - PR #37: not superseded; its changes are included once in this integration
   branch.
