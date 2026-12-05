@@ -1397,7 +1397,34 @@ speechRecognizerActive = false
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("${selected.displayName.uppercase()} SPEAKING")
 
-        // Cloud Voice Studio for this exact avatar is always attempted first.
+        // Manual per-avatar Offline Override bypasses Cloud Voice Studio.
+        // AUTO mode remains Cloud Voice Studio first, then this same avatar's
+        // saved offline voice only if the cloud request fails.
+        val manualOfflineOverride = prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)
+        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+
+        if (manualOfflineOverride) {
+            pendingCloudFallbackText = null
+            pendingCloudFallbackAvatar = null
+            if (!offlineSaved) {
+                onSpeechOutputFailure(voiceAvatar, "Manual Offline Override चालू है, लेकिन इस avatar की offline voice सेव नहीं है।")
+                return
+            }
+            OfflineAvatarSpeech.speak(
+                this, voiceAvatar, cleanText,
+                started = {
+                    ttsSpeaking = true
+                    ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+                    homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                },
+                completed = { onSpeechOutputComplete() },
+                failed = { reason -> onSpeechOutputFailure(voiceAvatar, reason) }
+            )
+            return
+        }
+
+        // AUTO mode: try this exact avatar's Cloud Voice Studio voice first.
         pendingCloudFallbackText = cleanText
         pendingCloudFallbackAvatar = voiceAvatar
         val voice = humanVoice
@@ -1408,8 +1435,6 @@ speechRecognizerActive = false
 
         pendingCloudFallbackText = null
         pendingCloudFallbackAvatar = null
-        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
-            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
         if (!offlineSaved) {
             onSpeechOutputFailure(voiceAvatar, "Cloud voice client unavailable and no saved offline voice exists.")
             return
@@ -1729,8 +1754,8 @@ speechRecognizerActive = false
     }
 
     private fun showAvatarSettings() {
-        // Riya is intentionally hidden from the normal avatar picker; activate by saying "Riya".
-        val avatars = ai.nexola.jarvis.Avatar.values().filter { it != ai.nexola.jarvis.Avatar.RIYA }
+        // Keep all five speaking characters selectable. DEVICE remains a separate utility profile.
+        val avatars = ai.nexola.jarvis.Avatar.values()
         val labels = avatars.map { avatar ->
             when (avatar) {
                 ai.nexola.jarvis.Avatar.JARVIS -> "JARVIS — शांत, प्रोफेशनल, नीला"
@@ -1738,7 +1763,7 @@ speechRecognizerActive = false
                 ai.nexola.jarvis.Avatar.FRIDAY -> "FRIDAY — खुशमिज़ाज, तेज़, नारंगी"
                 ai.nexola.jarvis.Avatar.ULTRON -> "ULTRON — गंभीर, व्यंग्यात्मक, लाल"
                 ai.nexola.jarvis.Avatar.DEVICE -> "DEVICE — फोन की आदतों के अनुसार सीखने वाला"
-                ai.nexola.jarvis.Avatar.RIYA -> "RIYA — hidden romantic companion"
+                ai.nexola.jarvis.Avatar.RIYA -> "RIYA — warm, affectionate companion"
             }
         }.toTypedArray()
         val current = avatars.indexOf(selectedAvatar()).coerceAtLeast(0)
