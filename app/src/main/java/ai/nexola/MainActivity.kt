@@ -1382,10 +1382,14 @@ speechRecognizerActive = false
         ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
         orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
-        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
-            prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false) &&
+        val offlineProfileSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
             !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
-        val setupHint = if (offlineSaved) "" else "\n\nTools -> Offline Voice Studio me is character ki awaaz set karein"
+        val offlineEnabled = prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)
+        val setupHint = when {
+            !offlineProfileSaved -> "\n\nTools -> Offline Voice Studio me is character ki awaaz set karein"
+            !offlineEnabled -> "\n\nTools -> Offline Voice Studio me is character ki saved offline awaaz enable karein"
+            else -> ""
+        }
         val now = System.currentTimeMillis()
         if (now - lastVoiceErrorDialogAt >= 60_000L) {
             lastVoiceErrorDialogAt = now
