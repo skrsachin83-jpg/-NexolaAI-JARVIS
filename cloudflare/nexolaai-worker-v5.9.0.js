@@ -619,9 +619,11 @@ async function handleTtsHuman(request, env, cors, routeAvatar = null) {
   }
   const configuredDailyLimit = parseInt(String(env.TTS_DAILY_LIMIT || "400"), 10);
   const dailyLimit = Number.isFinite(configuredDailyLimit) && configuredDailyLimit > 0 ? configuredDailyLimit : 400;
-  const istDay = new Intl.DateTimeFormat("en-CA", {
+  const istParts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
-  }).format(new Date());
+  }).formatToParts(new Date());
+  const istPart = Object.fromEntries(istParts.map(part => [part.type, part.value]));
+  const istDay = istPart.year + "-" + istPart.month + "-" + istPart.day;
   const dailyUsage = await env.DB.prepare(
     "INSERT INTO tts_daily_usage (day, n) VALUES (?, 1) " +
     "ON CONFLICT(day) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n"

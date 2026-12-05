@@ -45,7 +45,7 @@ class HumanVoice(
     var onSpeakDone: ((Avatar) -> Unit)? = null
     var onSpeakError: ((Avatar, String) -> Unit)? = null
     var onCloudStatus: ((String) -> Unit)? = null
-    fun cloudVoiceStatus(): String = if (quotaGate.isBlockedNow()) LIMIT_STATUS else CLOUD_ON_STATUS
+    fun cloudVoiceStatus(): String = if (quotaGate.hasBlockHistory) LIMIT_STATUS else CLOUD_ON_STATUS
     private fun clockMillis(): Long = System.currentTimeMillis()
     private fun publishCloudStatus(status: String) { main.post { onCloudStatus?.invoke(status) } }
     private fun persistQuotaState() { voicePrefs.edit().putLong(QUOTA_BLOCKED_UNTIL_KEY, quotaGate.blockedUntilMillis).apply() }
