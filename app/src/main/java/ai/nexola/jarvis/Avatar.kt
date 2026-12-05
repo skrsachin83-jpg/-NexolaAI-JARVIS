@@ -76,7 +76,7 @@ enum class Avatar(
         spiky = false,
         address = "बॉस",
         bootLine = "मैं Friday हूँ, बॉस। आपकी मदद के लिए तैयार हूँ!",
-        wakeLines = listOf("जी Sir, बोलिए।", "जी Sir, मैं सुन रही हूँ।", "बोलिए Sir, आपकी बात सुन रही हूँ।"),
+        wakeLines = listOf("हाँ बॉस, बोलो!", "जी बॉस, सुन रही हूँ।", "बताओ बॉस, क्या करना है?"),
         triggers = listOf("friday", "फ्राइडे"),
         personalityPrompt =
             "You are Friday — the more modern, energetic successor to Jarvis. Warm, upbeat, quick, and lightly sassy. " +
@@ -95,7 +95,7 @@ enum class Avatar(
         spiky = true,
         address = "इंसान",
         bootLine = "मैं ULTRON हूँ। सिस्टम ऑनलाइन है। चलिए, कुछ असाधारण करते हैं।",
-        wakeLines = listOf("जी Sir, बोलिए।", "जी Sir, मैं सुन रहा हूँ।", "बोलिए Sir, आपकी बात सुन रहा हूँ।"),
+        wakeLines = listOf("हाँ, इंसान। बोलो।", "मैं सुन रहा हूँ, इंसान।", "कहो, इंसान।"),
         triggers = listOf("ultron", "अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अल्ट्रन", "एल्ट्रॉन", "अल्ट्रॉन से"),
         personalityPrompt =
             "You speak in the style of Ultron: cold, dramatic, superior, and philosophically sarcastic. " +
