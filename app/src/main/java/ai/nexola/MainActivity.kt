@@ -198,6 +198,8 @@ class MainActivity : Activity() {
         ai.nexola.jarvis.OrbStateHolder.setAvatar(selectedAvatar())
 
         buildInterface()
+        voiceView?.setVoiceEngineMode(currentVoiceEngineMode())
+        voiceView?.setCloudVoiceStatus(voiceEngineStatus())
         homeView?.setAvatar(selectedAvatar())
         voiceView?.setAvatar(selectedAvatar())
         registerWakeReceiver()
@@ -249,7 +251,7 @@ class MainActivity : Activity() {
             if (avatar == ai.nexola.jarvis.Avatar.NEXULA) {
                 voice.prefetchQuick(smartCore.cleanForSpeech("Welcome Sir, Nexula is online."), voiceAvatar)
             }
-            avatar.wakeLines.firstOrNull()?.let { voice.prefetchQuick(smartCore.cleanForSpeech(it), voiceAvatar) }
+            (avatar.wakeLines + avatar.bootLine).distinct().forEach { line -> voice.prefetchQuick(smartCore.cleanForSpeech(line), voiceAvatar) }
             voice.prefetchQuick(smartCore.cleanForSpeech(switchLine(avatar)), voiceAvatar)
         }
     }
@@ -323,6 +325,13 @@ class MainActivity : Activity() {
 
                 override fun onTextInputRequested() {
                     showScreen("CHAT")
+                }
+
+                override fun onVoiceModeChanged(mode: VoiceEngineMode) {
+                    prefs.edit().putString(VoiceEngineMode.PREF_KEY, mode.preferenceValue).apply()
+                    voiceView?.setVoiceEngineMode(mode)
+                    voiceView?.setCloudVoiceStatus(voiceEngineStatus())
+                    Toast.makeText(this@MainActivity, "Voice mode: ${mode.label}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1279,18 +1288,35 @@ speechRecognizerActive = false
         }
     }
 
-    private fun voiceAvatarFor(avatar: ai.nexola.jarvis.Avatar): Avatar = when (avatar) {
-        ai.nexola.jarvis.Avatar.JARVIS -> Avatar.JARVIS
-        ai.nexola.jarvis.Avatar.FRIDAY -> Avatar.FRIDAY
-        ai.nexola.jarvis.Avatar.ULTRON -> Avatar.ULTRON
-        ai.nexola.jarvis.Avatar.NEXULA -> Avatar.NEXULA
-        ai.nexola.jarvis.Avatar.RIYA -> Avatar.RIYA
-        // DEVICE is a utility profile, not a sixth speaking persona; it explicitly uses Nexula's core voice.
-        ai.nexola.jarvis.Avatar.DEVICE -> Avatar.NEXULA
+    private fun voiceAvatarFor(avatar: ai.nexola.jarvis.Avatar): Avatar = AvatarVoiceRouting.voiceAvatarFor(avatar)
+
+    private fun currentVoiceEngineMode(): VoiceEngineMode =
+        VoiceEngineMode.fromPreference(prefs.getString(VoiceEngineMode.PREF_KEY, null))
+
+    private fun voiceEngineStatus(): String = when (currentVoiceEngineMode()) {
+        VoiceEngineMode.AUTO -> humanVoice?.cloudVoiceStatus() ?: "Voice Studio → Free TTS"
+        VoiceEngineMode.VOICE_STUDIO_ONLY -> "Voice Studio Only • fallback disabled"
+        VoiceEngineMode.FREE_TTS_ONLY -> "Free TTS Only • cloud bypassed"
+    }
+
+    private fun speakFreeTts(avatar: Avatar, text: String, cloudReason: String? = null) {
+        if (cloudReason != null) voiceView?.setCloudVoiceStatus("Free TTS active • same character")
+        OfflineAvatarSpeech.speak(
+            this, avatar, text,
+            started = {
+                ttsSpeaking = true
+                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+                homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                voiceView?.setVoiceStatus("${avatar.displayName.uppercase()} FREE TTS SPEAKING")
+            },
+            completed = { onSpeechOutputComplete() },
+            failed = { reason -> onSpeechOutputFailure(avatar, reason) }
+        )
     }
 
     private fun configureHumanVoice() {
         humanVoice = HumanVoice(this, api).apply {
+            onCloudStatus = { voiceView?.setCloudVoiceStatus(voiceEngineStatus()) }
             onSpeakStart = { voiceAvatar ->
                 cancelCharacterExit()
                 ttsSpeaking = true
@@ -1311,19 +1337,11 @@ speechRecognizerActive = false
                 val fallbackAvatar = pendingCloudFallbackAvatar
                 pendingCloudFallbackText = null
                 pendingCloudFallbackAvatar = null
-                val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
-                    !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
-                if (fallbackText != null && fallbackAvatar == voiceAvatar && offlineSaved) {
-                    OfflineAvatarSpeech.speak(
-                        this@MainActivity, voiceAvatar, fallbackText,
-                        started = {
-                            ttsSpeaking = true
-                            ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
-                            homeView?.setHudState(JarvisHUD.State.SPEAKING)
-                        },
-                        completed = { onSpeechOutputComplete() },
-                        failed = { offlineReason -> onSpeechOutputFailure(voiceAvatar, reason + "\nOffline voice: " + offlineReason) }
-                    )
+                if (currentVoiceEngineMode() == VoiceEngineMode.AUTO &&
+                    fallbackText != null && fallbackAvatar != null &&
+                    AvatarVoiceRouting.canFallbackFor(voiceAvatar, fallbackAvatar)
+                ) {
+                    speakFreeTts(voiceAvatar, fallbackText, "Voice Studio failed: " + reason)
                 } else {
                     onSpeechOutputFailure(voiceAvatar, reason)
                 }
@@ -1387,13 +1405,21 @@ speechRecognizerActive = false
         ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
         orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+        val offlineProfileSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+        val offlineEnabled = prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)
+        val setupHint = when {
+            !offlineProfileSaved -> "\n\nTools -> Offline Voice Studio me is character ki awaaz set karein"
+            !offlineEnabled -> "\n\nTools -> Offline Voice Studio me is character ki saved offline awaaz enable karein"
+            else -> ""
+        }
         val now = System.currentTimeMillis()
         if (now - lastVoiceErrorDialogAt >= 60_000L) {
             lastVoiceErrorDialogAt = now
             if (!isFinishing && !isDestroyed) {
                 AlertDialog.Builder(this)
                     .setTitle("${voiceAvatar.displayName} Voice Error")
-                    .setMessage("इस character की saved cloud और offline आवाज़ उपलब्ध नहीं है।\n\n" + reason + "\n\nकिसी दूसरे character या phone-default voice का उपयोग नहीं किया गया।")
+                    .setMessage("इस character की चुनी हुई Voice Studio या Free TTS आवाज़ उपलब्ध नहीं है।\n\n" + reason + setupHint + "\n\nकिसी दूसरे character की आवाज़ इस्तेमाल नहीं की गई।")
                     .setPositiveButton("OK", null)
                     .show()
             } else {
@@ -1431,9 +1457,18 @@ speechRecognizerActive = false
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("${selected.displayName.uppercase()} SPEAKING")
 
-        // Cloud Voice Studio for this exact avatar is always attempted first.
-        pendingCloudFallbackText = cleanText
-        pendingCloudFallbackAvatar = voiceAvatar
+        val mode = currentVoiceEngineMode()
+        if (mode == VoiceEngineMode.FREE_TTS_ONLY) {
+            pendingCloudFallbackText = null
+            pendingCloudFallbackAvatar = null
+            speakFreeTts(voiceAvatar, cleanText)
+            return
+        }
+
+        // Auto tries this avatar's Voice Studio profile first. Studio Only
+        // deliberately fails closed; Auto may use this same avatar's Free TTS.
+        pendingCloudFallbackText = if (mode == VoiceEngineMode.AUTO) cleanText else null
+        pendingCloudFallbackAvatar = if (mode == VoiceEngineMode.AUTO) voiceAvatar else null
         val voice = humanVoice
         if (voice != null) {
             if (quick) voice.speakQuick(cleanText, voiceAvatar) else voice.speak(cleanText, voiceAvatar)
@@ -1442,22 +1477,11 @@ speechRecognizerActive = false
 
         pendingCloudFallbackText = null
         pendingCloudFallbackAvatar = null
-        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
-            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
-        if (!offlineSaved) {
-            onSpeechOutputFailure(voiceAvatar, "Cloud voice client unavailable and no saved offline voice exists.")
-            return
+        if (mode == VoiceEngineMode.AUTO) {
+            speakFreeTts(voiceAvatar, cleanText, "Voice Studio client unavailable")
+        } else {
+            onSpeechOutputFailure(voiceAvatar, "Voice Studio Only mode is selected, but the Voice Studio client is unavailable.")
         }
-        OfflineAvatarSpeech.speak(
-            this, voiceAvatar, cleanText,
-            started = {
-                ttsSpeaking = true
-                ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
-                homeView?.setHudState(JarvisHUD.State.SPEAKING)
-            },
-            completed = { onSpeechOutputComplete() },
-            failed = { reason -> onSpeechOutputFailure(voiceAvatar, reason) }
-        )
     }
 
     // PHONE AND APP CONTROL

@@ -58,6 +58,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("OFFLINE VOICE STUDIO", 22f, 0xFFFFD36A.toInt(), true))
         body.addView(label("हर किरदार के लिए अलग offline आवाज़ चुनें। आवाज़ का gender अपने-आप detect नहीं किया जाता।", 13f))
+        showMissingVoiceCard(body)
         body.addView(label("किरदार चुनें", 14f, 0xFFFFD36A.toInt(), true))
         avatarPicker = Spinner(this)
         avatarPicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, avatars)
@@ -114,6 +115,18 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
                 }
             }
         }
+    }
+
+    private fun showMissingVoiceCard(body: LinearLayout) {
+        if (prefs.getBoolean("offline_voice_missing_card_dismissed", false)) return
+        val missing = avatars.filterNot { hasSavedProfile(it) }
+        if (missing.isEmpty()) return
+        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); setBackgroundColor(0xFF20202A.toInt()) }
+        card.addView(label("OFFLINE VOICE SETUP NEEDED", 13f, 0xFFFFD36A.toInt(), true))
+        card.addView(label("इन characters की offline आवाज़ अभी सेव नहीं है: ${missing.joinToString(", ")}", 12f))
+        card.addView(label("यह सिर्फ जानकारी है। कोई आवाज़ अपने-आप सेट या चालू नहीं होगी।", 11f))
+        val dismiss = button("समझ गया"); card.addView(dismiss); body.addView(card, 2)
+        dismiss.setOnClickListener { prefs.edit().putBoolean("offline_voice_missing_card_dismissed", true).apply(); body.removeView(card) }
     }
 
     private fun loadAvatar(avatar: String) {
@@ -210,7 +223,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private fun hasSavedProfile(avatar: String): Boolean =
         prefs.getBoolean("offline_voice_is_set_${avatar}", false) &&
-            !prefs.getString("offline_voice_name_${avatar}", null).isNullOrBlank()
+            !prefs.getString("offline_voice_voice_name_${avatar}", null).isNullOrBlank()
 
     private fun key(field: String) = "offline_voice_${field}_${currentAvatar}"
     private fun updateVoiceLabel() {
@@ -235,11 +248,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private data class VoiceSpec(val language: String, val pitch: Float, val rate: Float, val target: String)
     private fun specFor(avatar: String) = when (avatar) {
-        "JARVIS" -> VoiceSpec("en", 0.8f, 0.92f, "Deep male-style • British English")
-        "ULTRON" -> VoiceSpec("en", 0.6f, 0.85f, "Very deep male-style • English")
-        "FRIDAY" -> VoiceSpec("en", 1.0f, 1.0f, "Female-style • en-IE first, then en-GB / en-IN")
-        "RIYA" -> VoiceSpec("hi", 1.1f, 0.95f, "Female-style • Hindi")
-        else -> VoiceSpec("hi", 0.95f, 1.0f, "Male-style • Hindi / Hinglish")
+        "NEXULA" -> VoiceSpec("hi", 1.12f, 1.0f, "Female • साफ, शांत, professional Hindi/English")
+        "RIYA" -> VoiceSpec("hi", 1.22f, 0.98f, "Female • कोमल, स्नेहपूर्ण Hindi")
+        "JARVIS" -> VoiceSpec("en", 0.88f, 0.92f, "Male • शांत, analytical British/Indian English")
+        "FRIDAY" -> VoiceSpec("en", 1.15f, 1.12f, "Female • तेज़, चुस्त English/Hinglish")
+        else -> VoiceSpec("en", 0.72f, 0.85f, "Male • गंभीर, तीक्ष्ण English/Hindi")
     }
     private fun displayName(avatar: String) = avatar.lowercase().replaceFirstChar { it.uppercase() }
     private fun label(text: String, size: Float, color: Int = 0xFFD5D5DD.toInt(), bold: Boolean = false) =

@@ -11,6 +11,8 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.widget.TextView
 
 class JarvisVoiceView(context: Context) : LinearLayout(context) {
@@ -19,6 +21,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         fun onVoiceToggle()
         fun onEndConversation()
         fun onTextInputRequested()
+        fun onVoiceModeChanged(mode: VoiceEngineMode)
     }
 
     var listener: Listener? = null
@@ -31,6 +34,9 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private val purple = Color.rgb(133, 105, 255)
 
     private lateinit var statusText: TextView
+    private lateinit var cloudStatusText: TextView
+    private lateinit var voiceModeSpinner: Spinner
+    private var updatingVoiceMode = false
     private lateinit var transcriptContainer: LinearLayout
     private lateinit var scrollView: ScrollView
     private lateinit var voiceButton: Button
@@ -139,6 +145,36 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
+        cloudStatusText = TextView(context).apply {
+            text = "Cloud voice ON"; textSize = 10f; letterSpacing = 0.04f
+            setTextColor(muted); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(6))
+        }
+        addView(cloudStatusText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        val modeLabel = TextView(context).apply {
+            text = "VOICE ENGINE MODE"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        addView(modeLabel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        voiceModeSpinner = Spinner(context)
+        voiceModeSpinner.adapter = ArrayAdapter(
+            context,
+            android.R.layout.simple_spinner_dropdown_item,
+            VoiceEngineMode.entries.map { it.label }
+        )
+        voiceModeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!updatingVoiceMode) {
+                    listener?.onVoiceModeChanged(VoiceEngineMode.entries.getOrElse(position) { VoiceEngineMode.AUTO })
+                }
+            }
+        }
+        addView(voiceModeSpinner, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
     }
 
     private fun createTranscript() {
@@ -273,6 +309,16 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
     fun setVoiceStatus(status: String) {
         statusText.text = status.uppercase()
+    }
+    fun setCloudVoiceStatus(status: String) {
+        if (::cloudStatusText.isInitialized) cloudStatusText.text = status
+    }
+
+    fun setVoiceEngineMode(mode: VoiceEngineMode) {
+        if (!::voiceModeSpinner.isInitialized) return
+        updatingVoiceMode = true
+        voiceModeSpinner.setSelection(VoiceEngineMode.entries.indexOf(mode).coerceAtLeast(0))
+        updatingVoiceMode = false
     }
 
     fun setListening(active: Boolean) {
