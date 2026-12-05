@@ -86,3 +86,50 @@ Device validation status: not performed as part of repository CI. Record actual 
 - [ ] Confirm no character appears from launch, screen-on, unlock, passive notification, timer, reboot, or assistant registration.
 
 Physical Samsung A71 validation: not performed by CI; complete this checklist on-device before release.
+
+
+## L. YouTube, calendar and local memory voice commands
+27. "YouTube pe <query> chalao / search karo / dikhao" opens the official YouTube app search intent. If the app cannot resolve the intent, open the official YouTube results URL in a browser. Do not use YouTube Data API, API keys, audio extraction or background-play workarounds.
+28. Calendar read commands query only the on-device CalendarContract Instances provider. Request READ_CALENDAR only after explaining the read-only purpose; denial must produce a graceful response. Calendar read never writes or deletes events and never uses Google OAuth. Keep the existing add-event draft flow unchanged.
+29. "bhool jao <fact>" removes one uniquely matched saved fact from the existing on-device SharedPreferences memory. If no fact or multiple facts match, explain or ask for a more precise match; do not clear all memories. "meri memory dikhao" lists the same local saved facts. Existing remember commands remain supported.
+30. YouTube, calendar and memory answers use the currently called avatar's name/address and existing voice path. No avatar voice substitution is allowed.
+
+## M. Samsung Galaxy A71 manual acceptance checklist — YouTube, Calendar and Memory
+- [ ] Say "YouTube pe Arijit Singh songs chalao": installed official YouTube app opens its search results; no YouTube API key/network API request is made.
+- [ ] Temporarily disable or uninstall YouTube: command opens the official YouTube search results URL in the browser.
+- [ ] Try Hindi/Hinglish query phrases ending in "chalao", "search karo" and "dikhao"; verify the exact query is retained.
+- [ ] Say "aaj meri meetings", "kal ka schedule" and "next event"; verify only matching device calendar instances are read in chronological order.
+- [ ] Deny READ_CALENDAR: Nexula explains that schedule cannot be read and continues to work; grant it later and retry successfully.
+- [ ] Verify the permission rationale is shown before Android's runtime permission dialog.
+- [ ] Confirm no calendar event is created, edited or deleted by read commands; test the existing add-event draft flow separately and verify it still requires the user to press Save.
+- [ ] Save two local facts, say "meri memory dikhao", then "bhool jao <one fact>"; verify only the uniquely matched fact is removed and the other remains.
+- [ ] Try a broad ambiguous memory match; verify Nexula asks for a more precise fact rather than deleting multiple entries.
+- [ ] Repeat local replies while each avatar is active and confirm the same character's reply text and saved voice are used.
+
+Meeting Notes is implemented as a separate opt-in mode described below. It remains OFF unless the user explicitly starts a session.
+
+
+## N. Optional Meeting Notes mode
+31. Meeting Notes is OFF by default. It can be invoked by tapping Tools → Meeting Notes → Start a new recording or saying “start meeting notes”; either path opens the participant notice and recording starts only after the user explicitly confirms. It never starts from boot, wake-word detection, or app launch.
+32. Before each recording session, tell the user to inform all participants and obtain any required consent. Do not start recording if the user cancels or denies microphone/notification permission.
+33. While active, run a microphone foreground service and show a persistent notification with a Stop action. Stop immediately on user request; finish transcription of already captured chunks, then summarize.
+34. Capture in short in-memory WAV chunks and send each chunk to the existing /stt route. Do not save raw audio files. Do not record when Meeting Notes mode is inactive.
+35. Send the transcript to the existing Worker /chat endpoint with explicit instructions to return SUMMARY, DECISIONS and ACTION ITEMS. The Worker may retain the submitted transcript in the account chat history; disclose this before recording. Save the resulting summary locally on this device; each saved summary has its own Delete action.
+36. Do not join or control Google Meet, Zoom or Teams. Do not add automatic recording, call recording, or background capture outside the explicit Meeting Notes session.
+
+## O. Samsung Galaxy A71 manual acceptance checklist — Meeting Notes
+- [ ] Fresh install / first launch: verify Meeting Notes is idle and microphone is not opened by the feature.
+- [ ] Tools → Meeting Notes → Start: verify participant notice appears before Android microphone permission.
+- [ ] Cancel the notice: verify no recording notification appears and no audio is captured.
+- [ ] Accept notice and permissions: verify persistent "Nexula Meeting Notes" recording notification with Stop action appears.
+- [ ] Record a short test meeting after informing participants; tap Stop from notification and verify final chunk is transcribed through /stt.
+- [ ] Verify the Worker summary contains SUMMARY, DECISIONS and ACTION ITEMS sections.
+- [ ] Open Tools → Meeting Notes → View saved summaries; verify summary remains after app restart.
+- [ ] Delete one saved summary and verify only that summary is removed.
+- [ ] While recording, force-close the Activity (not the service) and verify the foreground notification remains with Stop action.
+- [ ] Stop recording and verify the previously enabled wake-word service resumes only if it was enabled before Meeting Notes.
+- [ ] Confirm no raw audio file is written to shared storage or app files and no recording occurs after Stop.
+- [ ] Verify no Meet/Zoom/Teams joining or integration occurs.
+
+## P. Groq routing test coverage limitation
+The current Android branch and the existing Cloudflare Worker have no Groq provider route, Groq client, or Groq key configuration. The existing Worker routes are Claude, OpenAI, Gemini and Cloudflare AI. A meaningful missing-key / timeout / HTTP 429 Groq fallback test cannot be added without introducing a new Groq integration and changing Worker configuration/secrets. Do not add a disconnected fake policy test or silently introduce a new provider as part of this Android-only change.
