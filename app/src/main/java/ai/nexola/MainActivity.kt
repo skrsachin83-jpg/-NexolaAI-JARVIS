@@ -199,7 +199,7 @@ class MainActivity : Activity() {
 
         buildInterface()
         voiceView?.setVoiceEngineMode(currentVoiceEngineMode())
-        voiceView?.setCloudVoiceStatus(humanVoice?.cloudVoiceStatus() ?: "Cloud voice ON")
+        voiceView?.setCloudVoiceStatus(voiceEngineStatus())
         homeView?.setAvatar(selectedAvatar())
         voiceView?.setAvatar(selectedAvatar())
         registerWakeReceiver()
@@ -330,6 +330,7 @@ class MainActivity : Activity() {
                 override fun onVoiceModeChanged(mode: VoiceEngineMode) {
                     prefs.edit().putString(VoiceEngineMode.PREF_KEY, mode.preferenceValue).apply()
                     voiceView?.setVoiceEngineMode(mode)
+                    voiceView?.setCloudVoiceStatus(voiceEngineStatus())
                     Toast.makeText(this@MainActivity, "Voice mode: ${mode.label}", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -1292,6 +1293,12 @@ speechRecognizerActive = false
     private fun currentVoiceEngineMode(): VoiceEngineMode =
         VoiceEngineMode.fromPreference(prefs.getString(VoiceEngineMode.PREF_KEY, null))
 
+    private fun voiceEngineStatus(): String = when (currentVoiceEngineMode()) {
+        VoiceEngineMode.AUTO -> humanVoice?.cloudVoiceStatus() ?: "Voice Studio → Free TTS"
+        VoiceEngineMode.VOICE_STUDIO_ONLY -> "Voice Studio Only • fallback disabled"
+        VoiceEngineMode.FREE_TTS_ONLY -> "Free TTS Only • cloud bypassed"
+    }
+
     private fun speakFreeTts(avatar: Avatar, text: String, cloudReason: String? = null) {
         if (cloudReason != null) voiceView?.setCloudVoiceStatus("Free TTS active • same character")
         OfflineAvatarSpeech.speak(
@@ -1309,7 +1316,7 @@ speechRecognizerActive = false
 
     private fun configureHumanVoice() {
         humanVoice = HumanVoice(this, api).apply {
-            onCloudStatus = { status -> voiceView?.setCloudVoiceStatus(status) }
+            onCloudStatus = { voiceView?.setCloudVoiceStatus(voiceEngineStatus()) }
             onSpeakStart = { voiceAvatar ->
                 cancelCharacterExit()
                 ttsSpeaking = true

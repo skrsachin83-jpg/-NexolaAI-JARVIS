@@ -65,13 +65,13 @@ object OfflineAvatarSpeech {
             }
             val rankedNames = FreeVoiceMatcher.rank(candidates, avatar, text).map { it.name }
             val byName = available.associateBy { it.name }
-            val ordered = buildList {
-                if (savedAndEnabled) savedName?.let(byName::get)?.let(::add)
-                rankedNames.mapNotNullTo(this) { byName[it] }
-            }.distinctBy { it.name }
+            val ordered = mutableListOf<Voice>()
+            if (savedAndEnabled) savedName?.let(byName::get)?.let { ordered.add(it) }
+            rankedNames.forEach { name -> byName[name]?.let { ordered.add(it) } }
+            val uniqueOrdered = ordered.distinctBy { it.name }
 
             var selected: Voice? = null
-            for (candidate in ordered) {
+            for (candidate in uniqueOrdered) {
                 if (tts.setVoice(candidate) != TextToSpeech.ERROR) {
                     selected = candidate
                     break
