@@ -210,7 +210,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private fun hasSavedProfile(avatar: String): Boolean =
         prefs.getBoolean("offline_voice_is_set_${avatar}", false) &&
-            !prefs.getString("offline_voice_name_${avatar}", null).isNullOrBlank()
+            !prefs.getString("offline_voice_voice_name_${avatar}", null).isNullOrBlank()
 
     private fun key(field: String) = "offline_voice_${field}_${currentAvatar}"
     private fun updateVoiceLabel() {
