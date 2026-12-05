@@ -1756,8 +1756,8 @@ speechRecognizerActive = false
     }
 
     private fun showAvatarSettings() {
-        // Riya is intentionally hidden from the normal avatar picker; activate by saying "Riya".
-        val avatars = ai.nexola.jarvis.Avatar.values().filter { it != ai.nexola.jarvis.Avatar.RIYA }
+        // Keep all five speaking characters selectable. DEVICE remains a separate utility profile.
+        val avatars = ai.nexola.jarvis.Avatar.values()
         val labels = avatars.map { avatar ->
             when (avatar) {
                 ai.nexola.jarvis.Avatar.JARVIS -> "JARVIS — शांत, प्रोफेशनल, नीला"
