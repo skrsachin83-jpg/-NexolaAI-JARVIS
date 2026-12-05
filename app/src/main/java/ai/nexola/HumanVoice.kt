@@ -143,6 +143,7 @@ class HumanVoice(
             if (requestToken != null && requestToken != requestId) {
                 connection.disconnect()
                 if (activeConnection === connection) activeConnection = null
+                quotaGate.onCloudFailure()
                 return null
             }
             val payload = JSONObject()

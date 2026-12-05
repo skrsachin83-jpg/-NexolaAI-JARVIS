@@ -5,7 +5,7 @@ internal class CloudVoiceQuotaGate(
     initialBlockedUntilMillis: Long = 0L,
     private val blockDurationMillis: Long = DEFAULT_BLOCK_DURATION_MS
 ) {
-    var blockedUntilMillis: Long = initialBlockedUntilMillis
+    @Volatile var blockedUntilMillis: Long = initialBlockedUntilMillis
         private set
     private var probeInFlight = false
     val hasBlockHistory: Boolean get() = blockedUntilMillis > 0L
