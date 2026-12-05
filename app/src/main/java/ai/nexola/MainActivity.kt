@@ -1435,8 +1435,6 @@ speechRecognizerActive = false
 
         pendingCloudFallbackText = null
         pendingCloudFallbackAvatar = null
-        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
-            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
         if (!offlineSaved) {
             onSpeechOutputFailure(voiceAvatar, "Cloud voice client unavailable and no saved offline voice exists.")
             return
