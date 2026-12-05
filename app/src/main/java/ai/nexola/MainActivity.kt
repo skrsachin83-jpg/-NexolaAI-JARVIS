@@ -1397,7 +1397,34 @@ speechRecognizerActive = false
         homeView?.setHudState(JarvisHUD.State.SPEAKING)
         voiceView?.setVoiceStatus("${selected.displayName.uppercase()} SPEAKING")
 
-        // Cloud Voice Studio for this exact avatar is always attempted first.
+        // Manual per-avatar Offline Override bypasses Cloud Voice Studio.
+        // AUTO mode remains Cloud Voice Studio first, then this same avatar's
+        // saved offline voice only if the cloud request fails.
+        val manualOfflineOverride = prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)
+        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+
+        if (manualOfflineOverride) {
+            pendingCloudFallbackText = null
+            pendingCloudFallbackAvatar = null
+            if (!offlineSaved) {
+                onSpeechOutputFailure(voiceAvatar, "Manual Offline Override चालू है, लेकिन इस avatar की offline voice सेव नहीं है।")
+                return
+            }
+            OfflineAvatarSpeech.speak(
+                this, voiceAvatar, cleanText,
+                started = {
+                    ttsSpeaking = true
+                    ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.SPEAKING)
+                    homeView?.setHudState(JarvisHUD.State.SPEAKING)
+                },
+                completed = { onSpeechOutputComplete() },
+                failed = { reason -> onSpeechOutputFailure(voiceAvatar, reason) }
+            )
+            return
+        }
+
+        // AUTO mode: try this exact avatar's Cloud Voice Studio voice first.
         pendingCloudFallbackText = cleanText
         pendingCloudFallbackAvatar = voiceAvatar
         val voice = humanVoice
