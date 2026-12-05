@@ -26,6 +26,22 @@ class FreeVoiceMatcherTest {
         assertEquals("hi-local", FreeVoiceMatcher.rank(voices, Avatar.RIYA, "नमस्ते").first().name)
     }
 
+    @Test fun EnglishOnlyNexulaReplySelectsEnglishVoice() {
+        val voices = listOf(
+            FreeVoiceCandidate("hi-local-female", "hi-IN", setOf("female")),
+            FreeVoiceCandidate("en-local-female", "en-IN", setOf("female"))
+        )
+        assertEquals("en-local-female", FreeVoiceMatcher.rank(voices, Avatar.NEXULA, "Welcome Sir, I am online").first().name)
+    }
+
+    @Test fun RomanizedHindiSelectsHindiVoice() {
+        val voices = listOf(
+            FreeVoiceCandidate("en-local-female", "en-IN", setOf("female")),
+            FreeVoiceCandidate("hi-local-female", "hi-IN", setOf("female"))
+        )
+        assertEquals("hi-local-female", FreeVoiceMatcher.rank(voices, Avatar.NEXULA, "Ji Sir, main sun rahi hoon").first().name)
+    }
+
     @Test fun networkVoicesAreNeverSelected() {
         val voices = listOf(
             FreeVoiceCandidate("hi-network", "hi-IN", requiresNetwork = true),

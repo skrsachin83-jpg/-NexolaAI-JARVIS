@@ -35,7 +35,10 @@ object FreeVoiceMatcher {
 
     fun preferredLanguage(avatar: Avatar, text: String): String {
         if (text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.DEVANAGARI }) return "hi"
-        return profile(avatar).language
+        val latinWords = text.lowercase(Locale.ROOT).split(Regex("[^a-z]+")).filter { it.isNotBlank() }
+        if (latinWords.isEmpty()) return profile(avatar).language
+        if (latinWords.any { it in HINGLISH_HINTS }) return "hi"
+        return "en"
     }
 
     fun rank(candidates: List<FreeVoiceCandidate>, avatar: Avatar, text: String): List<FreeVoiceCandidate> {
@@ -73,6 +76,13 @@ object FreeVoiceMatcher {
         return languageScore + countryScore + genderScore + candidate.quality.coerceIn(0, 500) / 100
     }
 
+    private val HINGLISH_HINTS = setOf(
+        "aap", "apka", "apki", "hai", "hain", "ho", "hun", "hu", "haan",
+        "kya", "kaise", "kaisa", "kaisi", "kyun", "kyuki", "nahi", "nahin",
+        "mujhe", "mujhko", "mera", "meri", "mere", "tum", "tumhara", "tumhari",
+        "main", "mai", "hum", "ham", "kar", "karo", "karein", "batao", "boliye",
+        "ji", "achha", "accha", "theek", "thik", "rahi", "raha", "rahe"
+    )
     private val FEMALE_HINT = Regex("(?:^|[^a-z])(?:female|woman|feminine)(?:$|[^a-z])")
     private val MALE_HINT = Regex("(?:^|[^a-z])(?:male|man|masculine)(?:$|[^a-z])")
 }
