@@ -248,11 +248,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private data class VoiceSpec(val language: String, val pitch: Float, val rate: Float, val target: String)
     private fun specFor(avatar: String) = when (avatar) {
-        "JARVIS" -> VoiceSpec("en", 0.8f, 0.92f, "Deep male-style • British English")
-        "ULTRON" -> VoiceSpec("en", 0.6f, 0.85f, "Very deep male-style • English")
-        "FRIDAY" -> VoiceSpec("en", 1.0f, 1.0f, "Female-style • en-IE first, then en-GB / en-IN")
-        "RIYA" -> VoiceSpec("hi", 1.1f, 0.95f, "Female-style • Hindi")
-        else -> VoiceSpec("hi", 0.95f, 1.0f, "Male-style • Hindi / Hinglish")
+        "NEXULA" -> VoiceSpec("hi", 1.12f, 1.0f, "Female • साफ, शांत, professional Hindi/English")
+        "RIYA" -> VoiceSpec("hi", 1.22f, 0.98f, "Female • कोमल, स्नेहपूर्ण Hindi")
+        "JARVIS" -> VoiceSpec("en", 0.88f, 0.92f, "Male • शांत, analytical British/Indian English")
+        "FRIDAY" -> VoiceSpec("en", 1.15f, 1.12f, "Female • तेज़, चुस्त English/Hinglish")
+        else -> VoiceSpec("en", 0.72f, 0.85f, "Male • गंभीर, तीक्ष्ण English/Hindi")
     }
     private fun displayName(avatar: String) = avatar.lowercase().replaceFirstChar { it.uppercase() }
     private fun label(text: String, size: Float, color: Int = 0xFFD5D5DD.toInt(), bold: Boolean = false) =

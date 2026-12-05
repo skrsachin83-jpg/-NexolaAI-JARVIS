@@ -134,8 +134,8 @@ class HumanVoice(
         return try {
             connection = (URL(workerUrl.trimEnd('/') + "/tts-human/" + avatar.name.lowercase()).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 10000
-                readTimeout = 65000
+                connectTimeout = 8000
+                readTimeout = 20000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
             }
