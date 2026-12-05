@@ -61,7 +61,7 @@ class SmartCore(context: Context) {
         val q = query.lowercase(Locale.ROOT)
         val asks = listOf(
             "what do you remember", "what have you remembered",
-            "show my memories", "my memory", "मेरी यादें",
+            "show my memories", "my memory", "meri memory dikhao", "memory dikhao", "मेरी मेमोरी दिखाओ", "मेरी मेमोरी", "मेरी यादें",
             "तुम्हें क्या याद है", "तुम्हे क्या याद है",
             "क्या याद रखा है", "मेरे बारे में क्या याद है"
         ).any { q.contains(it) }
@@ -70,6 +70,43 @@ class SmartCore(context: Context) {
         if (memories.isEmpty()) return "Sir, अभी Nexula की local memory में कोई saved fact नहीं है।"
         return "Sir, आपने मुझसे ये बातें याद रखने को कहा था:\n" +
             memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\n")
+    }
+
+    /** Delete exactly one locally stored fact selected by a spoken match. */
+    fun forgetMemoryCommand(query: String): String? {
+        val prefixes = listOf(
+            "please forget", "forget that", "forget", "bhool jao", "bhul jao",
+            "भूल जाओ", "भुल जाओ", "याद मत रखना", "इसे भूल जाओ"
+        )
+        val raw = query.trim()
+        val lower = raw.lowercase(Locale.ROOT)
+        val prefix = prefixes.firstOrNull { lower.startsWith(it.lowercase(Locale.ROOT)) }
+            ?: return null
+        val target = raw.drop(prefix.length).trim().trimStart(':', '-', ' ')
+        if (target.isBlank()) return "Sir, कौन-सी saved memory भूलनी है? उसके बारे में थोड़ा स्पष्ट बताइए।"
+
+        fun key(value: String): String = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{M}\\p{N}\\s]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        val wanted = key(target)
+        val memories = readMemories()
+        val all = (0 until memories.length()).mapNotNull { index ->
+            runCatching { memories.getString(index) }.getOrNull()?.let { index to it }
+        }
+        val matches = all.filter { (_, fact) ->
+            val saved = key(fact)
+            saved == wanted || saved.contains(wanted) || wanted.contains(saved)
+        }
+        if (matches.isEmpty()) return "Sir, local memory में “$target” से मिलती कोई saved बात नहीं मिली।"
+        if (matches.size > 1) {
+            return "Sir, एक से अधिक बातें मिल रही हैं। कृपया इनमें से किसे भूलना है, साफ बताइए:\n" +
+                matches.mapIndexed { index, item -> "${index + 1}. ${item.second}" }.joinToString("\n")
+        }
+        val match = matches.single()
+        val updated = JSONArray()
+        all.filterNot { it.first == match.first }.forEach { updated.put(it.second) }
+        prefs.edit().putString(memoryKey, updated.toString()).apply()
+        return "ठीक है Sir, मैंने इस डिवाइस की Nexula memory से यह saved fact हटा दिया है: ${match.second}"
     }
 
     fun getMemories(): List<String> {

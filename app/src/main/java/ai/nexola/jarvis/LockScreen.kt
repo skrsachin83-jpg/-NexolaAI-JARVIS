@@ -7,75 +7,66 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 
-/**
- * Shown on top of the lock screen when Jarvis is called while the phone is locked.
- * Closes by itself a few seconds after Jarvis goes idle.
- */
-class VoiceLockActivity : Activity() {
-
+/** Full-screen lock-screen HUD; no branding or controls, only the active avatar name. */
+class VoiceLockActivity : Activity(), OrbStateHolder.StateListener {
     private val main = Handler(Looper.getMainLooper())
+    private val hideTask = Runnable { if (OrbStateHolder.snap.state == OrbState.IDLE) finish() }
 
-    private val check = object : Runnable {
-        override fun run() {
-            val s = OrbStateHolder.snap
-            if (s.state == OrbState.IDLE && System.currentTimeMillis() - s.idleSince > 4000) {
-                finish()
-            } else {
-                main.postDelayed(this, 1000)
-            }
-        }
+    override fun onOrbStateChanged(state: OrbState) {
+        main.removeCallbacks(hideTask)
+        if (state == OrbState.IDLE) main.postDelayed(hideTask, OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)) {
+            finish()
+            return
+        }
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         } else {
             @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            )
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.decorView.isHapticFeedbackEnabled = false
 
-        val root = FrameLayout(this)
-        root.setBackgroundColor(Color.argb(235, 5, 10, 18))
-        val side = (resources.displayMetrics.widthPixels * 0.78f).toInt()
-        root.addView(OrbView(this), FrameLayout.LayoutParams(side, side, Gravity.CENTER))
-        root.addView(
-            HoloCardLayer(this),
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        )
+        val root = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.TRANSPARENT) }
+        root.addView(AmbientHudView(this), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val side = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.84f).toInt()
+        root.addView(OrbView(this).apply { animationSpeed = 1.15f; maxFps = 30 },
+            FrameLayout.LayoutParams(side, side, Gravity.CENTER))
         setContentView(root)
-        main.postDelayed(check, 6000)
+        OrbStateHolder.addStateListener(this)
+        if (OrbStateHolder.snap.state == OrbState.IDLE) onOrbStateChanged(OrbState.IDLE)
     }
 
     override fun onDestroy() {
-        main.removeCallbacks(check)
+        OrbStateHolder.removeStateListener(this)
+        main.removeCallbacks(hideTask)
         super.onDestroy()
     }
 }
 
-/**
- * Android 10+ blocks starting an activity from the background, so we start it with a silent
- * full screen intent notification. Needs the USE_FULL_SCREEN_INTENT permission in the manifest.
- */
+/** Android may require a full-screen-intent notification to show over the keyguard. */
 object LockScreenLauncher {
     private const val CHANNEL = "nexola_lock"
     private const val ID = 7711
 
     fun launch(ctx: Context) {
+        if (!OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             val ch = NotificationChannel(CHANNEL, "Nexola lock screen", NotificationManager.IMPORTANCE_HIGH)
@@ -89,9 +80,8 @@ object LockScreenLauncher {
             (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         val pi = PendingIntent.getActivity(ctx, 1, intent, flags)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, CHANNEL)
-        else Notification.Builder(ctx)
-        val n = builder
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            else Notification.Builder(ctx)
+        val n = builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Nexola")
             .setCategory(Notification.CATEGORY_ALARM)
             .setFullScreenIntent(pi, true)

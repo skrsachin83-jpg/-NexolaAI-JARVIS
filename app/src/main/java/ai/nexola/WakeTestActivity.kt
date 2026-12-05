@@ -39,6 +39,9 @@ class WakeTestActivity : Activity() {
     private lateinit var sensText: TextView
     private lateinit var countText: TextView
     private lateinit var lastWakeText: TextView
+    private lateinit var armedView: TextView
+    private lateinit var debugView: TextView
+    private val debugEvents = mutableListOf<String>()
 
     private val ui = Handler(Looper.getMainLooper())
     private var receiverRegistered = false
@@ -51,8 +54,13 @@ class WakeTestActivity : Activity() {
                 WakeWordService.BROADCAST_STATE -> refresh()
                 WakeWordService.BROADCAST_WAKE -> {
                     val p = intent.getFloatExtra(WakeWordService.EXTRA_PROB, 0f)
+                    val id = intent.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "NEXULA"
                     val t = java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(java.util.Date())
-                    lastWakeInfo = "Last wake: " + t + "  (probability " + String.format(Locale.US, "%.2f", p) + ")"
+                    lastWakeInfo = "Last wake: $id at $t (probability " + String.format(Locale.US, "%.2f", p) + ")"
+                    debugEvents.add(0, "$t  $id  p=" + String.format(Locale.US, "%.3f", p))
+                    while (debugEvents.size > 20) debugEvents.removeAt(debugEvents.lastIndex)
+                    getSharedPreferences(WakeWordService.PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("wake_debug_log", debugEvents.joinToString("\n")).apply()
                     refresh()
                 }
             }
@@ -63,6 +71,9 @@ class WakeTestActivity : Activity() {
         super.onCreate(savedInstanceState)
         val d = resources.displayMetrics.density
         fun dp(v: Int): Int = (v * d).toInt()
+        val savedDebug = getSharedPreferences(WakeWordService.PREFS, Context.MODE_PRIVATE)
+            .getString("wake_debug_log", "") ?: ""
+        debugEvents.addAll(savedDebug.split("\n").filter { it.isNotBlank() }.take(20))
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -81,7 +92,7 @@ class WakeTestActivity : Activity() {
         }
 
         val title = text(22f, "#14243A", true)
-        title.text = "Nexula Wake Word - Test"
+        title.text = "Multi-Name Wake Word - Test"
         root.addView(title)
 
         statusView = text(20f, "#14243A", true)
@@ -128,7 +139,7 @@ class WakeTestActivity : Activity() {
         ).apply { topMargin = dp(8) })
 
         val probLabel = text(14f, "#5B6676", false)
-        probLabel.text = "Live wake probability (should jump high when you say Nexula)"
+        probLabel.text = "Live wake probability (shared model window)"
         root.addView(probLabel)
 
         probBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
@@ -147,7 +158,7 @@ class WakeTestActivity : Activity() {
         val seek = SeekBar(this)
         seek.max = 70 // 0.25 .. 0.95
         val saved = getSharedPreferences(WakeWordService.PREFS, Context.MODE_PRIVATE)
-            .getFloat(WakeWordService.PREF_THRESHOLD, -1f)
+            .getFloat(WakeWordService.PREF_THRESHOLD_PREFIX + "nexula", -1f)
         val startProgress = if (saved > 0f) Math.round(saved * 100f) - 25 else 41
         seek.progress = startProgress.coerceIn(0, 70)
         val slp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -157,7 +168,7 @@ class WakeTestActivity : Activity() {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
                 val th = (progress + 25) / 100f
-                WakeWordService.thresholdOverride = th
+                WakeWordService.setThreshold(this@WakeTestActivity, "NEXULA", th)
                 sensText.text = sensLabel(th)
             }
 
@@ -165,11 +176,16 @@ class WakeTestActivity : Activity() {
 
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
                 val th = ((seekBar?.progress ?: 41) + 25) / 100f
-                getSharedPreferences(WakeWordService.PREFS, Context.MODE_PRIVATE)
-                    .edit().putFloat(WakeWordService.PREF_THRESHOLD, th).apply()
+                WakeWordService.setThreshold(this@WakeTestActivity, "NEXULA", th)
             }
         })
         root.addView(seek)
+        listOf("JARVIS", "ULTRON", "FRIDAY", "RIYA").forEach { addSensitivityControl(root, it) }
+
+        armedView = text(14f, "#1B8A3C", true)
+        root.addView(armedView)
+        debugView = text(12f, "#5B6676", false)
+        root.addView(debugView)
 
         countText = text(16f, "#14243A", true)
         root.addView(countText)
@@ -178,11 +194,13 @@ class WakeTestActivity : Activity() {
         root.addView(lastWakeText)
 
         val help = text(13f, "#5B6676", false)
-        help.text = "How to test:\n" +
-            "1. Press TURN ON, allow the microphone.\n" +
-            "2. Say \"Nexula\" - the counter goes up. Press the power button, lock the phone, and say it again.\n" +
-            "3. Too many false triggers? Move the slider right. Does not wake up? Move it left.\n" +
-            "4. Samsung phones: Settings > Apps > NexolaAI > Battery > Unrestricted, so it keeps listening with the screen off."
+        help.text = "How to test:\\n" +
+            "1. Press TURN ON and allow microphone permission.\\n" +
+            "2. ARMED lists only names with a valid ONNX file and matching JSON. Missing files do not crash and cannot wake.\\n" +
+            "3. Say each armed name from idle with screen off, while locked, and after swiping the app away.\\n" +
+            "4. Read 20 normal sentences containing Friday/Jarvis/day names; count any false wake in the local trigger log. No audio is stored in this log.\\n" +
+            "5. Tune each character's own sensitivity slider. Lower threshold is more sensitive; higher threshold is stricter.\\n" +
+            "6. Samsung: Settings > Apps > NexolaAI > Battery > Unrestricted for background listening." 
         root.addView(help)
 
         val scroll = ScrollView(this)
@@ -227,6 +245,33 @@ class WakeTestActivity : Activity() {
         super.onStop()
     }
 
+    private fun addSensitivityControl(root: LinearLayout, id: String) {
+        val prefs = getSharedPreferences(WakeWordService.PREFS, Context.MODE_PRIVATE)
+        val key = WakeWordService.PREF_THRESHOLD_PREFIX + id.lowercase(Locale.US)
+        val saved = prefs.getFloat(key, 0.85f)
+        val label = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.parseColor("#14243A"))
+            text = "$id sensitivity: " + String.format(Locale.US, "%.2f", saved)
+        }
+        root.addView(label)
+        val seek = SeekBar(this).apply {
+            max = 70
+            progress = (saved * 100f).toInt().minus(25).coerceIn(0, 70)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val threshold = (progress + 25) / 100f
+                    label.text = "$id sensitivity: " + String.format(Locale.US, "%.2f", threshold)
+                    WakeWordService.setThreshold(this@WakeTestActivity, id, threshold)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        }
+        root.addView(seek)
+    }
+
     private fun sensLabel(th: Float): String =
         "Threshold: " + String.format(Locale.US, "%.2f", th) + "   (lower = triggers easier)"
 
@@ -255,8 +300,10 @@ class WakeTestActivity : Activity() {
             toggle.text = if (s == WakeWordService.STATE_ERROR) "RETRY" else if (on) "TURN OFF" else "TURN ON"
             toggle.setTextColor(Color.WHITE)
             toggle.setBackgroundColor(Color.parseColor(if (on) "#B00020" else "#14243A"))
-            countText.text = "Wake words heard: " + WakeWordService.wakeCount
+            countText.text = "Wake calls heard: " + WakeWordService.wakeCount
             lastWakeText.text = lastWakeInfo
+            armedView.text = "ARMED: " + (WakeWordService.armedWakeNames.ifEmpty { setOf("loading / none") }.joinToString())
+            debugView.text = "LOCAL TRIGGERS (no audio saved):\n" + debugEvents.joinToString("\n")
             if (!on) {
                 probBar.progress = 0
                 probText.text = ""

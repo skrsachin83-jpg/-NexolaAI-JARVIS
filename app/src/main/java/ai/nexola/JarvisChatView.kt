@@ -24,11 +24,11 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
     var listener: Listener? = null
 
-    private val navy = Color.rgb(5, 16, 31)
-    private val panel = Color.rgb(15, 37, 59)
-    private val cyan = Color.rgb(0, 220, 255)
-    private val white = Color.rgb(230, 244, 255)
-    private val muted = Color.rgb(135, 174, 200)
+    private val navy = NexulaTheme.BACKGROUND
+    private val panel = NexulaTheme.PANEL
+    private val cyan = NexulaTheme.CYAN
+    private val white = NexulaTheme.TEXT_PRIMARY
+    private val muted = NexulaTheme.TEXT_MUTED
 
     private val messageContainer = LinearLayout(context)
     private val inputField = EditText(context)
@@ -39,7 +39,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(navy)
+        background = NexulaTheme.screenBackground()
         setPadding(dp(12), dp(10), dp(12), dp(10))
 
         createHeader()
@@ -49,7 +49,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
 
     private fun createHeader() {
         val header = TextView(context).apply {
-            text = "NEXULA  •  AI CHAT"
+            text = "N E X U L A   •   INTELLIGENCE LINK"
             textSize = 19f
             letterSpacing = 0.12f
             typeface = Typeface.DEFAULT_BOLD
@@ -85,7 +85,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
         )
 
         thinkingText.apply {
-            text = "Nexula is thinking..."
+            text = "ANALYSING REQUEST..."
             textSize = 12f
             setTextColor(cyan)
             visibility = View.GONE
@@ -113,7 +113,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
         }
 
         inputField.apply {
-            hint = "Message Nexula..."
+            hint = "Speak to Nexula..."
             textSize = 14f
             setTextColor(white)
             setHintTextColor(muted)

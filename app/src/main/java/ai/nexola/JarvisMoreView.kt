@@ -90,8 +90,20 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "WAKE WORD",
             "Enable or disable Nexula background listening", "WAKE_WORD")
 
+        addOption(list, "WAKE WORD & BATTERY SETTINGS",
+            "Wake Word status, Samsung background-use and battery optimization guidance", "WAKE_WORD_SETTINGS")
+
         addOption(list, "WAKE WORD TEST",
             "Test microphone, wake detection and sensitivity on this phone", "WAKE_TEST")
+
+        addOption(list, "HOME SCREEN ARC",
+            "Show the Arc Reactor over the home screen and other apps (needs overlay permission)", "HOME_ARC")
+
+        addOption(list, "OFFLINE AVATAR VOICE STUDIO",
+            "हर किरदार के लिए offline आवाज़ चुनें, pitch/rate सेट करें और सेव करें", "OFFLINE_VOICE_STUDIO")
+
+        addOption(list, "VOICE TRAINING STUDIO",
+            "Record local wake-word and owner voice samples for model training", "VOICE_TRAINING")
 
         addOption(list, "VOICE & SPEECH",
             "Speech language and voice preferences", "VOICE_SETTINGS")

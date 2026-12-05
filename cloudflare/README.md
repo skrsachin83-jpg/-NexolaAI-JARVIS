@@ -1,64 +1,19 @@
-# Nexula Cloudflare Worker — Vision route
+# NexolaAI Cloudflare Worker
 
-The Android app now sends image analysis requests to `POST /vision`. The API key remains on Cloudflare; it is never embedded in the APK.
+**Source of truth:** [worker.js](./worker.js) is the complete, currently deployed single-file Cloudflare Worker. Make Worker code changes there first, review them, then deploy that exact file to the `nexolaai` Worker.
 
-## Add the route to the existing Worker
+## Deploy
 
-1. Add `vision-route.js` beside your existing Worker entry file.
-2. In the existing module Worker entry file, import:
+From the repository root, with Wrangler authenticated to the correct Cloudflare account:
 
-```js
-import { handleVisionRequest } from "./vision-route.js";
+```sh
+npx wrangler deploy cloudflare/worker.js --name nexolaai
 ```
 
-3. Inside the existing `fetch(request, env, ctx)` handler, after you parse the URL and before the 404 fallback, add:
+If using the Cloudflare Dashboard, open Workers & Pages → `nexolaai` → Edit code, replace the editor contents with `cloudflare/worker.js`, and deploy. Keep the existing bindings, variables, and secrets configured in Cloudflare; never commit secret values.
 
-```js
-if (url.pathname === "/vision") {
-  return handleVisionRequest(request, env);
-}
-```
+The Worker expects the existing `AI` Workers AI binding, `DB` D1 binding, plain-text `ALLOWED_ORIGINS` variable, and configured secret bindings. This repository file contains no secret values.
 
-Keep your existing `/chat`, `/status`, CORS, D1, and fallback-provider logic unchanged.
+## Additional route references
 
-## Cloudflare variables
-
-- Reuse the existing secret `GEMINI_API_KEY`.
-- Optional Worker variable: `GEMINI_VISION_MODEL=gemini-flash-latest`.
-- Ensure `ALLOWED_ORIGINS` contains the app origin currently sent by Android: `https://nexolaai.web1337.net`.
-
-## Request contract
-
-```json
-{
-  "imageBase64": "BASE64_WITHOUT_DATA_URL_PREFIX",
-  "mimeType": "image/jpeg",
-  "question": "What is in this picture?"
-}
-```
-
-Success response: `{ "ok": true, "reply": "...", "model": "..." }`.
-
-Do not publish `GEMINI_API_KEY` in Android source, app assets, or GitHub.
-
-
-## Add PDF document analysis
-
-The Android file analysis screen supports plain text, Markdown, CSV, JSON, XML and PDF. Text files are sent through the existing `/chat` route; PDF files use `POST /document`.
-
-1. Add `document-route.js` beside the existing Worker entry file.
-2. Add this import:
-
-```js
-import { handleDocumentRequest } from "./document-route.js";
-```
-
-3. Add this route before the existing 404 fallback:
-
-```js
-if (url.pathname === "/document") {
-  return handleDocumentRequest(request, env);
-}
-```
-
-The route reuses `GEMINI_API_KEY` and `ALLOWED_ORIGINS`; optional model override: `GEMINI_DOCUMENT_MODEL`. Keep the PDF limit at 5 MB in the Android client.
+- `vision-route.js` and `document-route.js` are historical standalone route implementations retained for reference. Their handlers are already integrated in `worker.js`; do not separately add duplicate routes.

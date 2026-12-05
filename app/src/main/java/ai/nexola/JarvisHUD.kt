@@ -19,7 +19,7 @@ import kotlin.math.sin
 class JarvisHUD @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : View(context, attrs) {
+) : View(context, attrs), ai.nexola.jarvis.OrbStateHolder.StateListener {
 
     enum class State {
         IDLE,
@@ -28,7 +28,6 @@ class JarvisHUD @JvmOverloads constructor(
         SPEAKING
     }
 
-    private var currentState = State.IDLE
     private var startTime = SystemClock.uptimeMillis()
 
     private val cyan = Color.rgb(0, 217, 255)
@@ -48,17 +47,42 @@ class JarvisHUD @JvmOverloads constructor(
         value * resources.displayMetrics.density
 
     fun setState(state: State) {
-        if (currentState != state) {
-            currentState = state
-            startTime = SystemClock.uptimeMillis()
-            invalidate()
+        val orbState = when (state) {
+            State.IDLE -> ai.nexola.jarvis.OrbState.IDLE
+            State.LISTENING -> ai.nexola.jarvis.OrbState.LISTENING
+            State.THINKING -> ai.nexola.jarvis.OrbState.THINKING
+            State.SPEAKING -> ai.nexola.jarvis.OrbState.SPEAKING
         }
+        ai.nexola.jarvis.OrbStateHolder.setState(orbState)
     }
 
-    fun getState(): State = currentState
+    fun getState(): State = when (ai.nexola.jarvis.OrbStateHolder.snap.state) {
+        ai.nexola.jarvis.OrbState.IDLE -> State.IDLE
+        ai.nexola.jarvis.OrbState.LISTENING -> State.LISTENING
+        ai.nexola.jarvis.OrbState.THINKING -> State.THINKING
+        ai.nexola.jarvis.OrbState.SPEAKING -> State.SPEAKING
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ai.nexola.jarvis.OrbStateHolder.addStateListener(this)
+        if (getState() != State.IDLE) invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        ai.nexola.jarvis.OrbStateHolder.removeStateListener(this)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onOrbStateChanged(state: ai.nexola.jarvis.OrbState) {
+        startTime = SystemClock.uptimeMillis()
+        invalidate()
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val currentState = getState()
+        if (currentState == State.IDLE) return
 
         val elapsed =
             (SystemClock.uptimeMillis() - startTime) / 1000f
@@ -97,7 +121,7 @@ class JarvisHUD @JvmOverloads constructor(
             drawSoundWaves(canvas, cx, cy, radius, elapsed)
         }
 
-        drawStatus(canvas, cx, elapsed)
+        drawStatus(canvas, cx, elapsed, currentState)
 
         // Keep animation running only while attached.
         if (isAttachedToWindow) {
@@ -329,7 +353,8 @@ class JarvisHUD @JvmOverloads constructor(
     private fun drawStatus(
         canvas: Canvas,
         cx: Float,
-        elapsed: Float
+        elapsed: Float,
+        currentState: State
     ) {
         val label = when (currentState) {
             State.IDLE -> "NEXULA STANDBY"
@@ -386,8 +411,4 @@ class JarvisHUD @JvmOverloads constructor(
         paint.alpha = 255
     }
 
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        // Animation stops automatically when the view is detached.
-    }
 }

@@ -20,15 +20,15 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
 
     var listener: Listener? = null
 
-    private val navy = Color.rgb(7, 22, 40)
-    private val panel = Color.rgb(15, 43, 68)
-    private val cyan = Color.rgb(0, 220, 255)
-    private val white = Color.rgb(225, 243, 255)
-    private val muted = Color.rgb(135, 174, 200)
+    private val navy = NexulaTheme.BACKGROUND
+    private val panel = NexulaTheme.PANEL
+    private val cyan = NexulaTheme.CYAN
+    private val white = NexulaTheme.TEXT_PRIMARY
+    private val muted = NexulaTheme.TEXT_MUTED
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(navy)
+        background = NexulaTheme.screenBackground()
         setPadding(dp(16), dp(16), dp(16), dp(16))
 
         createHeader()
@@ -47,7 +47,7 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
         }
 
         val subtitle = TextView(context).apply {
-            text = "SYSTEM CONFIGURATION & INFORMATION"
+            text = "HOLOGRAPHIC SYSTEM CONSOLE"
             textSize = 9f
             letterSpacing = 0.10f
             setTextColor(muted)
@@ -120,6 +120,17 @@ class JarvisToolsView(context: Context) : LinearLayout(context) {
 
         addOption(list, "VOICE SETTINGS",
             "Open speech and voice preferences", "VOICE_SETTINGS")
+
+        addOption(list, "VOICE TRAINING STUDIO",
+            "Record 4 voice datasets (20 samples each), review recordings and export the ZIP for model training", "VOICE_TRAINING")
+
+        addOption(list, "WAKE WORD TEST",
+            "Test Nexula wake-word detection and microphone behavior", "WAKE_TEST")
+
+        addSection(list, "MEETING NOTES")
+
+        addOption(list, "MEETING NOTES",
+            "Start recording only after confirmation, stop from the persistent notification, and review or delete summaries saved on this device", "MEETING_NOTES")
     }
 
     private fun addSection(

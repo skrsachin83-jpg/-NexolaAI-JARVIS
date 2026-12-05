@@ -1,6 +1,7 @@
 package ai.nexola
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.app.AlertDialog
 import android.Manifest
 import android.content.pm.PackageManager
@@ -22,9 +23,25 @@ class NexulaDeviceActions(
 ) {
     private var pendingFlashlight: Boolean? = null
     private var flashlightOn = false
-    fun handle(rawCommand: String): String? {
+    fun handle(rawCommand: String, confirmed: Boolean = false): String? {
         val command = rawCommand.trim()
         val cmd = command.lowercase(Locale.ROOT)
+        val keyguard = activity.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (keyguard.isKeyguardLocked) return "Sir, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
+        val needsConfirm = listOf("flashlight", "torch", "टॉर्च", "फ्लैशलाइट", "timer", "countdown", "टाइमर",
+            "alarm", "अलार्म", "volume up", "volume down", "आवाज़ बढ़ा", "आवाज बढ़ा", "वॉल्यूम बढ़ा",
+            "आवाज़ कम", "आवाज कम", "वॉल्यूम कम", "mute", "म्यूट", "आवाज़ बंद", "आवाज बंद",
+            "unmute", "अनम्यूट", "आवाज़ चालू", "आवाज चालू").any { cmd.contains(it) } ||
+            Regex("""^(?:open|launch|start|खोलो|खोल दो|चलाओ)\s+.+$""").containsMatchIn(cmd)
+        if (needsConfirm && !confirmed) {
+            AlertDialog.Builder(activity)
+                .setTitle("Confirm phone action")
+                .setMessage("Sir, क्या मैं यह phone action करूँ?\n\n" + command)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Confirm") { _, _ -> handle(command, confirmed = true) }
+                .show()
+            return "Sir, phone action से पहले आपकी पुष्टि माँगी है।"
+        }
         if (listOf("flashlight", "torch", "टॉर्च", "फ्लैशलाइट").any { cmd.contains(it) }) {
             val enabled = !listOf("off", "बंद").any { cmd.contains(it) }
             if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
