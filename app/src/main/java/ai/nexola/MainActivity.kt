@@ -1763,7 +1763,7 @@ speechRecognizerActive = false
                 ai.nexola.jarvis.Avatar.FRIDAY -> "FRIDAY — खुशमिज़ाज, तेज़, नारंगी"
                 ai.nexola.jarvis.Avatar.ULTRON -> "ULTRON — गंभीर, व्यंग्यात्मक, लाल"
                 ai.nexola.jarvis.Avatar.DEVICE -> "DEVICE — फोन की आदतों के अनुसार सीखने वाला"
-                ai.nexola.jarvis.Avatar.RIYA -> "RIYA — hidden romantic companion"
+                ai.nexola.jarvis.Avatar.RIYA -> "RIYA — warm, affectionate companion"
             }
         }.toTypedArray()
         val current = avatars.indexOf(selectedAvatar()).coerceAtLeast(0)
