@@ -82,12 +82,12 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         save = button("ये रखो")
         body.addView(save)
         offlineSwitch = Switch(this).apply {
-            text = "इस किरदार के लिए Offline mode चालू करें"
+            text = "Manual Override: हमेशा Offline आवाज़ इस्तेमाल करें"
             setTextColor(0xFFFFFFFF.toInt())
             isEnabled = true
         }
         body.addView(offlineSwitch)
-        body.addView(label("Offline mode तभी चालू होगा जब इस avatar की चुनी हुई आवाज़ सेव हो।", 11f))
+        body.addView(label("OFF = Auto: पहले Voice Studio, असफल होने पर सेव की हुई Offline आवाज़। ON = Manual Override: इस किरदार के लिए हमेशा सेव की हुई Offline आवाज़।", 11f))
         setContentView(root)
 
         avatarPicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
