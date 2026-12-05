@@ -31,6 +31,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private val purple = Color.rgb(133, 105, 255)
 
     private lateinit var statusText: TextView
+    private lateinit var cloudStatusText: TextView
     private lateinit var transcriptContainer: LinearLayout
     private lateinit var scrollView: ScrollView
     private lateinit var voiceButton: Button
@@ -139,6 +140,11 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
+        cloudStatusText = TextView(context).apply {
+            text = "Cloud voice ON"; textSize = 10f; letterSpacing = 0.04f
+            setTextColor(muted); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(6))
+        }
+        addView(cloudStatusText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     private fun createTranscript() {
@@ -273,6 +279,9 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
     fun setVoiceStatus(status: String) {
         statusText.text = status.uppercase()
+    }
+    fun setCloudVoiceStatus(status: String) {
+        if (::cloudStatusText.isInitialized) cloudStatusText.text = status
     }
 
     fun setListening(active: Boolean) {

@@ -198,6 +198,7 @@ class MainActivity : Activity() {
         ai.nexola.jarvis.OrbStateHolder.setAvatar(selectedAvatar())
 
         buildInterface()
+        voiceView?.setCloudVoiceStatus(humanVoice?.cloudVoiceStatus() ?: "Cloud voice ON")
         homeView?.setAvatar(selectedAvatar())
         voiceView?.setAvatar(selectedAvatar())
         registerWakeReceiver()
@@ -249,7 +250,7 @@ class MainActivity : Activity() {
             if (avatar == ai.nexola.jarvis.Avatar.NEXULA) {
                 voice.prefetchQuick(smartCore.cleanForSpeech("Welcome Sir, Nexula is online."), voiceAvatar)
             }
-            avatar.wakeLines.firstOrNull()?.let { voice.prefetchQuick(smartCore.cleanForSpeech(it), voiceAvatar) }
+            (avatar.wakeLines + avatar.bootLine).distinct().forEach { line -> voice.prefetchQuick(smartCore.cleanForSpeech(line), voiceAvatar) }
             voice.prefetchQuick(smartCore.cleanForSpeech(switchLine(avatar)), voiceAvatar)
         }
     }
@@ -1279,18 +1280,11 @@ speechRecognizerActive = false
         }
     }
 
-    private fun voiceAvatarFor(avatar: ai.nexola.jarvis.Avatar): Avatar = when (avatar) {
-        ai.nexola.jarvis.Avatar.JARVIS -> Avatar.JARVIS
-        ai.nexola.jarvis.Avatar.FRIDAY -> Avatar.FRIDAY
-        ai.nexola.jarvis.Avatar.ULTRON -> Avatar.ULTRON
-        ai.nexola.jarvis.Avatar.NEXULA -> Avatar.NEXULA
-        ai.nexola.jarvis.Avatar.RIYA -> Avatar.RIYA
-        // DEVICE is a utility profile, not a sixth speaking persona; it explicitly uses Nexula's core voice.
-        ai.nexola.jarvis.Avatar.DEVICE -> Avatar.NEXULA
-    }
+    private fun voiceAvatarFor(avatar: ai.nexola.jarvis.Avatar): Avatar = AvatarVoiceRouting.voiceAvatarFor(avatar)
 
     private fun configureHumanVoice() {
         humanVoice = HumanVoice(this, api).apply {
+            onCloudStatus = { status -> voiceView?.setCloudVoiceStatus(status) }
             onSpeakStart = { voiceAvatar ->
                 cancelCharacterExit()
                 ttsSpeaking = true
@@ -1313,7 +1307,7 @@ speechRecognizerActive = false
                 pendingCloudFallbackAvatar = null
                 val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
                     !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
-                if (fallbackText != null && fallbackAvatar == voiceAvatar && offlineSaved) {
+                if (fallbackText != null && fallbackAvatar != null && AvatarVoiceRouting.canFallbackFor(voiceAvatar, fallbackAvatar) && offlineSaved) {
                     OfflineAvatarSpeech.speak(
                         this@MainActivity, voiceAvatar, fallbackText,
                         started = {
@@ -1387,13 +1381,16 @@ speechRecognizerActive = false
         ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
         ai.nexola.jarvis.OrbStateHolder.setState(ai.nexola.jarvis.OrbState.IDLE)
         orbOverlay.hide(ai.nexola.jarvis.OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+        val setupHint = if (offlineSaved) "" else "\n\nTools -> Offline Voice Studio me is character ki awaaz set karein"
         val now = System.currentTimeMillis()
         if (now - lastVoiceErrorDialogAt >= 60_000L) {
             lastVoiceErrorDialogAt = now
             if (!isFinishing && !isDestroyed) {
                 AlertDialog.Builder(this)
                     .setTitle("${voiceAvatar.displayName} Voice Error")
-                    .setMessage("इस character की saved cloud और offline आवाज़ उपलब्ध नहीं है।\n\n" + reason + "\n\nकिसी दूसरे character या phone-default voice का उपयोग नहीं किया गया।")
+                    .setMessage("इस character की saved cloud और offline आवाज़ उपलब्ध नहीं है।\n\n" + reason + setupHint + "\n\nकिसी दूसरे character या phone-default voice का उपयोग नहीं किया गया।")
                     .setPositiveButton("OK", null)
                     .show()
             } else {

@@ -94,7 +94,27 @@ Physical Samsung A71 validation: not performed by CI; complete this checklist on
 29. "bhool jao <fact>" removes one uniquely matched saved fact from the existing on-device SharedPreferences memory. If no fact or multiple facts match, explain or ask for a more precise match; do not clear all memories. "meri memory dikhao" lists the same local saved facts. Existing remember commands remain supported.
 30. YouTube, calendar and memory answers use the currently called avatar's name/address and existing voice path. No avatar voice substitution is allowed.
 
-## M. Samsung Galaxy A71 manual acceptance checklist — YouTube, Calendar and Memory
+## M. Gemini voice quota block and same-character offline fallback
+
+37. Persist the Cloud voice blocked-until timestamp on-device. Only HTTP 429 responses with code `GEMINI_QUOTA` or `TTS_DAILY_CAP` start a 30-minute block. During the block, every avatar skips the cloud request and uses only its own saved Offline Avatar Voice Studio voice, including that profile's saved pitch and rate.
+38. The first reply after the block expires is the single cloud probe. A successful cloud audio response clears the block; either quota code on HTTP 429 starts a fresh 30-minute block. Other errors do not authorize voice substitution: the existing same-avatar offline voice may be used, otherwise remain silent and show the visible error.
+39. If the active character has no saved offline voice, show the existing rate-limited visible error and direct the user to Tools → Offline Voice Studio. Never auto-select, auto-save or auto-enable an offline voice. Never use another character's voice or the phone default. DEVICE continues to map to NEXULA.
+40. Quick wake, switch and boot-line cache entries remain scoped by the saved voice ID, expire after 30 days, and prefetch every configured wake line. Worker daily quota counts only requests that have a saved voice and are admitted to Gemini, using the IST calendar day and `TTS_DAILY_LIMIT` (default 400).
+
+## M. Samsung Galaxy A71 manual acceptance checklist — quota fallback
+- [ ] On a test Worker deployment only, set `TTS_DAILY_LIMIT=1`; verify first Gemini TTS call is admitted and the next receives HTTP 429 with `TTS_DAILY_CAP`.
+- [ ] Confirm each configured character switches immediately to its own saved offline voice while the 30-minute block is active.
+- [ ] Confirm saved pitch and rate are applied independently for Jarvis, Ultron, Friday, Riya and Nexula.
+- [ ] Confirm no other character's voice and no phone-default voice is ever heard.
+- [ ] Confirm a character without a saved offline voice remains silent and displays the Tools → Offline Voice Studio setup instruction.
+- [ ] Advance the test clock beyond 30 minutes; verify exactly one cloud probe occurs on the next reply.
+- [ ] Confirm successful probe restores Cloud voice ON; quota 429 restarts the 30-minute block.
+- [ ] Confirm cache files are voice-ID-specific and 30-day freshness is honored.
+- [ ] Confirm every configured wake line, switch line and boot line is prefetched.
+- [ ] Verify DEVICE speech uses NEXULA's cloud/offline profile.
+- [ ] This is a manual checklist; CI cannot claim physical Samsung A71 testing.
+
+## N. Samsung Galaxy A71 manual acceptance checklist — YouTube, Calendar and Memory
 - [ ] Say "YouTube pe Arijit Singh songs chalao": installed official YouTube app opens its search results; no YouTube API key/network API request is made.
 - [ ] Temporarily disable or uninstall YouTube: command opens the official YouTube search results URL in the browser.
 - [ ] Try Hindi/Hinglish query phrases ending in "chalao", "search karo" and "dikhao"; verify the exact query is retained.
@@ -109,7 +129,7 @@ Physical Samsung A71 validation: not performed by CI; complete this checklist on
 Meeting Notes is implemented as a separate opt-in mode described below. It remains OFF unless the user explicitly starts a session.
 
 
-## N. Optional Meeting Notes mode
+## O. Optional Meeting Notes mode
 31. Meeting Notes is OFF by default. It can be invoked by tapping Tools → Meeting Notes → Start a new recording or saying “start meeting notes”; either path opens the participant notice and recording starts only after the user explicitly confirms. It never starts from boot, wake-word detection, or app launch.
 32. Before each recording session, tell the user to inform all participants and obtain any required consent. Do not start recording if the user cancels or denies microphone/notification permission.
 33. While active, run a microphone foreground service and show a persistent notification with a Stop action. Stop immediately on user request; finish transcription of already captured chunks, then summarize.
@@ -117,7 +137,7 @@ Meeting Notes is implemented as a separate opt-in mode described below. It remai
 35. Send the transcript to the existing Worker /chat endpoint with explicit instructions to return SUMMARY, DECISIONS and ACTION ITEMS. The Worker may retain the submitted transcript in the account chat history; disclose this before recording. Save the resulting summary locally on this device; each saved summary has its own Delete action.
 36. Do not join or control Google Meet, Zoom or Teams. Do not add automatic recording, call recording, or background capture outside the explicit Meeting Notes session.
 
-## O. Samsung Galaxy A71 manual acceptance checklist — Meeting Notes
+## P. Samsung Galaxy A71 manual acceptance checklist — Meeting Notes
 - [ ] Fresh install / first launch: verify Meeting Notes is idle and microphone is not opened by the feature.
 - [ ] Tools → Meeting Notes → Start: verify participant notice appears before Android microphone permission.
 - [ ] Cancel the notice: verify no recording notification appears and no audio is captured.
@@ -131,5 +151,5 @@ Meeting Notes is implemented as a separate opt-in mode described below. It remai
 - [ ] Confirm no raw audio file is written to shared storage or app files and no recording occurs after Stop.
 - [ ] Verify no Meet/Zoom/Teams joining or integration occurs.
 
-## P. Groq routing test coverage limitation
+## Q. Groq routing test coverage limitation
 The current Android branch and the existing Cloudflare Worker have no Groq provider route, Groq client, or Groq key configuration. The existing Worker routes are Claude, OpenAI, Gemini and Cloudflare AI. A meaningful missing-key / timeout / HTTP 429 Groq fallback test cannot be added without introducing a new Groq integration and changing Worker configuration/secrets. Do not add a disconnected fake policy test or silently introduce a new provider as part of this Android-only change.
